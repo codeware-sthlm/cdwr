@@ -1685,6 +1685,7 @@ describe('step', () => {
     state: string;
     removedAt: string | null;
     removedReason: string | null;
+    mergedAt?: string | null;
     unresolved?: number;
     copilotThreads?: number;
     conflicting?: boolean | null;
@@ -1700,6 +1701,8 @@ describe('step', () => {
     state: string;
     removedAt: string | null;
     relabelled?: boolean;
+    mergedMarked?: boolean;
+    mergedAt?: string | null;
     conflicting?: boolean;
     copilotAsked?: { at: string; ok: boolean; why: string | null };
     deploy?: Record<string, unknown>;
@@ -1719,6 +1722,9 @@ describe('step', () => {
     removedReason: null,
     ...over
   });
+  // Merged an hour before the step's `at`
+  const mergedNow = (over: Partial<Now> = {}): Now =>
+    now('merged', { mergedAt: '2026-04-30T23:00:00Z', ...over });
   const prev = (
     state: string,
     removedAt: string | null = null,
@@ -1733,7 +1739,8 @@ describe('step', () => {
     p: Prev,
     handoffs: string[] = [],
     label?: string,
-    parked?: Parked
+    parked?: Parked,
+    extra: Record<string, unknown> = {}
   ) =>
     run('step', {
       id: 'COD-9',
@@ -1743,10 +1750,11 @@ describe('step', () => {
       handoffs,
       at: '2026-05-01T00:00:00Z',
       ...(label === undefined ? {} : { agentLabel: label }),
-      ...(parked === undefined ? {} : { parked })
+      ...(parked === undefined ? {} : { parked }),
+      ...extra
     }) as {
       notices: Array<{ level: string; message: string }>;
-      relabel: boolean;
+      markMerged: { close: boolean; relabel: boolean } | null;
       askCopilot: boolean;
       entry: Record<string, unknown>;
     };
@@ -1888,36 +1896,36 @@ describe('step', () => {
 
     describe.each(['agent:working', 'agent:needs-input'])('%s', (label) => {
       it('merged notifies info without hand-offs and asks for the relabel', () => {
-        const r = step(now('merged'), prev('open'), [], label);
+        const r = step(mergedNow(), prev('open'), [], label);
         expect(r.notices).toEqual([
           { level: 'info', message: 'COD-9: PR #5 merged' }
         ]);
-        expect(r.relabel).toBe(true);
+        expect(r.markMerged).toEqual({ close: true, relabel: true });
       });
 
       it('merged notifies an action with hand-offs and asks for the relabel', () => {
-        const r = step(now('merged'), prev('open'), ['run install'], label);
+        const r = step(mergedNow(), prev('open'), ['run install'], label);
         expect(r.notices).toEqual([
           {
             level: 'action',
             message: 'COD-9 merged: hand-offs left: run install'
           }
         ]);
-        expect(r.relabel).toBe(true);
+        expect(r.markMerged).toEqual({ close: true, relabel: true });
       });
 
-      it('closed notifies and does not relabel', () => {
+      it('closed notifies and does not mark', () => {
         const r = step(now('closed'), prev('open'), [], label);
         expect(r.notices).toEqual([
           { level: 'info', message: 'COD-9: PR #5 closed without merging' }
         ]);
-        expect(r.relabel).toBe(false);
+        expect(r.markMerged).toBeNull();
       });
 
       it('failing checks are silent', () => {
         const r = step(now('failing'), prev('open'), [], label);
         expect(r.notices).toEqual([]);
-        expect(r.relabel).toBe(false);
+        expect(r.markMerged).toBeNull();
       });
 
       it('a merge queue removal is silent', () => {
@@ -1943,8 +1951,8 @@ describe('step', () => {
     });
 
     it('agent:review merged does not relabel', () => {
-      const r = step(now('merged'), prev('open'), [], 'agent:review');
-      expect(r.relabel).toBe(false);
+      const r = step(mergedNow(), prev('open'), [], 'agent:review');
+      expect(r.markMerged).toEqual({ close: true, relabel: false });
       expect(r.notices).toHaveLength(1);
     });
 
@@ -1955,48 +1963,185 @@ describe('step', () => {
       expect(step(now('failing'), prev('open'), [], label).notices).toEqual([
         { level: 'action', message: 'COD-9: PR #5 has failing checks' }
       ]);
-      expect(step(now('merged'), prev('open'), [], label).relabel).toBe(false);
+      expect(
+        step(mergedNow(), prev('open'), [], label).markMerged?.relabel
+      ).toBe(false);
     });
 
-    describe('relabelled', () => {
+    describe('markMerged', () => {
       const working = 'agent:working';
+      const at = (iso: string) => ({ at: iso });
+      const open = { stateType: 'started' };
+      const done = { stateType: 'completed' };
 
-      it('is not asked for again once stored, and the entry keeps it', () => {
+      it('closes and does not relabel a ticket merged in review', () => {
+        expect(
+          step(mergedNow(), prev('open'), [], 'agent:review', undefined, open)
+            .markMerged
+        ).toEqual({ close: true, relabel: false });
+      });
+
+      it('does not close a ticket Linear already completed', () => {
+        expect(
+          step(mergedNow(), prev('open'), [], 'agent:review', undefined, done)
+            .markMerged
+        ).toEqual({ close: false, relabel: false });
+      });
+
+      it.each([
+        ['started', true],
+        ['unstarted', true],
+        ['completed', false],
+        ['canceled', false],
+        ['duplicate', false]
+      ])(
+        'outside review with state %s: close %s, relabel',
+        (stateType, close) => {
+          expect(
+            step(mergedNow(), prev('open'), [], working, undefined, {
+              stateType
+            }).markMerged
+          ).toEqual({ close, relabel: true });
+        }
+      );
+
+      it('is null under 5 minutes after the merge', () => {
+        expect(
+          step(mergedNow(), prev('open'), [], working, undefined, {
+            ...open,
+            ...at('2026-04-30T23:04:59Z')
+          }).markMerged
+        ).toBeNull();
+        expect(
+          step(mergedNow(), prev('open'), [], working, undefined, {
+            ...open,
+            ...at('2026-04-30T23:05:00Z')
+          }).markMerged
+        ).not.toBeNull();
+      });
+
+      it('is null over a day after the merge', () => {
+        expect(
+          step(mergedNow(), prev('open'), [], working, undefined, {
+            ...open,
+            ...at('2026-05-01T23:00:01Z')
+          }).markMerged
+        ).toBeNull();
+      });
+
+      it('is null without a merge time', () => {
+        expect(
+          step(now('merged'), prev('open'), [], working, undefined, open)
+            .markMerged
+        ).toBeNull();
+      });
+
+      it('takes the merge time from prev when now has none', () => {
+        expect(
+          step(
+            now('merged'),
+            {
+              pr: 5,
+              state: 'merged',
+              removedAt: null,
+              mergedAt: '2026-04-30T23:00:00Z'
+            },
+            [],
+            working,
+            undefined,
+            open
+          ).markMerged
+        ).toEqual({ close: true, relabel: true });
+      });
+
+      it('is null once marked, and the entry keeps mergedMarked', () => {
         const r = step(
-          now('merged'),
+          mergedNow(),
+          { pr: 5, state: 'merged', removedAt: null, mergedMarked: true },
+          [],
+          working,
+          undefined,
+          open
+        );
+        expect(r.markMerged).toBeNull();
+        expect(r.entry['mergedMarked']).toBe(true);
+      });
+
+      it('counts an old relabelled entry as marked', () => {
+        const r = step(
+          mergedNow(),
           { pr: 5, state: 'merged', removedAt: null, relabelled: true },
           [],
-          working
+          working,
+          undefined,
+          open
         );
-        expect(r.relabel).toBe(false);
+        expect(r.markMerged).toBeNull();
         expect(r.entry['relabelled']).toBe(true);
+        expect(r.entry['mergedMarked']).toBe(true);
       });
 
       it('is asked for again on a retry when the write failed', () => {
-        // The first step's entry, stored by run.sh without relabelled
-        const first = step(now('merged'), prev('open'), [], working);
-        expect(first.relabel).toBe(true);
-        expect(first.entry['relabelled']).toBeUndefined();
-        const retry = step(now('merged'), first.entry as Prev, [], working);
-        expect(retry.relabel).toBe(true);
+        // The first step's entry, stored by run.sh without mergedMarked
+        const first = step(
+          mergedNow(),
+          prev('open'),
+          [],
+          working,
+          undefined,
+          open
+        );
+        expect(first.markMerged).not.toBeNull();
+        expect(first.entry['mergedMarked']).toBeUndefined();
+        const retry = step(
+          mergedNow(),
+          first.entry as Prev,
+          [],
+          working,
+          undefined,
+          open
+        );
+        expect(retry.markMerged).toEqual({ close: true, relabel: true });
         expect(retry.notices).toEqual([]);
       });
 
-      it('a different PR number resets it', () => {
+      it('a different PR number resets the marks', () => {
         const r = step(
-          now('merged'),
-          { pr: 4, state: 'merged', removedAt: null, relabelled: true },
+          mergedNow(),
+          {
+            pr: 4,
+            state: 'merged',
+            removedAt: null,
+            relabelled: true,
+            mergedMarked: true
+          },
           [],
-          working
+          working,
+          undefined,
+          open
         );
-        expect(r.relabel).toBe(true);
+        expect(r.markMerged).toEqual({ close: true, relabel: true });
         expect(r.entry['relabelled']).toBeUndefined();
+        expect(r.entry['mergedMarked']).toBeUndefined();
       });
 
       it('is carried by the entry only when prev had it', () => {
         expect(
           step(now('open'), prev('open'), [], working).entry
-        ).not.toHaveProperty('relabelled');
+        ).not.toHaveProperty('mergedMarked');
+      });
+
+      it('is null for a closed PR', () => {
+        expect(
+          step(
+            now('closed', { mergedAt: '2026-04-30T23:00:00Z' }),
+            prev('open'),
+            [],
+            working,
+            undefined,
+            open
+          ).markMerged
+        ).toBeNull();
       });
     });
 
@@ -4046,6 +4191,25 @@ describe('attended picks', () => {
         doneRev('agent:review', [human('hi', '2026-09-02T00:00:00Z')])
       ]);
       expect(r.reason).toBe('merged comment');
+    });
+
+    it('a hand-off reply from before the close is a pick with its detail', () => {
+      const issues = [
+        doneRev('agent:review', [
+          { ...prReady(false), id: 'pr' } as Comment,
+          {
+            ...human('the migration failed', '2026-09-01T06:00:00Z'),
+            id: 'r1',
+            parent: { id: 'pr' }
+          } as Comment
+        ])
+      ];
+      const r = attended(issues);
+      expect(r).toMatchObject({
+        verdict: 'run',
+        reason: 'merged comment',
+        detail: 'hand-off reply'
+      });
     });
 
     it('comes after review feedback and before ready', () => {
@@ -9638,6 +9802,61 @@ describe('audit and tree', () => {
     ])('is no gap when %s', (_name, issue) => {
       expect(kinds([issue], watch)).toEqual([]);
     });
+
+    it('tells how to fix it', () => {
+      const [g] = audit(
+        [node('COD-1', 'agent:review', { updatedAt: iso(2 * HOUR) })],
+        watch
+      );
+      expect(g?.fix).toBe('The watch could not set COD-1 Done: set it Done');
+    });
+  });
+
+  describe('handoff-reply', () => {
+    const ready = { ...prReady(false), id: 'pr' };
+    const reply = (ago: number, over: Record<string, unknown> = {}) => ({
+      ...personComment('it broke', iso(ago)),
+      id: 'r1',
+      parent: { id: 'pr' },
+      ...over
+    });
+    const ticket = (comments: unknown[], over: Record<string, unknown> = {}) =>
+      node('COD-1', null, {
+        state: { type: 'completed' },
+        completedAt: iso(3 * HOUR),
+        comments: { nodes: comments as Comment[] },
+        ...over
+      });
+
+    it('flags a reply nobody answered after an hour', () => {
+      const [g] = audit([ticket([ready, reply(2 * HOUR)])]);
+      expect(g).toMatchObject({
+        id: 'COD-1:handoff-reply',
+        kind: 'handoff-reply',
+        what: 'COD-1 has a reply to its hand-offs nobody answered',
+        fix: 'Answer it on the ticket, or start an attended session'
+      });
+    });
+
+    it('is no gap within the hour', () => {
+      expect(kinds([ticket([ready, reply(30 * MIN)])])).toEqual([]);
+    });
+
+    it('is no gap once an agent answered', () => {
+      const answer = agentComment('**Agent: suggestion** x', iso(HOUR));
+      expect(kinds([ticket([ready, reply(2 * HOUR), answer])])).toEqual([]);
+    });
+
+    it.each(['canceled', 'duplicate'])('is no gap on a %s ticket', (type) => {
+      expect(
+        kinds([ticket([ready, reply(2 * HOUR)], { state: { type } })])
+      ).toEqual([]);
+    });
+
+    it('is not a candidate', () => {
+      const [g] = audit([ticket([ready, reply(2 * HOUR)])]);
+      expect(g).not.toHaveProperty('candidate');
+    });
   });
 
   describe('closed-pr', () => {
@@ -13460,6 +13679,113 @@ describe('requests', () => {
 
     it('counts a comment that only begins with done', () => {
       expect(picked(merged(person('doneness is relative', d(3))))).toBe(true);
+    });
+
+    it('counts a hand-off reply older than the merge', () => {
+      const t = {
+        ...tk('COD-1', { type: 'completed', labels: ['agent:review'] }),
+        comments: {
+          nodes: [
+            { ...agent('**Agent: PR ready** x', d(1)), id: 'pr' },
+            {
+              ...person('the migration failed on staging', d(2)),
+              id: 'r1',
+              parent: { id: 'pr' }
+            }
+          ]
+        },
+        completedAt: d(3)
+      };
+      expect(picked(t)).toBe(true);
+    });
+  });
+
+  describe('handoff_reply', () => {
+    type T = ReturnType<typeof agent> & {
+      id?: string;
+      parent?: { id: string };
+    };
+    const ready: T = { ...agent('**Agent: PR ready** x', d(1)), id: 'pr' };
+    const inThread = (body: string, at: string, id = 'r1'): T => ({
+      ...person(body, at),
+      id,
+      parent: { id: 'pr' }
+    });
+    const ticket = (...comments: T[]) => ({
+      ...tk('COD-1', { type: 'completed', labels: ['agent:review'] }),
+      comments: { nodes: [ready, ...comments] }
+    });
+    const reply = (...comments: T[]) =>
+      run('handoff_reply', ticket(...comments));
+
+    it('returns a plain reply in the PR-ready thread', () => {
+      expect(reply(inThread('it broke\nmore', d(2)))).toEqual({
+        id: 'r1',
+        at: d(2),
+        text: 'it broke'
+      });
+    });
+
+    it('returns the oldest of two unanswered replies', () => {
+      expect(
+        reply(inThread('second', d(3), 'r2'), inThread('first', d(2)))
+      ).toMatchObject({ id: 'r1' });
+    });
+
+    it('is null without a PR-ready comment or a reply', () => {
+      expect(reply()).toBeNull();
+      expect(
+        run('handoff_reply', {
+          ...tk('COD-1'),
+          comments: { nodes: [person('hi', d(2))] }
+        })
+      ).toBeNull();
+    });
+
+    it('ignores a top-level person comment', () => {
+      expect(reply({ ...person('hi', d(2)), id: 'x' })).toBeNull();
+    });
+
+    it.each(['drop: 1', 'Drop: fly\nbecause', 'done', 'Done: 1'])(
+      'ignores a %j reply',
+      (body) => {
+        expect(reply(inThread(body, d(2)))).toBeNull();
+      }
+    );
+
+    it('ignores a reply an agent comment in the thread answered', () => {
+      const answer: T = {
+        ...agent('**Agent: suggestion** try X', d(3)),
+        id: 'a1',
+        parent: { id: 'pr' }
+      };
+      expect(reply(inThread('it broke', d(2)), answer)).toBeNull();
+    });
+
+    it('ignores a reply a top-level agent comment answered', () => {
+      expect(
+        reply(
+          inThread('it broke', d(2)),
+          agent('**Agent: suggestion** try X', d(3))
+        )
+      ).toBeNull();
+    });
+
+    it('does not take housekeeping or a drop answer for an answer', () => {
+      expect(
+        reply(
+          inThread('it broke', d(2)),
+          agent('**Agent: checks** all passed', d(3)),
+          agent('**Agent: dropped** 1', d(4)),
+          agent('**Agent: not dropped** 2', d(5))
+        )
+      ).toMatchObject({ id: 'r1' });
+    });
+
+    it('is not answered by an agent comment from before it', () => {
+      expect(
+        reply(agent('**Agent: suggestion** early', d(1)), inThread('x', d(2)))
+      ).toMatchObject({ id: 'r1' });
     });
   });
 });
