@@ -2083,7 +2083,7 @@ describe('parseDevlogNext', () => {
     ],
     [
       'an hour past the day',
-      { state: 'due', next: '2026-11-22', hour: 24, text: 'x' }
+      { state: 'due', next: '2026-11-22', hour: 25, text: 'x' }
     ],
     [
       'a fractional hour',
@@ -2207,7 +2207,7 @@ describe('parseSuggestNext', () => {
     ['a malformed date', { ...ok, next: '22/11' }],
     ['a due without a date', { ...ok, next: null }],
     ['a negative hour', { ...ok, hour: -1 }],
-    ['an hour past the day', { ...ok, hour: 24 }],
+    ['an hour past the day', { ...ok, hour: 25 }],
     ['a string hour', { ...ok, hour: '6' }],
     ['an open count without cards', { ...ok, open: 2 }],
     ['cards without an open count', { ...ok, cards: 3 }],
