@@ -19,7 +19,7 @@ import {
 import { LINEAR_ISSUE } from '../constants';
 import type { Device } from '../device';
 import { DAY_MS, plural } from '../format';
-import { type ChatAct, hashOfCinema } from '../state';
+import { type ChatAct, hashOfCinema, hashOfNotReady } from '../state';
 
 import type { NotReadyCard } from './deck';
 import { type ReelCard, firstTicket } from './reel';
@@ -412,7 +412,8 @@ export type ChatSource = { label: string; href: string };
 
 /**
  * Where the first ticket in a thread's title lives on the desk: its Cinema card (desktop only), its
- * card in the Not ready deck (phone only), else Linear; null when the title names no ticket. The
+ * card in the Not ready deck (phone only), else Linear for a COD ticket; null when the title names
+ * none. The
  * reel and the deck are read only once a ticket is named, and only on the device that has the page.
  */
 export const chatSource = (
@@ -426,8 +427,11 @@ export const chatSource = (
   if (device === 'desktop' && reel().some((c) => c.ticket === ticket))
     return { label: 'Open card', href: `#${hashOfCinema(ticket)}` };
   if (device === 'phone' && deck().some((c) => c.ticket === ticket))
-    return { label: 'Open in Not ready', href: '#/not-ready' };
-  return { label: 'Open in Linear', href: `${LINEAR_ISSUE}${ticket}` };
+    return { label: 'Open in Not ready', href: `#${hashOfNotReady(ticket)}` };
+  // only the workspace's own key is a Linear issue; `CMS-30` or `node-22` is not
+  return /^COD-\d+$/i.test(ticket)
+    ? { label: 'Open in Linear', href: `${LINEAR_ISSUE}${ticket}` }
+    : null;
 };
 
 /** Why a turn stopped, in words; null for none */
