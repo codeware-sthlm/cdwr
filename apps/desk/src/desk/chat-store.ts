@@ -35,6 +35,7 @@ import {
   chatFileCommandStates,
   sendCommand
 } from './commands';
+import type { Device } from './device';
 import type { ChatAct, ChatSearchUi, DeskState } from './state';
 import {
   type ChatSource,
@@ -45,8 +46,9 @@ import {
 import type { NotReadyCard } from './view/deck';
 import type { ReelCard } from './view/reel';
 
-/** The reel's cards and the Not ready deck's, read only for a thread that names a ticket */
+/** The reel's cards and the Not ready deck's, read only for a thread that names a ticket, and the device that decides which page exists */
 export type SourceLookup = {
+  device: Device;
   reel: () => readonly Pick<ReelCard, 'ticket'>[];
   deck: () => readonly Pick<NotReadyCard, 'ticket'>[];
 };
@@ -136,7 +138,7 @@ export const chatModel = (
     source:
       selected === null || lookup === null
         ? null
-        : chatSource(selected.title, lookup.reel, lookup.deck),
+        : chatSource(selected.title, lookup.reel, lookup.deck, lookup.device),
     pin:
       selectedId === null ? chat.pending : (chat.pins.get(selectedId) ?? null),
     items,

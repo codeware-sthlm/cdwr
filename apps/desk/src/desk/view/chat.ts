@@ -17,6 +17,7 @@ import {
   chatFileKey
 } from '../commands';
 import { LINEAR_ISSUE } from '../constants';
+import type { Device } from '../device';
 import { DAY_MS, plural } from '../format';
 import { type ChatAct, hashOfCinema } from '../state';
 
@@ -410,20 +411,21 @@ export const OWNER_INITIALS = 'HS';
 export type ChatSource = { label: string; href: string };
 
 /**
- * Where the first ticket in a thread's title lives on the desk: its Cinema card, its card in the Not
- * ready deck, else Linear; null when the title names no ticket. The reel and the deck are read only
- * once a ticket is named.
+ * Where the first ticket in a thread's title lives on the desk: its Cinema card (desktop only), its
+ * card in the Not ready deck (phone only), else Linear; null when the title names no ticket. The
+ * reel and the deck are read only once a ticket is named, and only on the device that has the page.
  */
 export const chatSource = (
   title: string,
   reel: () => readonly Pick<ReelCard, 'ticket'>[],
-  deck: () => readonly Pick<NotReadyCard, 'ticket'>[]
+  deck: () => readonly Pick<NotReadyCard, 'ticket'>[],
+  device: Device
 ): ChatSource | null => {
   const ticket = firstTicket(title);
   if (ticket === null) return null;
-  if (reel().some((c) => c.ticket === ticket))
+  if (device === 'desktop' && reel().some((c) => c.ticket === ticket))
     return { label: 'Open card', href: `#${hashOfCinema(ticket)}` };
-  if (deck().some((c) => c.ticket === ticket))
+  if (device === 'phone' && deck().some((c) => c.ticket === ticket))
     return { label: 'Open in Not ready', href: '#/not-ready' };
   return { label: 'Open in Linear', href: `${LINEAR_ISSUE}${ticket}` };
 };
