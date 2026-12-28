@@ -1,15 +1,12 @@
-import { type Page, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+
+import { openSidebar } from './sidebar';
 
 // The desk shows the pages of the device its window is: Home on a phone (600px and below), the
 // Overview on a desktop. Resizing across the breakpoint re-routes live, with no reload
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
-
-/** Opens the folded sidebar on a phone, so its page buttons are in the page */
-const openSidebar = async (page: Page) => {
-  await page.getByRole('button', { name: 'Toggle Sidebar' }).first().click();
-};
 
 test('resizing across the phone width switches Overview and Home without a reload', async ({
   page
