@@ -9812,6 +9812,19 @@ describe('audit and tree', () => {
       expect(kinds([issue], watch)).toEqual([]);
     });
 
+    it('counts the hour from the stored merge time, not a later edit', () => {
+      const merged = {
+        'COD-1': { pr: 1, state: 'merged', mergedAt: iso(2 * HOUR) }
+      };
+      const recent = {
+        'COD-1': { pr: 1, state: 'merged', mergedAt: iso(10 * MIN) }
+      };
+      const edited = node('COD-1', 'agent:review', { updatedAt: iso(5 * MIN) });
+      expect(kinds([edited], merged)).toEqual(['COD-1:merged-not-done']);
+      const old = node('COD-1', 'agent:review', { updatedAt: iso(2 * HOUR) });
+      expect(kinds([old], recent)).toEqual([]);
+    });
+
     it('tells how to fix it', () => {
       const [g] = audit(
         [node('COD-1', 'agent:review', { updatedAt: iso(2 * HOUR) })],

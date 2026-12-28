@@ -3588,6 +3588,17 @@ describe('run.sh page_check', () => {
     expect(attended).toContain(fragment);
   });
 
+  it('reads each comment’s parent, so a reply in the PR-ready thread is seen (watch.jq `handoff_reply`)', () => {
+    const start = LIB.indexOf("read -r -d '' ATTENDED_QUERY");
+    const fragment = LIB.slice(
+      LIB.indexOf('fragment queued', start),
+      LIB.indexOf('\nGQL\n', start)
+    );
+    expect(fragment).toContain(
+      'comments(first: 50, orderBy: createdAt) { nodes { id body createdAt user { id app } parent { id } } }'
+    );
+  });
+
   it.each([
     ['QUERY', 'page_check plan ', SCRIPT],
     ['IDEAS', 'page_check suggest ', DAILY],
@@ -5014,6 +5025,23 @@ describe('run.sh watch_prs', () => {
       expect(call).toContain('COD-5');
       expect(call).toContain(`${mergedAt} rev false done-id true`);
       expect(entry().mergedMarked).toBe(true);
+    });
+
+    it('marks it with the stored merge time when GitHub leaves mergedAt out', () => {
+      const open = { ...readyTicket, state: { type: 'started' } };
+      const mergedAt = new Date(Date.now() - 10 * 60_000)
+        .toISOString()
+        .replace(/\.\d+Z$/, 'Z');
+      writeFileSync(
+        join(root, 'watch.json'),
+        JSON.stringify({ 'COD-5': { pr: 754, state: 'merged', mergedAt } })
+      );
+      run('feature/cod-5', [[open]], false, {
+        pr: { ...greenPr(), state: 'MERGED', mergedAt: null }
+      });
+      expect(read('relabels').split('\n')[0]).toContain(
+        `${mergedAt} rev false done-id true`
+      );
     });
 
     it('enqueues with the node id and head oid it read, and records it', () => {

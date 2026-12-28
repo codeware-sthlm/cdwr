@@ -1981,10 +1981,11 @@ def ticket_gaps($now; $watch):
       if $lab == "agent:review" and $open and (($watch // {}) | length) > 0 and ($w.pr // null) == null
       then gap($t; "review-no-pr"; "\($t) is agent:review but no PR is attached";
                "Attach the PR to \($t), or set the label back") else empty end,
-      # The watch entry has no merge time, so the ticket's last update stands in for it
-      if $w.state == "merged" and $open and .updatedAt != null and ($now - (.updatedAt | epoch)) > 3600
-      then gap($t; "merged-not-done"; "\($t) is still open though its PR merged";
-               "The watch could not set \($t) Done: set it Done") else empty end,
+      # An entry stored before the watch kept the merge time has the ticket's last update stand in for it
+      (($w.mergedAt // .updatedAt) as $merged_at
+       | if $w.state == "merged" and $open and $merged_at != null and ($now - ($merged_at | epoch)) > 3600
+         then gap($t; "merged-not-done"; "\($t) is still open though its PR merged";
+                  "The watch could not set \($t) Done: set it Done") else empty end),
       (handoff_reply as $hr
        | if $hr != null and ($now - ($hr.at | epoch)) > 3600
             and (.state.type // "") == "completed"

@@ -2018,7 +2018,7 @@ watch_prs() {
       fi
     fi
     if [[ "$(jq -r '.markMerged != null' <<<"$out")" == true ]]; then
-      mark_merged "$node" "$(jq -r '.mergedAt // empty' <<<"$now")" "$review" \
+      mark_merged "$node" "$(jq -r '.entry.mergedAt // empty' <<<"$out")" "$review" \
         "$(jq -r '.markMerged.relabel' <<<"$out")" "$done_id" "$(jq -r '.markMerged.close' <<<"$out")" &&
         out="$(jq -c '.entry.mergedMarked = true | if .markMerged.relabel then .entry.relabelled = true else . end' <<<"$out")"
     fi
