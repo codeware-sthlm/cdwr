@@ -565,3 +565,54 @@ test.describe('Chat markdown', () => {
     ).toEqual([]);
   });
 });
+
+test.describe('Quick capture on a phone', () => {
+  test('Capture opens a new thread with the draft text in a focused box, and the mic appends what it heard', async ({
+    page
+  }) => {
+    // A recognition that reports one final result as soon as it starts
+    await page.addInitScript(() => {
+      class FakeRecognition {
+        lang = '';
+        interimResults = false;
+        continuous = true;
+        onresult: ((event: unknown) => void) | null = null;
+        onend: (() => void) | null = null;
+        start() {
+          setTimeout(() => {
+            this.onresult?.({
+              resultIndex: 0,
+              results: [{ isFinal: true, 0: { transcript: 'fix the search' } }]
+            });
+            this.onend?.();
+          }, 0);
+        }
+        stop() {
+          this.onend?.();
+        }
+        abort() {
+          this.onend?.();
+        }
+      }
+      Object.defineProperty(window, 'SpeechRecognition', {
+        value: FakeRecognition
+      });
+    });
+    await open(page, PHONE);
+    await page.getByRole('button', { name: 'Capture' }).click();
+
+    const box = page.getByPlaceholder('Message the agent…');
+    await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText(
+      'New thread'
+    );
+    await expect(box).toHaveValue('Draft a ticket: ');
+    await expect(box).toBeFocused();
+
+    await page.getByRole('button', { name: 'Dictate' }).click();
+    await expect(box).toHaveValue('Draft a ticket: fix the search');
+    // Nothing posts until it is sent
+    expect(await sentTo(page, 'post')).toEqual([]);
+    const width = await noOverflow(page);
+    expect(width.scroll).toBeLessThanOrEqual(width.client);
+  });
+});

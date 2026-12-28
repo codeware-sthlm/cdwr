@@ -2,19 +2,59 @@ import { vi } from 'vitest';
 
 import { PHONE, PHONE_MAX_WIDTH, TOUCH } from '../device';
 
+/** A speech recognition the tests drive: the page starts it, the test says what it heard */
+export class FakeRecognition {
+  /** Every one the page made, in order; reset by each `stubDom` */
+  static instances: FakeRecognition[] = [];
+  lang = '';
+  interimResults = false;
+  continuous = true;
+  onresult: ((event: unknown) => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  onend: (() => void) | null = null;
+  start = vi.fn();
+  stop = vi.fn(() => this.onend?.());
+  abort = vi.fn();
+
+  constructor() {
+    FakeRecognition.instances.push(this);
+  }
+
+  /** What it heard: words, each final or still interim */
+  hear(...heard: { said: string; final: boolean }[]): void {
+    this.onresult?.({
+      resultIndex: 0,
+      results: heard.map(({ said, final }) => ({
+        isFinal: final,
+        0: { transcript: said }
+      }))
+    });
+  }
+
+  /** It fails with a Web Speech error code */
+  fail(error: string): void {
+    this.onerror?.({ error });
+    this.onend?.();
+  }
+}
+
 /**
  * What jsdom lacks and the shell reads: matchMedia (the desk's phone width, which matches when `width` is within it,
  * and a touch screen, with `touch`, which follows `phone`), ResizeObserver, scrollIntoView and pointer capture
  * (the command list and the ⋯ menus). `width` is the window's, 390 for a `phone` and 1280 otherwise: 700 is a
- * tablet, under the sidebar's 768px mobile break without matching PHONE
+ * tablet, under the sidebar's 768px mobile break without matching PHONE. `speech` gives the window a
+ * SpeechRecognition, a `FakeRecognition`; without it the window has none
  */
 export const stubDom = (
   phone = false,
   {
     width = phone ? 390 : 1280,
-    touch = phone
-  }: { width?: number; touch?: boolean } = {}
+    touch = phone,
+    speech = false
+  }: { width?: number; touch?: boolean; speech?: boolean } = {}
 ): void => {
+  FakeRecognition.instances = [];
+  if (speech) vi.stubGlobal('SpeechRecognition', FakeRecognition);
   vi.stubGlobal(
     'matchMedia',
     (query: string) =>

@@ -22,6 +22,7 @@ import {
   prCommandKey,
   sendCommand
 } from './commands';
+import type { Prefill } from './components/chat-composer';
 import type { GuardActions } from './components/guard';
 import type { HealthActions } from './components/health';
 import type { ProblemActions } from './components/problems';
@@ -157,7 +158,7 @@ export const frame = {
   /** The ticket a link (`#/progress?item=COD-12`) asked the In progress page to show; the same `seq` count */
   progressItem: null as { id: string; seq: number } | null,
   /** The text a card's Ask or Sharpen asked the chat's message box to start with */
-  chatPrefill: null as { text: string; seq: number } | null
+  chatPrefill: null as Prefill | null
 };
 let itemSeq = 0;
 let chatPrefillSeq = 0;
@@ -1935,20 +1936,36 @@ export const sendDismissBatch = (
 
 /**
  * Opens a new chat thread with text waiting in the message box for the viewer to send: about `item`,
- * pinned at its top (by default the text names it), or with only the given text and no pin
+ * pinned at its top (by default the text names it), or with only the given text and no pin. `focus`
+ * puts the caret in the box, which then keeps text it already holds
  */
-export function askAbout(item: AskItem | string, text?: string): void {
-  if (typeof item === 'string') {
-    chatActions.select(null);
-    frame.chatPrefill = { text: item, seq: (chatPrefillSeq += 1) };
-  } else {
-    chatActions.ask(item);
-    frame.chatPrefill = {
-      text: text ?? askText(item),
-      seq: (chatPrefillSeq += 1)
-    };
-  }
-  showPage('chat');
+export function askAbout(
+  item: AskItem | string,
+  text?: string,
+  { focus = false }: { focus?: boolean } = {}
+): void {
+  if (typeof item === 'string') chatActions.select(null);
+  else chatActions.ask(item);
+  frame.chatPrefill = {
+    text: typeof item === 'string' ? item : (text ?? askText(item)),
+    seq: (chatPrefillSeq += 1),
+    ...(focus ? { focus } : {})
+  };
+  // The page title would take the focus the box asks for
+  showPage('chat', !focus);
+}
+
+/** The message box has taken the prefill; a remount of the box must not apply it again */
+export function clearChatPrefill(): void {
+  frame.chatPrefill = null;
+}
+
+/** What a quick capture starts the message box with */
+export const CAPTURE_TEXT = 'Draft a ticket: ';
+
+/** Opens a new chat thread with the capture text in the box and the caret after it; nothing is sent */
+export function captureNote(): void {
+  askAbout(CAPTURE_TEXT, undefined, { focus: true });
 }
 
 /** Shows the chat page with the thread `id` open */

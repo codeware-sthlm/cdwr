@@ -13,6 +13,7 @@ import type { Adapter } from '../data';
 import { payload, shared, tenant } from '../tenants/fixtures';
 
 import {
+  captureNote,
   clickSettings,
   closePane,
   deviceChanged,
@@ -966,6 +967,53 @@ describe('App pages per device', () => {
     act(() => deviceChanged());
     expect(store.state.ui.view).toBe('tickets');
     expect(store.state.ui.ticketsTicket).toBe('COD-5');
+  });
+});
+
+describe('App quick capture', () => {
+  beforeEach(() => {
+    stubDom(true);
+    store.state.controls.target = {
+      supabaseUrl: 'https://x.supabase.co',
+      controlToken: 't'
+    };
+  });
+
+  afterEach(() => {
+    store.state.controls.target = null;
+    frame.chatPrefill = null;
+  });
+
+  it('has a Capture button on a phone page, which opens a new thread with the draft text in a focused box and sends nothing', async () => {
+    window.history.replaceState(null, '', '/#/home');
+    render(<App />);
+    act(() => openStartHash());
+    expect(store.state.ui.view).toBe('home');
+    fireEvent.click(screen.getByRole('button', { name: 'Capture' }));
+    expect(store.state.ui.view).toBe('chat');
+    expect(store.state.chat.selected).toBeNull();
+    expect(store.state.chat.pending).toBeNull();
+    // The focus lands in the tap, with no frame to wait for
+    const box =
+      screen.getByPlaceholderText<HTMLTextAreaElement>('Message the agent…');
+    expect(box.value).toBe('Draft a ticket: ');
+    expect(document.activeElement).toBe(box);
+    // The box took the prefill, so a remount does not apply it again
+    expect(frame.chatPrefill).toBeNull();
+  });
+
+  it('keeps text already in the new thread box and only focuses it', () => {
+    window.history.replaceState(null, '', '/#/home');
+    render(<App />);
+    act(() => openStartHash());
+    fireEvent.click(screen.getByRole('button', { name: 'Capture' }));
+    const box =
+      screen.getByPlaceholderText<HTMLTextAreaElement>('Message the agent…');
+    fireEvent.change(box, { target: { value: 'Fix the search' } });
+    box.blur();
+    act(() => captureNote());
+    expect(box.value).toBe('Fix the search');
+    expect(document.activeElement).toBe(box);
   });
 });
 

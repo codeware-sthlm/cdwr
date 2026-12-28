@@ -10,7 +10,7 @@ import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Kbd } from '@codeware/shared/ui/shadcn/components/kbd';
 import { Separator } from '@codeware/shared/ui/shadcn/components/separator';
 import { SidebarTrigger } from '@codeware/shared/ui/shadcn/components/sidebar';
-import { Pause, Play, Search } from 'lucide-react';
+import { Pause, PenLine, Play, Search } from 'lucide-react';
 
 import { SEARCH_ID } from '../constants';
 import type { Model } from '../model';
@@ -48,6 +48,7 @@ type Props = {
   onSites: (tab: SitesTab) => void;
   onAgent: (tab: AgentTab) => void;
   onSearch: () => void;
+  onCapture: () => void;
   onPause: (kind: 'pause' | 'resume') => void;
 };
 
@@ -60,7 +61,7 @@ const LastCrumb = ({ label }: { label: string }) => (
   </BreadcrumbItem>
 );
 
-/** The header: the sidebar trigger, where you are, the search and Pause queue */
+/** The header: the sidebar trigger, where you are, the search, the phone's Capture and Pause queue */
 export const ShellHeader = ({
   m,
   view,
@@ -71,6 +72,7 @@ export const ShellHeader = ({
   onSites,
   onAgent,
   onSearch,
+  onCapture,
   onPause
 }: Props) => {
   const paused = m.limits.paused;
@@ -234,6 +236,16 @@ export const ShellHeader = ({
             onClick={onSearch}
           >
             <Search />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            aria-label="Capture"
+            onClick={onCapture}
+          >
+            <PenLine />
           </Button>
           <Button
             type="button"

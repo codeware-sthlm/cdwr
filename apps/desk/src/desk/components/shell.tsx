@@ -23,6 +23,8 @@ export type ShellActions = {
   /** `keep` leaves focus on the sidebar row or the bottom tab that was clicked */
   onPage: (view: View, focus?: 'keep') => void;
   onSettings: () => void;
+  /** Opens a new chat thread with a ticket draft started in the box: the phone's quick capture */
+  onCapture: () => void;
   onPause: (kind: 'pause' | 'resume') => void;
   onTicket: (id: string) => void;
   /** Shows the Cinema page with the idea's card on the stage */
@@ -136,6 +138,7 @@ export const Shell = ({
           onSites={actions.onSites}
           onAgent={actions.onAgent}
           onSearch={() => setSearching(true)}
+          onCapture={actions.onCapture}
           onPause={actions.onPause}
         />
         <div

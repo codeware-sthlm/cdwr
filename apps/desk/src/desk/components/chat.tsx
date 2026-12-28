@@ -221,9 +221,11 @@ const ChatPanel = ({
   onReopen,
   onLabel,
   actions,
-  prefill
+  prefill,
+  onPrefilled
 }: {
   prefill: Prefill | null;
+  onPrefilled: () => void;
   chat: ChatModel;
   now: Date;
   listOpen: boolean;
@@ -315,6 +317,7 @@ const ChatPanel = ({
             sending={chat.sending}
             note={chat.sendNote}
             prefill={prefill}
+            onPrefilled={onPrefilled}
             onSend={onSend}
           />
         )}
@@ -337,10 +340,13 @@ export const ChatPage = ({
   onReopen,
   onLabel,
   onSearch,
-  prefill = null
+  prefill = null,
+  onPrefilled = () => undefined
 }: {
   /** Text another page asked the message box to start with */
   prefill?: Prefill | null;
+  /** The box has taken the prefill, which is not to be applied again */
+  onPrefilled?: () => void;
   chat: ChatModel;
   now: Date;
   /** Shows a thread; null opens a new one */
@@ -386,6 +392,7 @@ export const ChatPage = ({
           onLabel={onLabel}
           actions={actions}
           prefill={prefill}
+          onPrefilled={onPrefilled}
         />
       ) : (
         <Card className="min-w-0 flex-1 gap-0 overflow-hidden py-0 ring-border">
