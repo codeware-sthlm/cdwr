@@ -1084,6 +1084,74 @@ describe('needsRows', () => {
     expect(q?.action).toMatchObject({ kind: 'answer', label: 'Answer' });
   });
 
+  describe('a question with a gate:rerun', () => {
+    const asked = (withWatch: boolean) => {
+      const s = filled();
+      s.controls.target = {
+        supabaseUrl: 'https://x.supabase.co',
+        controlToken: 't'
+      };
+      s.data.runs = {
+        ...runs(
+          view({
+            table: {
+              before: [{ ticket: 'COD-4', kind: 'question' }],
+              label: [],
+              after: []
+            }
+          })
+        ),
+        watches: withWatch
+          ? [
+              {
+                host: 'nuc',
+                at: '2026-10-29T11:55:00Z',
+                watch: {
+                  'COD-4': {
+                    pr: 9,
+                    state: 'failing',
+                    unresolved: 0,
+                    threads: 0,
+                    conflicting: false,
+                    mergeable: 'MERGEABLE',
+                    ci: 'FAILURE',
+                    copilot: 'reviewed'
+                  }
+                }
+              }
+            ]
+          : []
+      };
+      s.data.activity = {
+        ...activity,
+        rows: [
+          {
+            when: '2026-10-29 10:00',
+            ticket: 'COD-4',
+            actor: 'agent',
+            change: 'comment: **Agent needs input** `gate:rerun`: CI flaked'
+          }
+        ]
+      };
+      return needsRows(model(s, NOW), new Map(), NOW).find(
+        (x) => x.kind === 'question'
+      );
+    };
+
+    it('turns into Rerun on failed checks, with Answer beside it', () => {
+      const q = asked(true);
+      expect(q?.action).toMatchObject({ kind: 'rerun', label: 'Rerun' });
+      expect(q?.secondary).toMatchObject({ kind: 'answer', label: 'Answer' });
+    });
+
+    it('stays Answer without the watch entry', () => {
+      expect(asked(false)?.action).toMatchObject({
+        kind: 'answer',
+        label: 'Answer'
+      });
+    });
+  });
+
   it('leaves the pending ideas out', () => {
     expect(rows().map((x) => x.ticket)).not.toContain('COD-50');
   });

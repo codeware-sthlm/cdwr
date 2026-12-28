@@ -613,7 +613,7 @@ export type NeedsKind = Exclude<WaitRow['kind'], 'ready to label'> | 'label';
 
 /** The primary button a row offers; `target` is the ticket for a command the desk sends, else the URL to open */
 export type NeedsAction = {
-  kind: 'merge' | 'approve' | 'answer' | 'label' | 'open';
+  kind: 'merge' | 'approve' | 'answer' | 'label' | 'rerun' | 'open';
   label: string;
   target: string;
 };
@@ -659,6 +659,8 @@ const NEEDS_KIND: Record<WaitRow['kind'], NeedsKind> = {
 
 const needsAction = (r: WaitRow): NeedsAction => {
   const open = { kind: 'open', label: 'Open', target: r.url } as const;
+  // A gate:rerun question or request whose checks failed: Rerun first, answering stays a click away
+  if (r.rerun !== null) return { kind: 'rerun', label: 'Rerun', target: r.id };
   switch (r.kind) {
     case 'review':
       return offersMerge(r)
@@ -719,7 +721,10 @@ export const needsRowsOf = (waits: readonly WaitRow[]): NeedsRow[] =>
       secondary:
         action.kind === 'open'
           ? null
-          : { kind: 'open', label: 'Open', target: r.url },
+          : // A rerun's question is still answered in Linear
+            action.kind === 'rerun' && r.kind === 'question'
+            ? { kind: 'answer', label: 'Answer', target: r.url }
+            : { kind: 'open', label: 'Open', target: r.url },
       pr: r.pr,
       before: r.before,
       snooze:

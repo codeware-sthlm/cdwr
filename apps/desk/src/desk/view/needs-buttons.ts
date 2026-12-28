@@ -248,6 +248,29 @@ const buttonOf = (
       return mergeButton(m, state, row, now);
     case 'label':
       return labelButton(m, state, row, now);
+    case 'rerun': {
+      // The watch's live hold of the PR the Rerun sends to; without one the row offers its second way
+      const watched = watchedPr(m, row);
+      if (!watched)
+        return row.secondary
+          ? buttonOf(m, state, row, row.secondary, now)
+          : {
+              label: 'Open',
+              press: openPress(row, action.target),
+              disabled: false
+            };
+      return phonePrButton(
+        m,
+        state,
+        {
+          kind: 'rerun',
+          ticket: row.ticket,
+          host: watched.host,
+          pr: watched.entry.pr
+        },
+        now
+      );
+    }
     case 'approve':
     case 'answer':
       return link(action.label, action.target);
@@ -330,7 +353,7 @@ const secondItem = (
   };
 };
 
-const EMPHASIS: readonly NeedsAction['kind'][] = ['merge', 'approve'];
+const EMPHASIS: readonly NeedsAction['kind'][] = ['merge', 'approve', 'rerun'];
 
 /**
  * A row's primary button, the menu behind its ⋯ and a note on what a menu item was refused: the PR,

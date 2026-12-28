@@ -74,6 +74,38 @@ export type WaitRow = {
   request: QueueRequest | null;
   /** What you did since the queue view was written, so the row waits on nothing; such a row stays, muted, and leaves every count. Null while it waits */
   settled: string | null;
+  /** A question or request whose gate asks for a rerun (`gate:rerun`) of a PR the watch holds, live, with failed checks: the host and PR the Rerun sends. Null for every other row */
+  rerun: { host: string; pr: number } | null;
+};
+
+/** Checks failed on the watched PR's head; a conflict beats failing checks, as in the watch: they are stale and the rebase reruns them */
+export const ciFailed = (e: WatchEntry | undefined): boolean =>
+  e !== undefined &&
+  e.conflicting !== true &&
+  e.state !== 'conflicting' &&
+  (e.state === 'failing' || e.ci === 'FAILURE' || e.ci === 'ERROR');
+
+/** The Rerun a gate:rerun question or request offers: the watch's live hold of the ticket's PR while its checks failed; null otherwise, so the row keeps its usual button */
+export const gateRerun = (
+  m: Pick<Model, 'watch' | 'gateKinds' | 'controls'>,
+  id: string,
+  kind: WaitRow['kind'],
+  pr: PrRef | null
+): WaitRow['rerun'] => {
+  // Without desk controls nothing can be sent, so the row keeps its Answer
+  if (m.controls === null) return null;
+  if (kind !== 'question' && kind !== 'request') return null;
+  if (m.gateKinds.get(id) !== 'rerun') return null;
+  const watched = m.watch.get(id);
+  if (
+    !watched ||
+    watched.entry.state === 'merged' ||
+    watched.entry.state === 'closed' ||
+    (pr !== null && String(watched.entry.pr) !== String(pr)) ||
+    !ciFailed(watched.entry)
+  )
+    return null;
+  return { host: watched.host, pr: watched.entry.pr };
 };
 
 /** A gap as the Waiting on you rows carry it: its audit kind, what is wrong, the one fix, and the tickets it covers (several for cleanup) */
@@ -342,12 +374,13 @@ export const waitRows = (
   ): WaitRow => {
     const { title, url } = m.get(id);
     const gateAt = opts.gateAt ?? m.gateAt.get(id) ?? null;
+    const pr = prOf(details, id, queuePr(m, id));
     return {
       id,
       title,
       url,
       kind,
-      pr: prOf(details, id, queuePr(m, id)),
+      pr,
       age: m.waitAge.get(id) ?? null,
       count: opts.count ?? null,
       blockers: blockerText(opts.blockers ?? []),
@@ -361,7 +394,8 @@ export const waitRows = (
       snoozed: isSnoozed({ id, kind }, gateAt, m.snoozes),
       gap: null,
       request: null,
-      settled: opts.settled ?? null
+      settled: opts.settled ?? null,
+      rerun: gateRerun(m, id, kind, pr)
     };
   };
   const open = (id: string): readonly Blocker[] => m.blockers.get(id) ?? [];
@@ -405,6 +439,7 @@ export const waitRows = (
           snoozed: false,
           request: null,
           settled: null,
+          rerun: null,
           gap: {
             kind: CLEANUP_GAP,
             what: `${closed.length} closed ${closed.length === 1 ? 'ticket still carries' : 'tickets still carry'} an agent label`,

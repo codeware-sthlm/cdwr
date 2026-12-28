@@ -4,7 +4,7 @@ import { CONFIRM_MS, GH_PR } from '../constants';
 import { model } from '../model';
 import type { DeskState } from '../state';
 
-import { NOW, filled } from './fixtures';
+import { NOW, activity, filled, runs, view } from './fixtures';
 import { phonePrButton, rowButtons } from './needs-buttons';
 import { type NeedsRow, needsRows } from './overview';
 
@@ -259,6 +259,86 @@ describe('rowButtons', () => {
       press: { kind: 'ticket', ticket: 'COD-3' }
     });
     expect(buttons(desk(true, false), 'COD-3').primary.label).toBe('Open');
+  });
+
+  describe('a question with a gate:rerun and failed checks', () => {
+    /** COD-4 asks a question, its PR failed in the watch, controls on or off */
+    const rerunDesk = (controls = true): DeskState => {
+      const s = desk(true, controls);
+      s.data.runs = {
+        ...runs(
+          view({
+            table: {
+              before: [{ ticket: 'COD-4', kind: 'question' }],
+              label: [],
+              after: []
+            }
+          })
+        ),
+        watches: [
+          {
+            host: 'nuc',
+            at: NOW.toISOString(),
+            watch: {
+              'COD-4': {
+                ...WATCH['COD-3'],
+                pr: 9,
+                state: 'failing',
+                ci: 'FAILURE'
+              }
+            }
+          }
+        ]
+      };
+      s.data.activity = {
+        ...(s.data.activity ?? activity),
+        rows: [
+          {
+            when: '2026-10-29 10:00',
+            ticket: 'COD-4',
+            actor: 'agent',
+            change: 'comment: **Agent needs input** `gate:rerun`: CI flaked'
+          }
+        ]
+      };
+      return s;
+    };
+
+    const asked = (s: DeskState) => {
+      const m = model(s, NOW);
+      const row = needsRows(m, new Map(), NOW).find(
+        (r) => r.ticket === 'COD-4'
+      );
+      if (!row) throw new Error('no row for COD-4');
+      return { m, row };
+    };
+
+    it('offers a filled Rerun on the watched PR', () => {
+      const s = rerunDesk();
+      const { m, row } = asked(s);
+      expect(row.action.kind).toBe('rerun');
+      const b = rowButtons(m, s, row, NOW.getTime());
+      expect(b.primary).toMatchObject({
+        label: 'Rerun',
+        disabled: false,
+        press: { kind: 'rerun', ticket: 'COD-4', host: 'nuc', pr: 9 }
+      });
+      expect(b.emphasis).toBe(true);
+    });
+
+    it('stays Answer without desk controls', () => {
+      const s = rerunDesk(false);
+      const { m, row } = asked(s);
+      expect(row.action.kind).toBe('answer');
+      expect(rowButtons(m, s, row, NOW.getTime()).primary.label).toBe('Answer');
+    });
+
+    it('answers in Linear when the watch entry is gone', () => {
+      const s = rerunDesk();
+      const { m, row } = asked(s);
+      m.watch.delete('COD-4');
+      expect(rowButtons(m, s, row, NOW.getTime()).primary.label).toBe('Answer');
+    });
   });
 
   it('shows one Open, not two, once the primary has become Open', () => {
