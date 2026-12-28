@@ -1605,7 +1605,8 @@ GQL
 # mark_merged <node> <merged at> <agent:review label id> <relabel true|false> <Done state id> <close true|false>:
 # the watch's one Linear write, once per merged PR. The Next line saying it merged and what is handed
 # off; for a ticket merged outside review (relabel) also agent:review in and its other agent labels
-# out; for one not yet completed (close) also the Done state. True only when Linear took it, so a
+# out; for one not yet completed (close) also the Done state. Without the Done state it warns and
+# writes the rest, and merged-not-done flags the ticket. True only when Linear took it, so a
 # failed write is tried again on the next run.
 mark_merged() {
   local node="$1" when="${2:-$(date -u +%FT%TZ)}" review="$3" relabel="$4" done_id="$5" close="$6" id vars resp msg why
@@ -1614,7 +1615,7 @@ mark_merged() {
     note "warn: watch: no agent:review label for $id"; record warn "$id" "watch: no agent:review label"; return 1
   fi
   if [[ "$close" == true && -z "$done_id" ]]; then
-    note "warn: watch: no Done state for $id"; record warn "$id" "watch: no Done state for $id"; return 1
+    note "warn: watch: no Done state for $id"; record warn "$id" "watch: no Done state for $id"; close=false
   fi
   vars="$(watch -c --arg when "$when" --arg review "$review" --arg done "$done_id" --argjson relabel "$relabel" --argjson close "$close" '
     include "watch"; include "guard";
@@ -1854,7 +1855,7 @@ watch_prs() {
   # One PR failing to read skips that PR, not the rest.
   setopt local_options no_err_exit
   local file="$HOME_DIR/watch.json" pages="$HOME_DIR/watch-pages.jsonl" after=null page
-  local resp nodes state node id label pr now out caps level msg review done_id why asked ok holds nodeid oid deploy ev drift config entry filesRest list kept live
+  local resp nodes state node id label pr searched now out caps level msg review done_id why asked ok holds nodeid oid deploy ev drift config entry filesRest list kept live
   # Main's branch rules, read once a run on the first PR, whatever its reviewDecision says: GitHub
   # reads null for a required_reviewers rule (ruleset_gate)
   local rules=null rules_read=false
@@ -1908,7 +1909,9 @@ watch_prs() {
     pr="$(watch 'include "watch"; include "guard"; pr_number // empty' <<<"$node")"
     # Outside review only the attached PR counts: a search could find a PR that merely names the
     # ticket, and a merge there would relabel it
+    searched=false
     if [[ -z "$pr" && "$label" == agent:review ]]; then
+      searched=true
       pr="$(gh_read gh pr list --repo codeware-sthlm/cdwr --state all --search "\"$id\" in:title,body" \
         --json number --limit 1 --jq '.[0].number // empty')" || { note "warn: watch: no PR lookup for $id"; record warn "$id" "watch: no PR lookup"; continue; }
     fi
@@ -1946,11 +1949,11 @@ watch_prs() {
       fi
       [[ "$filesRest" == \[\"* ]] || { filesRest=null; note "warn: watch: the files of PR #$pr were not read"; }
     fi
-    out="$(watch -cn --arg id "$id" --arg agentLabel "$label" --argjson pr "$pr" --argjson node "$node" --argjson now "$now" \
+    out="$(watch -cn --arg id "$id" --arg agentLabel "$label" --argjson pr "$pr" --argjson searched "$searched" --argjson node "$node" --argjson now "$now" \
       --argjson filesRest "$filesRest" --argjson state "$state" --argjson holds "$holds" --argjson rules "$rules" --argjson caps "$caps" --argjson config "$config" --arg at "$(date -u +%FT%TZ)" '
       include "watch"; include "guard";
       {id: $id, agentLabel: $agentLabel, pr: $pr, title: ($now.title // null), now: ($now | pr_state), prev: $state[$id],
-       stateType: ($node.state.type // null),
+       stateType: ($node.state.type // null), searched: $searched,
        handoffs: ($node | handoffs), before: ($node | before_merge_items), parked: ($node | parked), at: $at,
        files: (($now | pr_files) // $filesRest), copilotOpened: ($now | copilot_opened),
        apply: ($node | apply_input), left: ($node | checklist_handoffs), mergedAt: ($now.mergedAt // null),

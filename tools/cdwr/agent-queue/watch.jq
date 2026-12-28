@@ -257,7 +257,8 @@ def copilot_opened:
 # a session still holds the ticket, so only a merge or a close notifies.
 # markMerged is null or { close, relabel }: the write for a merged PR's ticket, once per PR, from 5
 # minutes to a day after the merge. close: true sets the ticket Done, because Linear didn't close it
-# ($in.stateType is the ticket's state.type; absent reads as open), and relabel: true sets
+# ($in.stateType is the ticket's state.type; absent reads as open), never for a PR found by search
+# rather than attached ($in.searched: it may only name the ticket), and relabel: true sets
 # agent:review, because it merged outside review. run.sh stores `mergedMarked` (and `relabelled` when it relabelled) in the entry
 # after a successful write; an old entry with `relabelled` counts as marked.
 # A conflict that reads UNKNOWN keeps the previous value, so the state stays conflicting and
@@ -355,7 +356,7 @@ def step:
         and (($in.at | epoch) - ($mergeTime | epoch)) >= 300
         and (($in.at | epoch) - ($mergeTime | epoch)) <= 86400
         and $prev.mergedMarked != true and $prev.relabelled != true
-     then { close: (($in.stateType // "") | IN("completed", "canceled", "duplicate") | not),
+     then { close: ((($in.stateType // "") | IN("completed", "canceled", "duplicate") | not) and $in.searched != true),
             relabel: ($review | not) }
      else null end) as $markMerged
   | (if $snap or $now.state == $prev.state then []
@@ -1309,7 +1310,7 @@ def handoff_reply:
       | [ $cs[]
           | select((.parent // {}).id != null and (.parent // {}).id == $c.id)
           | select((is_agent or agent_prefixed) | not)
-          | select((first_line | test("^drop:"; "i")) | not)
+          | select((first_line | test("^drop:\\s*\\S"; "i")) | not)
           | select(done_reply | not)
           | . as $r
           | select(any($cs[]; is_agent and (housekeeping | not)
@@ -1986,7 +1987,7 @@ def ticket_gaps($now; $watch):
                "The watch could not set \($t) Done: set it Done") else empty end,
       (handoff_reply as $hr
        | if $hr != null and ($now - ($hr.at | epoch)) > 3600
-            and ((.state.type // "") | IN("canceled", "duplicate") | not)
+            and (.state.type // "") == "completed"
          then gap($t; "handoff-reply"; "\($t) has a reply to its hand-offs nobody answered";
                   "Answer it on the ticket, or start an attended session") else empty end),
       if ($w | self_merged) and $w.state == "merged" and (($w.deploy.state // "") | IN("failure", "skipped", "unknown"))

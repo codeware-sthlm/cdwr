@@ -4531,16 +4531,18 @@ describe('run.sh mark_merged', () => {
     expect(read('records')).toBe('warn COD-9 watch: merged write failed\n');
   });
 
-  it('refuses to close without a Done state, and sends nothing', () => {
+  it('warns without a Done state and still writes the Next line', () => {
     const result = run({
       relabel: false,
       review: 'l-review',
       done: '',
       close: true
     });
-    expect(result.stdout).toContain('rc=1');
-    expect(read('calls')).toBe('');
+    expect(result.stdout).toContain('rc=0');
+    const [sent] = calls();
+    expect(Object.keys(sent.input)).toEqual(['description']);
     expect(read('records')).toContain('watch: no Done state for COD-9');
+    expect(read('records')).toContain('merged-next COD-9');
   });
 
   it('refuses to relabel without an agent:review label, and sends nothing', () => {
