@@ -115,6 +115,7 @@ const chatActions = createChatActions({
 /** The desk chat as the page draws it */
 export const chatNow = (now: Date, m: Model): ChatModel =>
   chatModel(state, now.getTime(), undefined, {
+    device: deviceNow(),
     reel: () => reelOrder(reelOf(m, state, now)),
     deck: () => deckFromData(m, state.data, state.ui.refineFilter, now).cards
   });

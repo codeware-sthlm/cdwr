@@ -649,32 +649,52 @@ describe('chatSource', () => {
   const reel = () => [{ ticket: 'COD-9' }];
   const deck = () => [{ ticket: 'COD-7' }];
 
-  it('opens the Cinema card of an idea', () => {
-    expect(chatSource('Question about COD-9 "Idea"', reel, deck)).toEqual({
-      label: 'Open card',
-      href: '#/cinema/COD-9'
-    });
+  const linear = (ticket: string) => ({
+    label: 'Open in Linear',
+    href: `https://linear.app/codeware/issue/${ticket}`
   });
 
-  it('opens a ticket of the Not ready deck there', () => {
-    expect(chatSource('Question about cod-7', reel, deck)).toEqual({
+  it('opens the Cinema card of an idea on the desktop', () => {
+    expect(
+      chatSource('Question about COD-9 "Idea"', reel, deck, 'desktop')
+    ).toEqual({ label: 'Open card', href: '#/cinema/COD-9' });
+  });
+
+  it('opens the idea in Linear on the phone, which has no Cinema', () => {
+    expect(
+      chatSource('Question about COD-9 "Idea"', reel, deck, 'phone')
+    ).toEqual(linear('COD-9'));
+  });
+
+  it('opens a ticket of the Not ready deck there on the phone', () => {
+    expect(chatSource('Question about cod-7', reel, deck, 'phone')).toEqual({
       label: 'Open in Not ready',
       href: '#/not-ready'
     });
   });
 
-  it('opens any other ticket in Linear, going by the first one named', () => {
-    expect(chatSource('Why is COD-12 stuck after COD-9?', reel, deck)).toEqual({
-      label: 'Open in Linear',
-      href: 'https://linear.app/codeware/issue/COD-12'
-    });
+  it('opens a deck ticket in Linear on the desktop, which has no Not ready deck', () => {
+    expect(chatSource('Question about cod-7', reel, deck, 'desktop')).toEqual(
+      linear('COD-7')
+    );
+  });
+
+  it('opens any other ticket in Linear on both devices, going by the first one named', () => {
+    const title = 'Why is COD-12 stuck after COD-9?';
+    expect(chatSource(title, reel, deck, 'desktop')).toEqual(linear('COD-12'));
+    expect(chatSource(title, reel, deck, 'phone')).toEqual(linear('COD-12'));
   });
 
   it('has none for a title that names no ticket, and reads nothing for it', () => {
     const never = () => {
       throw new Error('read');
     };
-    expect(chatSource('Docs search finds nothing', never, never)).toBeNull();
+    expect(
+      chatSource('Docs search finds nothing', never, never, 'desktop')
+    ).toBeNull();
+    expect(
+      chatSource('Docs search finds nothing', never, never, 'phone')
+    ).toBeNull();
   });
 });
 
