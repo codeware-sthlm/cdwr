@@ -359,7 +359,7 @@ suggest_run() {
       record warn "" "suggest: no reel.json, see $log"
     fi
     noun=ideas; (( count == 1 )) && noun=idea
-    notice action suggest "Agent reel: $count $noun. Accept with agent:ready, or cancel with one word."
+    notice action suggest "Agent reel: $count $noun. Accept with agent:ready, or cancel with one word." waiting
     case "$outcome" in
       failed) suggested_line "$count $noun, then claude failed" ;;
       cap) suggested_line "$count $noun, then stopped at the budget" ;;
@@ -430,7 +430,7 @@ devlog_run() {
     [[ "$title" == "$verdict" ]] && title=""
     note "devlog: drafted $id $title"
     record drafted "$id" "$title$spent"
-    notice action devlog "Devlog draft: ${title:-post $id}. Publish or delete it in the admin."
+    notice action devlog "Devlog draft: ${title:-post $id}. Publish or delete it in the admin." waiting
     (( ++count ))
   done <<<"$verdicts"
   line="$(print -r -- "$verdicts" | tail -n 1)"

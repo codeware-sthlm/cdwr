@@ -3,7 +3,7 @@
 #   notify.sh [--level urgent|action|info] [--source <name>] [--ticket COD-n] <message...>
 #   notify.sh < {message, cwd}       the hook's JSON form on stdin
 #   notify.sh --passes <level>       exits 0 when the dial lets the level through to Slack, else 1
-#   notify.sh --push <kind> …        marks the notice for a phone push: deploy, sentry, approval or parked.
+#   notify.sh --push <kind> …        marks the notice for a phone push: deploy, sentry, run_failed, approval, parked or waiting.
 #                                    Only the spool carries it (as `push`, null without), so a push notice
 #                                    always spools: into <queue home>/notify-spool when nothing else names one
 #   notify.sh --send <level> <text>  posts the text as it is, prefixed on urgent; 0 posted, 1 failed,
@@ -114,7 +114,7 @@ while (( $# )); do
   esac
 done
 (( ${LEVELS[(Ie)$level]} )) || { print -ru2 -- "notify.sh: --level is urgent, action or info"; exit 2; }
-[[ -z "$push" || "$push" == (deploy|sentry|approval|parked) ]] || { print -ru2 -- "notify.sh: --push is deploy, sentry, approval or parked"; exit 2; }
+[[ -z "$push" || "$push" == (deploy|sentry|run_failed|approval|parked|waiting) ]] || { print -ru2 -- "notify.sh: --push is deploy, sentry, run_failed, approval, parked or waiting"; exit 2; }
 
 if (( $# > 0 )); then
   message="$*" cwd="$PWD"
