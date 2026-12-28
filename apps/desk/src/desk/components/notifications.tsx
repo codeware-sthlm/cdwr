@@ -1,4 +1,5 @@
 import { Badge } from '@codeware/shared/ui/shadcn/components/badge';
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Switch } from '@codeware/shared/ui/shadcn/components/switch';
 import {
   Table,
@@ -120,6 +121,7 @@ export const NotificationsTab = ({
       : null;
   const [settings, setSettings] = useState<NotifySettings | null>(null);
   const [subscribed, setSubscribed] = useState(false);
+  const [subscribing, setSubscribing] = useState(false);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState('');
   // The mute just sent, shown until the host reports it or the command is refused
@@ -183,7 +185,13 @@ export const NotificationsTab = ({
     void (async () => {
       try {
         // This phone's own column needs a subscription first; the permission asks from this tap
-        if (next && channel === 'phone' && as === 'phone' && !subscribed) {
+        if (
+          next &&
+          channel === 'phone' &&
+          as === 'phone' &&
+          support === 'ok' &&
+          !subscribed
+        ) {
           await api.subscribe(target);
           setSubscribed(true);
         }
@@ -205,11 +213,24 @@ export const NotificationsTab = ({
   const hint = target
     ? unpushable
     : 'Needs the desk control token, saved on the Connection tab.';
-  // The phone's own column waits for a browser that can be pushed to
+  // Any desk sets every column; only this phone's own subscription needs a pushable browser
   const columnOff = (channel: NotifyChannel): boolean =>
-    !settings ||
-    (isDevice(channel) && settings.devices[channel].length === 0) ||
-    (channel === 'phone' && unpushable !== null);
+    !settings || (isDevice(channel) && settings.devices[channel].length === 0);
+  // A Phone column that is already on doesn't subscribe this phone, so it gets its own button
+  const unsubscribed =
+    target !== null && as === 'phone' && support === 'ok' && !subscribed;
+  const subscribeHere = () => {
+    if (!target) return;
+    setError('');
+    setSubscribing(true);
+    api
+      .subscribe(target)
+      .then(() => setSubscribed(true))
+      .catch((e: unknown) =>
+        setError(e instanceof Error ? e.message : 'The request failed.')
+      )
+      .finally(() => setSubscribing(false));
+  };
   const empty = settings
     ? NOTIFY_CHANNELS.filter(isDevice).filter(
         (channel) => settings.devices[channel].length === 0
@@ -267,6 +288,22 @@ export const NotificationsTab = ({
         </TableBody>
       </Table>
       {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
+      {unsubscribed ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm text-muted-foreground">
+            This phone isn&apos;t subscribed, so the Phone column doesn&apos;t
+            reach it yet.
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={subscribing}
+            onClick={subscribeHere}
+          >
+            Get pushes here
+          </Button>
+        </div>
+      ) : null}
       {empty.map((channel) => (
         <p key={channel} className="text-sm text-muted-foreground">
           {NO_DEVICE[channel]}

@@ -192,6 +192,20 @@ describe('NotificationsTab', () => {
     expect(subscribe).toHaveBeenCalledTimes(1);
   });
 
+  it('offers to subscribe an unsubscribed phone whose Phone column is already on', async () => {
+    const subscribe = vi.fn(() => Promise.resolve());
+    stubDom(true);
+    tab({ api: api({ subscribe }) });
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Get pushes here' }));
+    await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Get pushes here' })).toBe(
+        null
+      )
+    );
+  });
+
   it('does not subscribe when the phone already is', async () => {
     const subscribe = vi.fn(() => Promise.resolve());
     stubDom(true);
@@ -272,13 +286,13 @@ describe('NotificationsTab', () => {
     expect(subscribe).not.toHaveBeenCalled();
   });
 
-  it('asks for the Home Screen on an iPhone tab and holds the phone column', async () => {
+  it('asks for the Home Screen on an iPhone tab and still sets the phone column', async () => {
     tab({ api: api({ support: () => 'ios-home-screen' }) });
     await loaded();
     expect(screen.getByText(/Add the desk to your Home Screen/)).toBeTruthy();
     expect(
       (cell('Failed production deploy', 'Phone') as HTMLButtonElement).disabled
-    ).toBe(true);
+    ).toBe(false);
     expect(
       (cell('Failed production deploy', 'Slack') as HTMLButtonElement).disabled
     ).toBe(false);
