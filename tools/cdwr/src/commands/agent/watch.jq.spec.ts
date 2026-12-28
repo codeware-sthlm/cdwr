@@ -1981,6 +1981,15 @@ describe('step', () => {
         ).toEqual({ close: true, relabel: false });
       });
 
+      it('does not close for a PR found by search rather than attached', () => {
+        expect(
+          step(mergedNow(), prev('open'), [], 'agent:review', undefined, {
+            ...open,
+            searched: true
+          }).markMerged
+        ).toEqual({ close: false, relabel: false });
+      });
+
       it('does not close a ticket Linear already completed', () => {
         expect(
           step(mergedNow(), prev('open'), [], 'agent:review', undefined, done)
@@ -9847,11 +9856,14 @@ describe('audit and tree', () => {
       expect(kinds([ticket([ready, reply(2 * HOUR), answer])])).toEqual([]);
     });
 
-    it.each(['canceled', 'duplicate'])('is no gap on a %s ticket', (type) => {
-      expect(
-        kinds([ticket([ready, reply(2 * HOUR)], { state: { type } })])
-      ).toEqual([]);
-    });
+    it.each(['canceled', 'duplicate', 'started'])(
+      'is no gap on a %s ticket',
+      (type) => {
+        expect(
+          kinds([ticket([ready, reply(2 * HOUR)], { state: { type } })])
+        ).toEqual([]);
+      }
+    );
 
     it('is not a candidate', () => {
       const [g] = audit([ticket([ready, reply(2 * HOUR)])]);
@@ -13752,6 +13764,10 @@ describe('requests', () => {
         expect(reply(inThread(body, d(2)))).toBeNull();
       }
     );
+
+    it('returns a bare drop: that names no item', () => {
+      expect(reply(inThread('drop:', d(2)))).toMatchObject({ id: 'r1' });
+    });
 
     it('ignores a reply an agent comment in the thread answered', () => {
       const answer: T = {
