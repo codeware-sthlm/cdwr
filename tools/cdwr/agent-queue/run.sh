@@ -510,7 +510,7 @@ desk_pr_act() {
           err=${err//$'\r'/} code=${${(M)${(f)err}:#HTTP/*}[1]#HTTP/* } code=${code%% *}
           for i in {1..5}; do
             after="$(run_attempt "$run")"
-            if [[ -n "$after" && ( ( "${after#* }" != completed && "${${before#* }:-completed}" == completed ) ||
+            if [[ -n "$after" && ( ( "${after#* }" != completed && -n "$before" && "${before#* }" == completed ) ||
               ( "${after%% *}" == <-> && "${before%% *}" == <-> && ${after%% *} -gt ${before%% *} ) ) ]]; then
               reran=true
               told+=("run $run: HTTP ${code:-?}, attempt ${${before%% *}:-?}→${after%% *}")

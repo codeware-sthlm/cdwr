@@ -12004,7 +12004,7 @@ describe('desk_pr_act and desk_pr_check', () => {
     expect(lines('asked').filter((l) => l.includes('-X POST'))).toHaveLength(2);
   });
 
-  it('counts no run from an error body, or from one already running before the post', () => {
+  it('counts no run from an error body, one already running before the post, or one not read before it', () => {
     const error = rerunAct(
       '11',
       rerunGh(
@@ -12018,6 +12018,16 @@ describe('desk_pr_act and desk_pr_check', () => {
     const running = rerunAct('12', rerunGh(created, `print -r -- '2 queued'`));
     expect(running.stdout).toBe(
       'GitHub accepted the rerun but started none (run 12: HTTP 201, attempt 2→2 queued)\nrc=1\n'
+    );
+    const unread = rerunAct(
+      '13',
+      rerunGh(
+        created,
+        `(( n == 1 )) && print -r -- '{"message":"Server Error"}' || print -r -- '2 queued'`
+      )
+    );
+    expect(unread.stdout).toBe(
+      'GitHub accepted the rerun but started none (run 13: HTTP 201, attempt ?→2 queued)\nrc=1\n'
     );
   });
 
