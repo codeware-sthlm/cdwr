@@ -221,7 +221,8 @@ const shell: ShellActions = {
   onIdea: (id) => showCinema(id),
   onQueue: (tab) => showQueue(tab, null, 'keep'),
   onSites: (tab) => showSites(tab, null, 'keep'),
-  onAgent: (tab) => showAgent(tab, null, 'keep')
+  onAgent: (tab) => showAgent(tab, null, 'keep'),
+  onPress: press
 };
 
 /** The page: the shell around the desk or a full-page view, and the sheet frame */
@@ -408,6 +409,7 @@ export const App = () => {
               : { id: null }
         }
         waits={waits}
+        now={now}
         fresh={fresh(state)}
         actions={shell}
       >
