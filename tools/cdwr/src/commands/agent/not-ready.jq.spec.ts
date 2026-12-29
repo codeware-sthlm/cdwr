@@ -136,6 +136,164 @@ describe('not_ready', () => {
   });
 });
 
+const details = (n: unknown) =>
+  run('card_details', n) as Record<string, unknown>;
+
+describe('card_details', () => {
+  it('keeps the report above the plan, null when empty', () => {
+    const d = details(
+      node('COD-2', {
+        description: '  The report\n\nMore\n\n## Plan\n\n1. step',
+        priority: 2,
+        state: { type: 'started' },
+        labels: labels('agent:ready', 'bug')
+      })
+    );
+    expect(d).toMatchObject({
+      state: 'started',
+      priority: 2,
+      labels: ['agent:ready', 'bug'],
+      description: 'The report\n\nMore',
+      comment: null,
+      parent: null,
+      children: [],
+      blockers: [],
+      updatedAt: '2026-12-01T10:00:00Z'
+    });
+    expect(details(node('COD-2', { description: null }))['description']).toBe(
+      null
+    );
+    expect(
+      details(node('COD-2', { description: '## Plan\nx' }))['description']
+    ).toBe(null);
+  });
+
+  it('cuts a long description to 600 characters with an ellipsis', () => {
+    const d = details(node('COD-2', { description: 'a'.repeat(700) }));
+    expect(d['description']).toBe('a'.repeat(600) + '…');
+    const exact = details(node('COD-2', { description: 'a'.repeat(600) }));
+    expect(exact['description']).toBe('a'.repeat(600));
+  });
+
+  it('reads the newest comment: agent or person, three lines, cut', () => {
+    const old = {
+      body: 'old',
+      createdAt: '2026-12-01T08:00:00Z',
+      user: PERSON
+    };
+    const agent = {
+      body: '**Agent: PR ready** one\n\ntwo\nthree\nfour',
+      createdAt: '2026-12-01T09:00:00Z',
+      user: APP
+    };
+    expect(
+      details(node('COD-2', { comments: { nodes: [agent, old] } }))['comment']
+    ).toEqual({
+      by: 'agent',
+      at: '2026-12-01T09:00:00Z',
+      text: '**Agent: PR ready** one\ntwo\nthree'
+    });
+    const person = {
+      body: 'x'.repeat(400),
+      createdAt: '2026-12-01T10:00:00Z',
+      user: PERSON
+    };
+    expect(
+      details(node('COD-2', { comments: { nodes: [agent, person] } }))[
+        'comment'
+      ]
+    ).toEqual({
+      by: 'person',
+      at: '2026-12-01T10:00:00Z',
+      text: 'x'.repeat(300) + '…'
+    });
+  });
+
+  it('lists the parent, the children and every blocker', () => {
+    const kids = Array.from({ length: 30 }, (_, i) => ({
+      identifier: `COD-${100 + i}`
+    }));
+    const d = details(
+      node('COD-2', {
+        parent: {
+          identifier: 'COD-1',
+          title: 'Parent',
+          state: { type: 'started' }
+        },
+        children: {
+          nodes: [
+            {
+              identifier: 'COD-50',
+              title: 'Kid',
+              state: { type: 'completed' }
+            },
+            ...kids
+          ]
+        },
+        inverseRelations: {
+          nodes: [blocker('COD-9', 'completed'), blocker('COD-8', 'started')]
+        }
+      })
+    );
+    expect(d['parent']).toEqual({
+      ticket: 'COD-1',
+      title: 'Parent',
+      state: 'started'
+    });
+    const children = d['children'] as Array<Record<string, unknown>>;
+    expect(children).toHaveLength(25);
+    expect(children[0]).toEqual({
+      ticket: 'COD-50',
+      title: 'Kid',
+      state: 'completed'
+    });
+    expect(children[1]).toEqual({
+      ticket: 'COD-100',
+      title: null,
+      state: null
+    });
+    expect(d['blockers']).toEqual([
+      { ticket: 'COD-9', state: 'completed' },
+      { ticket: 'COD-8', state: 'started' }
+    ]);
+  });
+});
+
+describe('not_ready details', () => {
+  it('prefers the wide node over the row’s own', () => {
+    const [row] = notReady(
+      [node('COD-2', { description: 'narrow' })],
+      [node('COD-2', { description: 'wide' })]
+    );
+    expect(row?.['details']).toMatchObject({ description: 'wide' });
+    const [own] = notReady([node('COD-2', { description: 'narrow' })]);
+    expect(own?.['details']).toMatchObject({ description: 'narrow' });
+  });
+});
+
+describe('card_details_map', () => {
+  it('keeps open agent-labelled COD tickets of this repo, the wide node first', () => {
+    const map = run(
+      `card_details_map(${JSON.stringify([
+        node('COD-1', { labels: labels('agent:ready'), description: 'wide' }),
+        node('COD-5', { labels: labels('agent:ready', 'enjinex') }),
+        node('COD-6', {
+          labels: labels('agent:ready'),
+          state: { type: 'completed' }
+        }),
+        node('COD-7'),
+        node('ABC-8', { labels: labels('agent:ready') })
+      ])})`,
+      [
+        node('COD-1', { labels: labels('agent:ready'), description: 'narrow' }),
+        node('COD-2', { labels: labels('agent:review') })
+      ]
+    ) as Record<string, Record<string, unknown>>;
+    expect(Object.keys(map).sort()).toEqual(['COD-1', 'COD-2']);
+    expect(map['COD-1']).toMatchObject({ description: 'wide' });
+  });
+});
+
 describe('agent_work', () => {
   const blockerNode = (body: string) => ({
     labels: { nodes: [] },

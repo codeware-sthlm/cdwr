@@ -3095,6 +3095,20 @@ attended() {
        jq -ce --slurpfile p "$HOME_DIR/queue-view.json" '. + ($p[0] | { notReady } | with_entries(select(.value != null)))' <<<"$queue_view" > "$ax.view" 2>/dev/null; then
       queue_view="$(<"$ax.view")"
     fi
+    # The card details are their own step: without the wider read they carry over
+    if [[ $wide_read == true ]] &&
+       watch -c --slurpfile wide "$ax.wide" 'include "watch"; include "guard"; .data.issues.nodes | card_details_map($wide[0])' <<<"$resp" > "$ax.details" &&
+       jq -c --slurpfile d "$ax.details" '. + { details: $d[0] }' <<<"$queue_view" > "$ax.view"; then
+      queue_view="$(<"$ax.view")"
+    else
+      if [[ -f "$HOME_DIR/queue-view.json" ]] &&
+         jq -ce --slurpfile p "$HOME_DIR/queue-view.json" '. + { details: ($p[0].details // {}) }' <<<"$queue_view" > "$ax.view" 2>/dev/null; then
+        queue_view="$(<"$ax.view")"
+      else
+        queue_view="$(jq -c '. + { details: {} }' <<<"$queue_view")"
+      fi
+      if [[ $wide_read == true ]]; then note "warn: details: watch.jq failed$(watch_err)"; fi
+    fi
     # The guard is its own step too: a failure leaves the view without it, never breaks it
     if guard="$(guard_view)" && [[ -n "$guard" ]] &&
        jq -c --argjson g "$guard" '. + { guard: $g }' <<<"$queue_view" > "$ax.view" 2>/dev/null; then
@@ -3102,7 +3116,7 @@ attended() {
     else
       note "warn: guard: the view's guard was not built$(watch_err)"
     fi
-    rm -f "$ax.audit" "$ax.tree" "$ax.requests" "$ax.notready" "$ax.view" "$ax.wide"
+    rm -f "$ax.audit" "$ax.tree" "$ax.requests" "$ax.notready" "$ax.details" "$ax.view" "$ax.wide"
   fi
   # Should an implement-only session start? watch.jq `launch` decides from the pick and the
   # guards; implement.sh holds implement.lock while its session runs and writes the spend ledger.
