@@ -485,10 +485,10 @@ run_attempt() {
 # desk_pr_act <copilot|merge> <pr> <node id> <head oid>: the GitHub write, always as the app (the
 # Copilot request as copilot_request makes it); `rerun <pr> <run id>...` reruns each run's failed
 # jobs and prints GitHub's status per run. Prints the reason and returns 1 on failure. Run it in a
-# command substitution.
+# command substitution. A rerun of one run passes no $4, so the node id and oid default to empty.
 desk_pr_act() {
   setopt local_options no_err_exit
-  local kind=$1 pr=$2 id=$3 oid=$4 out="" msg run
+  local kind=$1 pr=$2 id=${3:-} oid=${4:-} out="" msg run
   [[ "$kind" == copilot ]] && { copilot_request "$pr"; return; }
   gh_identity || { print -r -- "no GitHub app"; return 1; }
   case "$kind" in
@@ -688,7 +688,7 @@ DESK_STALE_SECS=7200
 apply_commands() {
   telemetry_on || return 0
   setopt local_options no_err_exit
-  local host rows line id kind actor at ticket pr args value verdict why change effect body acked stamp now target ranat level mute
+  local host rows line id kind actor at ticket pr args value verdict why change effect body acked stamp now target ranat level mute rc
   host="$(telemetry_host)"
   # A drop or done waits for drop_pass, an idea decision for idea_pass, ready for ready_pass, dismiss-batch
   # for dismiss_pass, a refinement accept for refine_pass and a chat-file or chat-edit for chat_pass,
@@ -800,11 +800,21 @@ apply_commands() {
             print -r -- "$mute" > "$HOME_DIR/notify-mute-until.tmp" && mv "$HOME_DIR/notify-mute-until.tmp" "$HOME_DIR/notify-mute-until"
           else rm -f "$HOME_DIR/notify-mute-until"; fi ;;
     esac || { note "warn: desk command $id ($kind): acked, but $effect could not be written"; record warn "" "desk command $id: $effect not written"; }
-    # A GitHub write that fails after the ack turns the row refused, with GitHub's reason
-    if [[ "$effect" == (copilot|merge|rerun) ]] && ! why="$(desk_pr_act "$kind" "$pr" ${=target})"; then
-      [[ -n "$why" ]] || why="GitHub refused"
-      verdict=refused change="$kind refused from the desk ($actor): $why"
-      supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
+    # A GitHub write that fails after the ack turns the row refused, with GitHub's reason; one that
+    # worked leaves what it printed in the row's note. A rerun that printed nothing started nothing.
+    if [[ "$effect" == (copilot|merge|rerun) ]]; then
+      note "desk command $id ($kind): act on PR $pr, target $target"
+      why="$(desk_pr_act "$kind" "$pr" ${=target})"
+      rc=$?
+      note "desk command $id ($kind): act exited $rc${why:+: ${${why%%$'\n'*}[1,160]}}"
+      (( rc == 0 )) && [[ "$kind" == rerun && -z "$why" ]] && rc=1 why="no output from the act"
+      if (( rc != 0 )); then
+        [[ -n "$why" ]] || why="GitHub refused"
+        verdict=refused change="$kind refused from the desk ($actor): $why"
+        supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
+      elif [[ -n "$why" ]]; then
+        supabase_patch desk_commands "id=eq.$id&status=eq.applied" "$(jq -nc --arg n "$why" '{note: $n}')" >/dev/null
+      fi
     fi
     # And a triage whose request could not be left
     if [[ "$effect" == triage ]] && ! triage_request "$target"; then
