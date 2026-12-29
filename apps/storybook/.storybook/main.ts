@@ -1,6 +1,19 @@
 import type { StorybookConfig } from '@storybook/react-vite';
 import tailwindcss from '@tailwindcss/vite';
 import remarkGfm from 'remark-gfm';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// These options were migrated by @nx/storybook:convert-to-inferred from the project.json file.
+const configValues = { default: {}, ci: {} };
+
+// Determine the correct configValue to use based on the configuration
+const nxConfiguration = process.env.NX_TASK_TARGET_CONFIGURATION ?? 'default';
+
+const options = {
+  ...configValues.default,
+  ...(configValues[nxConfiguration] ?? {})
+};
 
 const config: StorybookConfig = {
   stories: [
@@ -44,10 +57,10 @@ const config: StorybookConfig = {
   // The admin's block images, which the block gallery's cards show
   staticDirs: [{ from: '../../cms/public/blocks', to: '/blocks' }],
   addons: [
-    '@chromatic-com/storybook',
-    '@storybook/addon-a11y',
+    getAbsolutePath('@chromatic-com/storybook'),
+    getAbsolutePath('@storybook/addon-a11y'),
     {
-      name: '@storybook/addon-docs',
+      name: getAbsolutePath('@storybook/addon-docs'),
       options: {
         mdxPluginOptions: {
           mdxCompileOptions: {
@@ -56,10 +69,10 @@ const config: StorybookConfig = {
         }
       }
     },
-    '@storybook/addon-vitest'
+    getAbsolutePath('@storybook/addon-vitest')
   ],
   framework: {
-    name: '@storybook/react-vite',
+    name: getAbsolutePath('@storybook/react-vite'),
     options: {}
   },
   docs: {
@@ -75,7 +88,29 @@ const config: StorybookConfig = {
       include: [...(config.optimizeDeps?.include ?? []), 'react', 'react-dom']
     };
     return config;
-  }
+  },
+  storySorts: [
+    {
+      order: [
+        'Introduction',
+        'Theme',
+        'Shadcn',
+        'Shared UI',
+        'CMS Renderer',
+        'cms-renderer',
+        'app-cms',
+        '*'
+      ]
+    }
+  ]
 };
 
 export default config;
+
+/**
+ * This function is used to resolve the absolute path of a package.
+ * It is needed in projects that are set up within a monorepo.
+ */
+function getAbsolutePath(value: string): any {
+  return dirname(fileURLToPath(import.meta.resolve(`${value}/package.json`)));
+}
