@@ -117,4 +117,16 @@ describe('searchActions', () => {
       []
     );
   });
+
+  it('offers nothing for a settled row, which Needs you draws without buttons', () => {
+    const s = desk();
+    const m = model(s, NOW);
+    const settled = needsRows(m, new Map(), NOW).map((r) => ({
+      ...r,
+      settled: 'merging'
+    }));
+    expect(searchActions(m, s, settled, '3', NOW.getTime()).actions).toEqual(
+      []
+    );
+  });
 });
