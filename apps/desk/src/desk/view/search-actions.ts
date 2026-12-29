@@ -16,7 +16,7 @@ export type SearchAction = RowButton & {
 /**
  * The presses of the Needs you row of the ticket the query names by id, primary first and then its
  * menu, without the ones that open the ticket (the Tickets group does), and the row's note. None for
- * a query that is no id, so a title search never offers a merge, nor for a snoozed row
+ * a query that is no id, so a title search never offers a merge, nor for a snoozed or settled row
  */
 export const searchActions = (
   m: Model,
@@ -26,9 +26,12 @@ export const searchActions = (
   now: number
 ): { actions: SearchAction[]; note: string } => {
   const id = canonicalId(query);
-  // A snoozed row is off the Needs you page, so it offers nothing here either
+  // A snoozed row is off the Needs you page and a settled one draws no buttons there, so neither
+  // offers anything here
   const row =
-    id === null ? undefined : needs.find((r) => r.ticket === id && !r.snoozed);
+    id === null
+      ? undefined
+      : needs.find((r) => r.ticket === id && !r.snoozed && r.settled === null);
   if (!row) return { actions: [], note: '' };
   const { primary, menu, note } = rowButtons(m, state, row, now);
   const actions = [primary, ...menu]
