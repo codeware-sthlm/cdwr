@@ -1,38 +1,11 @@
 import type { ChatThreadRow } from '../../supabase';
-import { isClosed } from '../chat';
 import type { SentryRow } from '../model';
 
+import { askOrResume, cardThreads, namesFirst } from './card-threads';
 import type { Press } from './needs-buttons';
 import { askText } from './reel';
 
 // A Sentry card's chat threads: found by the card's short id, which Ask names first. Pure.
-
-const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/**
- * Whether a thread title names `id` first: as a whole id, so CMS-2Z never matches CMS-2Z1, and with
- * no ticket named before it, so a thread about COD-60 that mentions CMS-2Z is not CMS-2Z's
- */
-export const namesFirst = (title: string, id: string): boolean => {
-  const at = new RegExp(`(?<![\\w-])${escaped(id)}(?![\\w-])`, 'i').exec(
-    title
-  )?.index;
-  if (at === undefined) return false;
-  const ticket = /\b[a-z]+-\d+\b/i.exec(title);
-  return ticket === null || ticket.index >= at;
-};
-
-/** Every thread whose title names `id` first, newest message first */
-export const threadsOf = (
-  threads: readonly ChatThreadRow[],
-  id: string
-): ChatThreadRow[] =>
-  threads
-    .filter((t) => namesFirst(t.title, id))
-    // The list is not kept in order when a thread changes in place
-    .sort((a, b) =>
-      a.updated_at === b.updated_at ? 0 : a.updated_at < b.updated_at ? 1 : -1
-    );
 
 /** The id a Sentry card's threads go by: its Sentry short id, or its ticket when it has none */
 export const sentryAskId = (r: Pick<SentryRow, 'id' | 'shortId'>): string =>
@@ -52,13 +25,12 @@ export const sentryAsk = (
   threads: readonly ChatThreadRow[]
 ): { count: number; press: Press } => {
   const id = sentryAskId(r);
-  const mine = threadsOf(threads, id);
-  const open = mine.find((t) => !isClosed(t));
   return {
-    count: mine.length,
-    press: open
-      ? { kind: 'chat-thread', thread: open.id }
-      : { kind: 'ask', text: askText(id, sentryWhat(r)) }
+    count: cardThreads(threads, id).count,
+    press: askOrResume(threads, id, {
+      kind: 'ask',
+      text: askText(id, sentryWhat(r))
+    })
   };
 };
 
