@@ -88,13 +88,11 @@ describe('QueueBoard', () => {
     );
   });
 
-  it('announces a card as a button, since Enter and a click open its pane', () => {
+  it('announces a card as a named group, since it may hold the chat icon', () => {
     mount(desk());
-    expect(
-      column('Ready')
-        .querySelector('[data-ticket="COD-1"]')
-        ?.getAttribute('role')
-    ).toBe('button');
+    const card = column('Ready').querySelector('[data-ticket="COD-1"]');
+    expect(card?.getAttribute('role')).toBe('group');
+    expect(card?.getAttribute('aria-label')).toBe('COD-1');
   });
 
   it('ignores a key pressed inside a card', () => {
