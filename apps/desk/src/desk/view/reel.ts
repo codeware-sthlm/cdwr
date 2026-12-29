@@ -9,6 +9,7 @@ import { type Model, agentState, ideaVerdict } from '../model';
 import type { DeskState } from '../state';
 import type { SuggestNext } from '../types';
 
+import { threadsOf } from './card-threads';
 import type { Press } from './needs-buttons';
 
 // The Cinema page's reel: one card per agent-idea ticket, joined with its `suggestion_cards`
@@ -128,13 +129,7 @@ export const threadOf = (
   threads: readonly ChatThreadRow[],
   ticket: string
 ): ReelThread | null => {
-  const t = threads
-    .filter((t) => firstTicket(t.title) === ticket)
-    // The list is not kept in order when a thread changes in place
-    .reduce<ChatThreadRow | null>(
-      (best, t) => (best && best.updated_at >= t.updated_at ? best : t),
-      null
-    );
+  const t = threadsOf(threads, ticket)[0];
   return t ? { id: t.id, title: t.title, at: t.updated_at } : null;
 };
 
