@@ -13,6 +13,8 @@ import { model } from '../model';
 import type { DeskState } from '../state';
 import { NOW, filled } from '../view/fixtures';
 import type { Page } from '../view/nav';
+import type { Press } from '../view/needs-buttons';
+import { needsRows } from '../view/overview';
 
 import { CommandSearch } from './command-search';
 import { stubDom } from './dom-stubs';
@@ -28,24 +30,31 @@ afterEach(() => {
 const Harness = ({
   state,
   sites,
+  needs,
   onOpenChange,
   onTicket,
   onIdea,
-  onPage
+  onPage,
+  onPress
 }: {
   state: DeskState;
   sites: string[];
+  needs: boolean;
   onOpenChange: (open: boolean) => void;
   onTicket: (id: string) => void;
   onIdea: (id: string) => void;
   onPage: (page: Page) => void;
+  onPress: (p: Press) => void;
 }) => {
   const [open, setOpen] = useState(true);
+  const m = model(state, NOW);
   return (
     <CommandSearch
-      m={model(state, NOW)}
+      m={m}
       state={state}
       sites={sites}
+      needs={needs ? needsRows(m, new Map(), NOW) : []}
+      now={NOW}
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
@@ -54,29 +63,63 @@ const Harness = ({
       onTicket={onTicket}
       onIdea={onIdea}
       onPage={onPage}
+      onPress={onPress}
     />
   );
 };
 
-/** The dialog over the filled desk, open; the callbacks record what it opens */
-const mount = (sites: string[] = []) => {
-  const state = filled();
+/** The filled desk with desk controls and the watch holding COD-3's PR 7, so COD-3's row merges */
+const watched = (ci = 'SUCCESS'): DeskState => {
+  const s = filled();
+  if (s.data.runs)
+    s.data.runs = {
+      ...s.data.runs,
+      watches: [
+        {
+          host: 'nuc',
+          at: NOW.toISOString(),
+          watch: {
+            'COD-3': {
+              pr: 7,
+              state: 'open',
+              threads: 0,
+              conflicting: false,
+              mergeable: 'MERGEABLE',
+              ci,
+              copilot: 'none'
+            }
+          }
+        }
+      ]
+    };
+  s.controls.target = {
+    supabaseUrl: 'https://x.supabase.co',
+    controlToken: 't'
+  };
+  return s;
+};
+
+/** The dialog over the filled desk, open; the callbacks record what it opens. Without `state` it has no Needs you rows */
+const mount = (sites: string[] = [], state?: DeskState) => {
   const onTicket = vi.fn();
   const onIdea = vi.fn();
   const onPage = vi.fn();
+  const onPress = vi.fn();
   const onOpenChange = vi.fn();
   render(
     <Harness
-      state={state}
+      state={state ?? filled()}
       sites={sites}
+      needs={state !== undefined}
       onOpenChange={onOpenChange}
       onTicket={onTicket}
       onIdea={onIdea}
       onPage={onPage}
+      onPress={onPress}
     />
   );
   const input = screen.getByPlaceholderText('Search tickets, sites…');
-  return { onTicket, onIdea, onPage, onOpenChange, input };
+  return { onTicket, onIdea, onPage, onPress, onOpenChange, input };
 };
 
 const type = (input: HTMLElement, value: string): void => {
@@ -205,5 +248,70 @@ describe('CommandSearch', () => {
     type(input, 'acm');
     fireEvent.click(screen.getByRole('option', { name: 'acme' }));
     await waitFor(() => expect(onPage).toHaveBeenCalledWith('sites'));
+  });
+
+  describe('actions', () => {
+    const MERGE = { kind: 'merge', ticket: 'COD-3', host: 'nuc', pr: 7 };
+
+    it("lists a typed id's presses above its ticket", () => {
+      const { input } = mount([], watched());
+      type(input, '3');
+      expect(screen.getByText('Actions')).not.toBeNull();
+      expect(options().slice(0, 2)).toEqual(['Merge', 'Open PR #7']);
+      expect(options().findIndex((o) => o.startsWith('COD-3'))).toBeGreaterThan(
+        1
+      );
+    });
+
+    it('shows no actions for a title search', () => {
+      const { input } = mount([], watched());
+      type(input, 'title of cod-3');
+      expect(screen.queryByText('Actions')).toBeNull();
+      expect(options()).not.toContain('Merge');
+    });
+
+    it('keeps the dialog open on a first Merge, for the confirm', () => {
+      const { input, onPress, onOpenChange } = mount([], watched());
+      type(input, '3');
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onPress).toHaveBeenCalledWith(MERGE);
+      expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it('closes on a confirming Merge', () => {
+      const s = watched();
+      s.controls.mergeConfirm.set('COD-3', NOW.getTime() - 100);
+      const { input, onPress, onOpenChange } = mount([], s);
+      type(input, '3');
+      expect(options()[0]).toBe('Confirm merge');
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onPress).toHaveBeenCalledWith(MERGE);
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it('sends any other press and closes', () => {
+      const { input, onPress, onOpenChange } = mount([], watched());
+      type(input, '3');
+      fireEvent.click(screen.getByRole('option', { name: 'Open PR #7' }));
+      expect(onPress).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'url' })
+      );
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it('draws a disabled press with its reason, and Enter skips it', () => {
+      const { input, onPress } = mount([], watched('FAILURE'));
+      type(input, '3');
+      const merge = screen.getAllByRole('option')[0];
+      expect(merge.textContent).toBe('Mergechecks failure');
+      expect(merge.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(merge);
+      expect(onPress).not.toHaveBeenCalled();
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onPress).toHaveBeenCalledTimes(1);
+      expect(onPress).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'url' })
+      );
+    });
   });
 });

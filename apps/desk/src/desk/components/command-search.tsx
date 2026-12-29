@@ -14,7 +14,10 @@ import type { Model } from '../model';
 import { type DeskState, pagesOn } from '../state';
 import { canonicalId } from '../view/ids';
 import { PAGE_TITLE, type Page } from '../view/nav';
+import type { Press } from '../view/needs-buttons';
+import type { NeedsRow } from '../view/overview';
 import { type SearchPlace, searchTickets } from '../view/search';
+import { searchActions } from '../view/search-actions';
 
 import { PAGE_ICON } from './nav-icons';
 import { PHONE, useMedia } from './sheet';
@@ -48,28 +51,37 @@ type Props = {
   state: DeskState;
   /** The tenants' slugs, which take you to Sites */
   sites: readonly string[];
+  /** The Needs you rows, whose presses a typed id offers */
+  needs: readonly NeedsRow[];
+  now: Date;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onTicket: (id: string) => void;
   /** Puts an idea's card on the Cinema stage */
   onIdea: (id: string) => void;
   onPage: (page: Page) => void;
+  /** Sends a Needs you press, as the row's button does */
+  onPress: (p: Press) => void;
 };
 
-/** The command dialog: tickets from the desk's own search, the pages and the sites */
+/** The command dialog: a typed ticket's actions, tickets from the desk's own search, the pages and the sites */
 export const CommandSearch = ({
   m,
   state,
   sites,
+  needs,
+  now,
   open,
   onOpenChange,
   onTicket,
   onIdea,
-  onPage
+  onPage,
+  onPress
 }: Props) => {
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const options = q ? optionsOf(m, state, query) : [];
+  const acts = searchActions(m, state, needs, query, now.getTime());
   const phone = useMedia(PHONE);
   const pages = pagesOn(phone ? 'phone' : 'desktop').filter((p) =>
     PAGE_TITLE[p].toLowerCase().includes(q)
@@ -98,7 +110,7 @@ export const CommandSearch = ({
         if (!next) setQuery('');
       }}
       title="Search"
-      description="Find a ticket, a site or a page"
+      description="Find a ticket, a site or a page, or act on a waiting ticket"
       onCloseAutoFocus={(event) => {
         const next = after.current;
         after.current = null;
@@ -115,6 +127,39 @@ export const CommandSearch = ({
         />
         <CommandList>
           <CommandEmpty>No ticket matches</CommandEmpty>
+          {acts.actions.length ? (
+            <CommandGroup heading="Actions">
+              {acts.actions.map((a, i) => (
+                <CommandItem
+                  // By place, so a first Merge keeps the highlight as it turns into Confirm merge
+                  key={i}
+                  value={`action ${i}`}
+                  disabled={a.disabled}
+                  onSelect={() => {
+                    onPress(a.press);
+                    if (!a.keepOpen) close();
+                  }}
+                >
+                  <span className="min-w-0 flex-1 truncate">{a.label}</span>
+                  {a.disabled && a.title ? (
+                    <span className="text-xs text-muted-foreground">
+                      {a.title}
+                    </span>
+                  ) : null}
+                  {a.note ? (
+                    <span className="text-xs text-muted-foreground">
+                      {a.note}
+                    </span>
+                  ) : null}
+                </CommandItem>
+              ))}
+              {acts.note ? (
+                <p className="px-2 py-1 text-xs text-muted-foreground">
+                  {acts.note}
+                </p>
+              ) : null}
+            </CommandGroup>
+          ) : null}
           {options.length ? (
             <CommandGroup heading="Tickets">
               {options.map((o) => (
