@@ -10824,6 +10824,8 @@ describe('run.sh apply_commands', () => {
     // Shell lines defining desk_pr_check and desk_pr_act, the GitHub side
     stubs?: string[];
     env?: Record<string, string>;
+    // Under run.sh's own options (set -euo pipefail)
+    strict?: boolean;
   };
 
   // PostgREST form: 2026-11-02T10:59:03.621+00:00
@@ -10850,6 +10852,7 @@ describe('run.sh apply_commands', () => {
       rmSync(t(name), { force: true });
     }
     const script = [
+      ...(opts.strict ? ['set -euo pipefail'] : []),
       `HOME_DIR="${home}"; check=${opts.check ?? false}; DESK_STALE_SECS=7200`,
       `telemetry_on() { ${opts.telemetry === false ? 'return 1' : 'return 0'}; }`,
       'telemetry_host() { print nuc; }',
@@ -11181,7 +11184,7 @@ describe('run.sh apply_commands', () => {
     expect(file('paused')).toBeNull();
   });
 
-  describe('copilot and merge', () => {
+  describe('copilot, merge and rerun', () => {
     // The stubs record their arguments, so the order of check, ack and write shows
     const stubs = (check: string, act: string) => [
       `desk_pr_check() { print -r -- "check $*" >> "${join(home, 't-note')}"; print -r -- "${check}"; }`,
@@ -11254,6 +11257,133 @@ describe('run.sh apply_commands', () => {
       });
       expect(r.notes.some((n) => n.startsWith('act '))).toBe(false);
       expect(r.upserts).toEqual([]);
+    });
+
+    // The real act under run.sh's options, with gh stubbed: a rerun of one run passes three args
+    const rerunStubs = (post: string) => [
+      'desk_pr_check() { print -r -- "ok 11"; }',
+      'gh_identity() { return 0; }',
+      'sleep() { :; }',
+      'gh() {',
+      `  [[ "$2" == -X ]] && { print -r -- "$*" >> "${join(home, 'posted')}"; ${post}; }`,
+      `  if [[ -e "${join(home, 'posted')}" ]]; then print -r -- '2 queued'; else print -r -- '1 completed'; fi`,
+      '}',
+      RUN_ATTEMPT,
+      DESK_PR_ACT
+    ];
+    const created = `print -r -- $'HTTP/2.0 201 Created\\r\\n\\r\\n'; return 0`;
+
+    it('reruns one run under set -u and writes the attempt to the row and the log', () => {
+      const r = apply([{ id: 1, kind: 'rerun', args: pr }], {
+        strict: true,
+        stubs: rerunStubs(created)
+      });
+      // On main a bare $4 aborted the act here: the substitution exited 0 with nothing printed, and
+      // the row stayed a bare applied with no POST
+      expect(r.stderr).toBe('');
+      expect(file('posted')).toBe(
+        'api -X POST repos/codeware-sthlm/cdwr/actions/runs/11/rerun-failed-jobs --include'
+      );
+      expect(
+        r.patches.map((p) => [p.query, p.body['status'], p.body['note']])
+      ).toEqual([
+        ['id=eq.1&status=eq.pending', 'applied', null],
+        [
+          'id=eq.1&status=eq.applied',
+          undefined,
+          'run 11: HTTP 201, attempt 1→2'
+        ]
+      ]);
+      expect(r.notes).toEqual([
+        'desk command 1 (rerun): act on PR 42, target 11',
+        'desk command 1 (rerun): act exited 0: run 11: HTTP 201, attempt 1→2',
+        'desk command 1 (rerun): applied (run 11: HTTP 201, attempt 1→2)'
+      ]);
+    });
+
+    it('refuses a rerun GitHub accepted when the run did not start', () => {
+      const r = apply([{ id: 1, kind: 'rerun', args: pr }], {
+        strict: true,
+        stubs: [
+          ...rerunStubs(created),
+          `gh() { [[ "$2" == -X ]] && { ${created}; }; print -r -- '1 completed'; }`
+        ]
+      });
+      expect(statuses(r)).toEqual([
+        ['applied', null],
+        [
+          'refused',
+          'GitHub accepted the rerun but started none (run 11: HTTP 201, attempt 1→1 completed)'
+        ]
+      ]);
+      expect(r.notes.at(-1)).toBe(
+        'desk command 1 (rerun): refused (GitHub accepted the rerun but started none (run 11: HTTP 201, attempt 1→1 completed))'
+      );
+    });
+
+    it('refuses a rerun whose act returned 0 with nothing printed, never a bare applied', () => {
+      const r = apply([{ id: 1, kind: 'rerun', args: pr }], {
+        stubs: stubs('ok 11', 'return 0')
+      });
+      expect(statuses(r)).toEqual([
+        ['applied', null],
+        ['refused', 'no output from the act']
+      ]);
+      expect(changes(r)).toEqual([
+        'rerun refused from the desk (mac): no output from the act'
+      ]);
+    });
+
+    it('logs the act before and after it for copilot, merge and rerun', () => {
+      const r = apply(
+        [
+          { id: 1, kind: 'copilot', args: pr },
+          { id: 2, kind: 'merge', args: pr },
+          { id: 3, kind: 'rerun', args: pr }
+        ],
+        {
+          stubs: [
+            `desk_pr_check() { [[ "$1" == rerun ]] && print -r -- "ok 11 12" || print -r -- "ok PR_node abc123"; }`,
+            'desk_pr_act() { [[ "$1" == rerun ]] && print -r -- "run 11: HTTP 201, attempt 1→2"; return 0; }'
+          ]
+        }
+      );
+      expect(r.notes).toEqual([
+        'desk command 1 (copilot): act on PR 42, target PR_node abc123',
+        'desk command 1 (copilot): act exited 0',
+        'desk command 1 (copilot): applied',
+        'desk command 2 (merge): act on PR 42, target PR_node abc123',
+        'desk command 2 (merge): act exited 0',
+        'desk command 2 (merge): applied',
+        'desk command 3 (rerun): act on PR 42, target 11 12',
+        'desk command 3 (rerun): act exited 0: run 11: HTTP 201, attempt 1→2',
+        'desk command 3 (rerun): applied (run 11: HTTP 201, attempt 1→2)'
+      ]);
+      expect(statuses(r)).toEqual([
+        ['applied', null],
+        ['applied', null],
+        ['applied', null],
+        [undefined, 'run 11: HTTP 201, attempt 1→2']
+      ]);
+    });
+
+    it('enqueues a merge through the real act under set -u', () => {
+      const r = apply([{ id: 1, kind: 'merge', args: pr }], {
+        strict: true,
+        stubs: [
+          'desk_pr_check() { print -r -- "ok PR_node abc123"; }',
+          'gh_identity() { return 0; }',
+          'ENQUEUE=q',
+          `gh() { print -r -- "$*" >> "${join(home, 'posted')}"; }`,
+          DESK_PR_ACT
+        ]
+      });
+      expect(r.stderr).toBe('');
+      expect(file('posted')).toBe(
+        'api graphql -f query=q -f id=PR_node -f oid=abc123'
+      );
+      expect(statuses(r)).toEqual([['applied', null]]);
+      expect(r.notes.at(-1)).toBe('desk command 1 (merge): applied');
     });
 
     it('keeps a limit value after the empty ticket and pr', () => {
