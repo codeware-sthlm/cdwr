@@ -497,7 +497,12 @@ test.describe('Chat on a phone', () => {
   }) => {
     await page.setViewportSize(PHONE);
     await page.goto('/?chat#/waiting');
-    const card = page.getByTestId('phone-item').first();
+    // A card with an open thread resumes it instead
+    await expect(page.getByTestId('phone-item').first()).toBeVisible();
+    const card = page
+      .getByTestId('phone-item')
+      .filter({ hasNot: page.locator('[data-card-chat]') })
+      .first();
     await expect(card).toBeVisible();
     const ticket = (await card.getAttribute('data-ticket')) ?? '';
     expect(ticket).toMatch(/^COD-/);
@@ -510,6 +515,26 @@ test.describe('Chat on a phone', () => {
     const pin = page.getByTestId('chat-pin');
     await expect(pin).toBeVisible();
     await expect(pin).toContainText(ticket);
+    const width = await noOverflow(page);
+    expect(width.scroll).toBeLessThanOrEqual(width.client);
+  });
+
+  test('a waiting item with an open thread shows the chat icon, and Ask resumes the thread', async ({
+    page
+  }) => {
+    await page.setViewportSize(PHONE);
+    await page.goto('/?chat#/waiting');
+    const card = page
+      .getByTestId('phone-item')
+      .filter({ has: page.locator('[data-card-chat]') })
+      .first();
+    await expect(card).toBeVisible();
+    await card.getByRole('button', { name: 'Ask' }).click();
+
+    await expect(page.locator('#chat')).toBeVisible();
+    await expect(panel(page).getByRole('heading', { level: 2 })).not.toHaveText(
+      'New thread'
+    );
     const width = await noOverflow(page);
     expect(width.scroll).toBeLessThanOrEqual(width.client);
   });

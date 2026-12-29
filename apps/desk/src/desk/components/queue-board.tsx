@@ -56,7 +56,9 @@ const TicketCard = ({
   return (
     <Card
       id={`queue-row-${r.ticket}`}
-      role="button"
+      // A group, not a button: the card may hold the chat icon, and a button may not
+      role="group"
+      aria-label={r.ticket}
       tabIndex={0}
       className={cn(
         'cursor-pointer gap-0 py-3 ring-border hover:bg-muted/50',
