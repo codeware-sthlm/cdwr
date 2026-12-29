@@ -13,7 +13,7 @@ import { CONFIRM_MS, GH_PR } from '../constants';
 import { NONE, plural } from '../format';
 import { type Model, type SentryRow, agentState } from '../model';
 import type { Detail } from '../state';
-import type { PrRef, WatchEntry } from '../types';
+import type { CardDetails, PrRef, WatchEntry } from '../types';
 
 import type { Page } from './nav';
 import { watchedPr } from './needs-buttons';
@@ -152,7 +152,17 @@ export type PhoneItem = {
   command: string | null;
   /** Resolves itself: shown only in the quiet "Agent will handle" line, never counted */
   selfResolving: boolean;
+  /** What the card's Details fold shows of the ticket; null for a platform problem or a view without it */
+  details: CardDetails | null;
+  /** The ticket's PR as the watch reads it, for the fold; null without one */
+  prDetails: PhoneProgressPr | null;
 };
+
+/** A ticket's Details: the queue view's map, else the Not ready row's own */
+export const detailsOf = (m: Model, ticket: string): CardDetails | null =>
+  m.details.get(ticket) ??
+  m.notReady.find((r) => r.ticket === ticket)?.details ??
+  null;
 
 const prLink = (pr: PrRef): string => GH_PR + pr;
 
@@ -172,7 +182,9 @@ const itemOf = (
     age: r.age,
     fix: null,
     command: null,
-    selfResolving: false
+    selfResolving: false,
+    details: detailsOf(m, r.id),
+    prDetails: prOf(m.watch.get(r.id)?.entry)
   } as const;
   const open = (label: string, href: string = r.url): PhoneAction => ({
     kind: 'open',
@@ -543,6 +555,8 @@ function problemItems(
       fix: null,
       command: null,
       selfResolving: false,
+      details: null,
+      prDetails: null,
       ...fields(p)
     }));
 }
@@ -686,7 +700,7 @@ const ciOf = (e: WatchEntry | undefined): PhoneProgress['ci'] =>
         ? 'failing'
         : 'running';
 
-const prOf = (e: WatchEntry | undefined): PhoneProgressPr | null => {
+export const prOf = (e: WatchEntry | undefined): PhoneProgressPr | null => {
   if (e === undefined) return null;
   const conflicting =
     e.conflicting === true ||

@@ -38,7 +38,9 @@ const item = (id: string): PhoneItem => ({
   action: { kind: 'mac' },
   fix: null,
   command: null,
-  selfResolving: false
+  selfResolving: false,
+  details: null,
+  prDetails: null
 });
 
 const WAITING: PhoneWaiting = {

@@ -22,6 +22,7 @@ import type {
 import { model } from '../model';
 import { type DeskState, createState } from '../state';
 import type {
+  CardDetails,
   QueueGap,
   QueueGuard,
   QueueView,
@@ -175,6 +176,98 @@ export const view = (over: Partial<QueueView> = {}): QueueView => ({
   },
   ...over
 });
+
+/** What a card's Details fold shows of a ticket: a started, high-priority ticket with a report and no neighbours */
+export const cardDetails = (over: Partial<CardDetails> = {}): CardDetails => ({
+  state: 'started',
+  priority: 2,
+  labels: ['agent:review'],
+  description: 'The report says what is wrong and where to look first.',
+  comment: null,
+  parent: null,
+  children: [],
+  blockers: [],
+  updatedAt: '2026-10-29T09:00:00Z',
+  ...over
+});
+
+/**
+ * The queue view with details: COD-3 (the review, with a PR) and COD-4 (the plan, with the agent's
+ * newest comment), and three Not ready cards: COD-20 with a comment and a parent, COD-21 with blockers
+ * and a long report, COD-22 on a view without details.
+ */
+export const detailsView = (): QueueView =>
+  view({
+    details: {
+      'COD-3': cardDetails({
+        labels: ['agent:review'],
+        children: [{ ticket: 'COD-31', title: 'Follow-up', state: 'backlog' }]
+      }),
+      'COD-4': cardDetails({
+        state: 'unstarted',
+        labels: ['agent:planned', 'gate:question'],
+        comment: {
+          by: 'agent',
+          at: '2026-10-29T10:00:00Z',
+          text: 'Plan ready.\nWhich of the two?'
+        }
+      })
+    },
+    notReady: [
+      {
+        ticket: 'COD-20',
+        title: 'Fix the thing',
+        createdAt: '2026-10-01T00:00:00Z',
+        updatedAt: '2026-10-20T00:00:00Z',
+        parent: { ticket: 'COD-10', title: 'Epic' },
+        blockers: [],
+        why: null,
+        asks: null,
+        sentry: false,
+        details: cardDetails({
+          state: 'backlog',
+          priority: 3,
+          labels: [],
+          comment: {
+            by: 'person',
+            at: '2026-10-28T08:00:00Z',
+            text: 'Not before the release.'
+          },
+          parent: { ticket: 'COD-10', title: 'Epic', state: 'started' }
+        })
+      },
+      {
+        ticket: 'COD-21',
+        title: 'Sentry: a crash',
+        createdAt: '2026-10-02T00:00:00Z',
+        updatedAt: '2026-10-21T00:00:00Z',
+        parent: null,
+        blockers: ['COD-2'],
+        why: null,
+        asks: null,
+        sentry: true,
+        details: cardDetails({
+          state: 'backlog',
+          priority: 0,
+          labels: ['sentry'],
+          description: 'A long report. '.repeat(40).trim(),
+          blockers: [{ ticket: 'COD-2', state: 'started' }]
+        })
+      },
+      {
+        ticket: 'COD-22',
+        title: 'No details yet',
+        createdAt: '2026-10-03T00:00:00Z',
+        updatedAt: '2026-10-22T00:00:00Z',
+        parent: null,
+        blockers: [],
+        why: null,
+        asks: null,
+        sentry: false,
+        details: null
+      }
+    ]
+  });
 
 /** An audit gap on a ticket, the fix in the audit's words */
 export const gap = (
