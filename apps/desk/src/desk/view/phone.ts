@@ -173,6 +173,8 @@ const itemOf = (
   blocks: ReadonlyMap<string, readonly string[]>,
   ready: PhoneReady
 ): PhoneItem | null => {
+  // A watch entry for an older PR than the row's says nothing about this one
+  const watched = m.watch.get(r.id)?.entry;
   const base = {
     key: `${r.id}:${r.kind}`,
     id: r.id,
@@ -184,7 +186,12 @@ const itemOf = (
     command: null,
     selfResolving: false,
     details: detailsOf(m, r.id),
-    prDetails: prOf(m.watch.get(r.id)?.entry)
+    prDetails: prOf(
+      watched !== undefined &&
+        (r.pr === null || String(watched.pr) === String(r.pr))
+        ? watched
+        : undefined
+    )
   } as const;
   const open = (label: string, href: string = r.url): PhoneAction => ({
     kind: 'open',
