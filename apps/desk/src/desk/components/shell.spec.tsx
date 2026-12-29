@@ -36,7 +36,8 @@ const actions = (): ShellActions => ({
   onIdea: vi.fn(),
   onQueue: vi.fn(),
   onSites: vi.fn(),
-  onAgent: vi.fn()
+  onAgent: vi.fn(),
+  onPress: vi.fn()
 });
 
 const withControls = (s: DeskState, paused = false): DeskState => {
@@ -65,6 +66,7 @@ const mount = (
       siteKey={s.ui.sitesKey}
       agentItem={agentItem}
       waits={m.runs ? waitRows(m, s.details, NOW) : []}
+      now={NOW}
       fresh="Updated 14:02"
       actions={a}
     >

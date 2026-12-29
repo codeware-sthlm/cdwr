@@ -10,6 +10,8 @@ import type { Model } from '../model';
 import type { AgentTab, DeskState, QueueTab, SitesTab, View } from '../state';
 import { deckFromData } from '../view/deck';
 import { type Page, navCounts } from '../view/nav';
+import type { Press } from '../view/needs-buttons';
+import { needsRowsOf } from '../view/overview';
 import type { WaitRow } from '../view/waiting';
 
 import { AppSidebar } from './app-sidebar';
@@ -35,6 +37,8 @@ export type ShellActions = {
   onSites: (tab: SitesTab) => void;
   /** Shows a tab of the Agent page, without its pane */
   onAgent: (tab: AgentTab) => void;
+  /** Sends a Needs you press from the search */
+  onPress: (p: Press) => void;
 };
 
 type Props = {
@@ -49,6 +53,7 @@ type Props = {
   /** The run or host whose pane is drawn, with its crumb; a null id when none is */
   agentItem: { id: string | null; label?: string };
   waits: readonly WaitRow[];
+  now: Date;
   /** The connection line's text: Updated 14:02 */
   fresh: string;
   actions: ShellActions;
@@ -71,6 +76,7 @@ export const Shell = ({
   siteKey,
   agentItem,
   waits,
+  now,
   fresh,
   actions,
   children
@@ -155,11 +161,14 @@ export const Shell = ({
         m={m}
         state={state}
         sites={sites}
+        needs={needsRowsOf(waits)}
+        now={now}
         open={searching}
         onOpenChange={setSearching}
         onTicket={actions.onTicket}
         onIdea={actions.onIdea}
         onPage={go}
+        onPress={actions.onPress}
       />
     </SidebarProvider>
   );
