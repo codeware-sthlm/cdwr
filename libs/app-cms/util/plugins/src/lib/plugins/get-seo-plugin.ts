@@ -2,6 +2,7 @@ import type { Page, Post, Tour } from '@codeware/shared/util/payload-types';
 import { sitePath } from '@codeware/shared/util/payload-utils';
 import { seoPlugin } from '@payloadcms/plugin-seo';
 import type { GenerateTitle, GenerateURL } from '@payloadcms/plugin-seo/types';
+import type { Plugin } from 'payload';
 
 // SEO auto-generate functions
 
@@ -55,12 +56,23 @@ const generateURL: GenerateURL<Page | Post | Tour> = async ({
   return `${origin}${sitePath(collectionSlug, doc, landing)}`;
 };
 
-export const getSeoPlugin = () => {
-  return seoPlugin({
+/** Collections whose `seoTab()` places the SEO fields */
+const seoCollections = ['pages', 'posts', 'tours'];
+
+/**
+ * The generate endpoints answer only for the plugin's `collections`, but
+ * listing them also makes the plugin append its own SEO fields, which
+ * `seoTab()` already places. Keep its endpoints, not its fields.
+ */
+export const getSeoPlugin = (): Plugin => async (config) => {
+  const withSeo = await seoPlugin({
+    collections: seoCollections,
     uploadsCollection: 'media',
     generateTitle,
     generateURL
-  });
+  })(config);
+
+  return { ...withSeo, collections: config.collections };
 };
 
 export { generateURL as generateSeoURL };

@@ -1,4 +1,24 @@
-import { generateSeoURL } from './get-seo-plugin';
+import type { Config } from 'payload';
+
+import { generateSeoURL, getSeoPlugin } from './get-seo-plugin';
+
+describe('getSeoPlugin', () => {
+  it('adds the generate endpoints and leaves the collections alone', async () => {
+    const collections = [
+      { slug: 'pages', fields: [{ name: 'title', type: 'text' }] }
+    ] as Config['collections'];
+
+    const config = await getSeoPlugin()({ collections } as Config);
+
+    expect(config.collections).toBe(collections);
+    expect(config.endpoints?.map(({ path }) => path)).toEqual([
+      '/plugin-seo/generate-title',
+      '/plugin-seo/generate-description',
+      '/plugin-seo/generate-url',
+      '/plugin-seo/generate-image'
+    ]);
+  });
+});
 
 type Args = Parameters<typeof generateSeoURL>[0];
 
