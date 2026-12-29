@@ -92,6 +92,7 @@ import {
 import { reconcileView } from './reconcile';
 import type { DeskData, DeskState, Detail } from './state';
 import type {
+  CardDetails,
   DevlogLast,
   DevlogNext,
   Job,
@@ -279,6 +280,8 @@ export type Model = {
   requests: QueueRequest[];
   /** The open tickets nobody has labelled for the agent, for the Not ready deck; none on an older view */
   notReady: NotReadyRow[];
+  /** The Details fold's data per open agent-labelled ticket, from the queue view; none on an older view */
+  details: ReadonlyMap<string, CardDetails>;
   /** The apply list of each ticket in `handoffs`, every item in its state */
   apply: Map<string, ApplyItem[]>;
   /** Open hand-off items plus open apply items */
@@ -1643,6 +1646,7 @@ export const model = (
     handoffs,
     requests: v ? v.requests : [],
     notReady: v?.notReady ?? [],
+    details: new Map(Object.entries(v?.details ?? {})),
     apply,
     handoffItems: handoffs.reduce(
       (n, x) =>

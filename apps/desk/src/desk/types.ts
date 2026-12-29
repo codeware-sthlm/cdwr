@@ -404,9 +404,35 @@ export type QueueGuard = {
   held: GuardHeld[];
 };
 
+/** A ticket a card's Details fold reads, linked to another by id */
+export type DetailsLink = {
+  ticket: string;
+  title: string | null;
+  state: string | null;
+};
+
+/** What a card's Details fold shows of its ticket, as the scheduler writes it into the queue view */
+export type CardDetails = {
+  /** Linear state type: backlog, unstarted, started, completed, canceled, triage */
+  state: string | null;
+  /** 0 none, 1 urgent, 2 high, 3 medium, 4 low */
+  priority: number | null;
+  labels: string[];
+  /** The report text, already trimmed */
+  description: string | null;
+  /** The newest comment, at most three lines */
+  comment: { by: 'agent' | 'person'; at: string; text: string } | null;
+  parent: DetailsLink | null;
+  children: DetailsLink[];
+  blockers: { ticket: string; state: string | null }[];
+  updatedAt: string | null;
+};
+
 /** The queue view (watch.jq `queue_view`) after the page's defaults are applied */
 /** An open ticket nobody has labelled for the agent, as the queue view lists it for the Not ready deck */
 export type NotReadyRow = {
+  /** Older views have none: the card shows no fold */
+  details: CardDetails | null;
   ticket: string;
   title: string | null;
   createdAt: string | null;
@@ -424,6 +450,8 @@ export type NotReadyRow = {
 export type QueueView = {
   /** The tickets the Not ready deck lists; older views have none */
   notReady?: NotReadyRow[];
+  /** The open agent-labelled tickets' details by ticket; older views have none */
+  details?: Record<string, CardDetails>;
   /** The merge guard; older views have none */
   guard?: QueueGuard;
   at: string | undefined;

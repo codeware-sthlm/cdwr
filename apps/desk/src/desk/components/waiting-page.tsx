@@ -11,6 +11,7 @@ import { cardThreads } from '../view/card-threads';
 import { type PhoneItem, type PhoneWaiting, agentLine } from '../view/phone';
 
 import { CardChat } from './card-chat';
+import { CardDetailsFold } from './card-details';
 import { useItemHighlight } from './item-highlight';
 import { PhoneActionButton, type PhoneActions } from './phone-action';
 import { Nothing } from './states';
@@ -28,11 +29,14 @@ export const ageOf = (item: Pick<PhoneItem, 'age'>): string =>
 export const PhoneCard = ({
   item,
   lit,
+  now,
   onAsk,
   threads,
   ...actions
 }: {
   item: PhoneItem;
+  /** The clock the fold's ages count from; the current time without it */
+  now?: Date;
   /** A link asked for this card: it shows a ring and fades */
   lit?: boolean;
   /** Opens a new chat thread about the item */
@@ -95,6 +99,12 @@ export const PhoneCard = ({
           </code>
         </details>
       ) : null}
+      <CardDetailsFold
+        details={item.details}
+        pr={item.prDetails}
+        url={item.url}
+        now={now ?? new Date()}
+      />
       <div className="flex min-w-0 items-center gap-2 pt-1">
         <PhoneActionButton action={item.action} {...actions} />
         <Button
@@ -146,10 +156,13 @@ export const WaitingPage = ({
   waiting,
   loaded,
   item = null,
+  now,
   threads,
   ...actions
 }: {
   waiting: PhoneWaiting;
+  /** The clock the folds' ages count from; the current time without it */
+  now?: Date;
   /** The queue has been read */
   loaded: boolean;
   /** The ticket a Home row or a link (`#/waiting?item=COD-12`) asked for: scrolled to and lit for a moment */
@@ -192,6 +205,7 @@ export const WaitingPage = ({
                 key={i.key}
                 item={i}
                 lit={lit === i.id}
+                now={now}
                 threads={threads}
                 {...actions}
               />

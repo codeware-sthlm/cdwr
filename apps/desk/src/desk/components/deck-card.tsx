@@ -3,10 +3,12 @@ import { shortAge } from '@codeware/shared/util/platform-problems';
 import type { ReactNode } from 'react';
 
 import type { ChatThreadRow } from '../../supabase';
+import { LINEAR_ISSUE } from '../constants';
 import type { NotReadyCard } from '../view/deck';
 import type { Press } from '../view/needs-buttons';
 
 import { CardChat } from './card-chat';
+import { CardDetailsFold } from './card-details';
 import { StatusBadge } from './status-badge';
 
 /** The age of a card's ticket as a short word; empty without a date */
@@ -100,6 +102,12 @@ export const DeckCard = ({
           {card.reviewLine}
         </p>
       )}
+      <CardDetailsFold
+        details={card.details}
+        pr={card.pr}
+        url={LINEAR_ISSUE + card.ticket}
+        now={now}
+      />
       <div className="flex flex-col gap-2 pt-1" data-moves>
         {moves}
       </div>

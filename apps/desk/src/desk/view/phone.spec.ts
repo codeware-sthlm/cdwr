@@ -15,9 +15,17 @@ import { tenantsView } from '../../tenants/status';
 import { CONFIRM_MS, GH_PR } from '../constants';
 import { type SentryRow, model } from '../model';
 import type { DeskState } from '../state';
-import type { QueueParked } from '../types';
+import type { CardDetails, QueueParked } from '../types';
 
-import { NOW, activity, filled, runs, view } from './fixtures';
+import {
+  NOW,
+  activity,
+  cardDetails,
+  detailsView,
+  filled,
+  runs,
+  view
+} from './fixtures';
 import { phonePrButton } from './needs-buttons';
 import { type Motion, needsRowsOf, sitesWidget } from './overview';
 import {
@@ -75,6 +83,72 @@ const review = (state: DeskState): PhoneItem => {
   if (!item) throw new Error('no review item');
   return item;
 };
+
+describe('phoneItems: details', () => {
+  const D: CardDetails = cardDetails({ description: 'Report text' });
+
+  it('carries the view details of its ticket and the PR the watch reads', () => {
+    const state = desk();
+    const base = state.data.runs;
+    if (!base) throw new Error('no runs');
+    state.data.runs = {
+      ...base,
+      qv: view({ details: { 'COD-3': D } })
+    };
+    const item = review(state);
+    expect(item.details).toEqual(D);
+    expect(item.prDetails).toEqual({
+      number: 7,
+      ci: 'green',
+      copilot: 'reviewed',
+      mergeable: 'mergeable',
+      threads: 0
+    });
+  });
+
+  it('reads the details fixture: review and plan items carry theirs', () => {
+    const state = desk();
+    const base = state.data.runs;
+    if (!base) throw new Error('no runs');
+    state.data.runs = { ...base, qv: detailsView() };
+    const items = itemsOf(state);
+    expect(items.find((i) => i.id === 'COD-3')?.details?.children).toHaveLength(
+      1
+    );
+    expect(items.find((i) => i.id === 'COD-4')?.details?.comment?.by).toBe(
+      'agent'
+    );
+  });
+
+  it('has none for a ticket without details or a PR', () => {
+    const other = itemsOf(desk()).find((i) => i.id !== 'COD-3');
+    expect(review(desk()).details).toBeNull();
+    expect(other?.details).toBeNull();
+    expect(other?.prDetails).toBeNull();
+  });
+
+  it('falls back to the details of the Not ready row of the ticket', () => {
+    const state = desk();
+    const m = model(state, NOW);
+    m.notReady.push({
+      ticket: 'COD-3',
+      title: 't',
+      createdAt: null,
+      updatedAt: null,
+      parent: null,
+      blockers: [],
+      why: null,
+      asks: null,
+      sentry: false,
+      details: D
+    });
+    expect(
+      phoneItems(m, waitRows(m, state.details, NOW), LOADING).find(
+        (i) => i.id === 'COD-3'
+      )?.details
+    ).toEqual(D);
+  });
+});
 
 describe('phoneItems: a review', () => {
   it('is Approve now when a review is wanted, checks are green and nothing is dismissed', () => {
@@ -856,6 +930,8 @@ describe('phoneWaiting', () => {
     fix: null,
     command: null,
     selfResolving: false,
+    details: null,
+    prDetails: null,
     ...over
   });
 

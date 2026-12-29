@@ -24,6 +24,7 @@ const row = (ticket: string, over: Partial<NotReadyRow> = {}): NotReadyRow => ({
   why: null,
   asks: null,
   sentry: false,
+  details: null,
   ...over
 });
 

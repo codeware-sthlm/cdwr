@@ -512,6 +512,7 @@ export const App = () => {
                 waiting={phoneWaiting(phone)}
                 loaded={m.runs !== null}
                 item={frame.waitingItem}
+                now={now}
                 onAsk={(item) => askAbout(item)}
                 threads={state.data.chatThreads ?? []}
                 onPage={(next) => showPage(next)}

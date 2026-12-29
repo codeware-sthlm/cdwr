@@ -30,6 +30,8 @@ const card = (
   parent: null,
   blockers: [],
   asks: null,
+  details: null,
+  pr: null,
   bucket: 6,
   whyFirst: 'Oldest',
   reviewLine: null,

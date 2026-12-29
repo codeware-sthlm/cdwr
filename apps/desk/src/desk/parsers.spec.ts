@@ -945,6 +945,94 @@ describe('parseAttended', () => {
   });
 });
 
+describe('validateQueueView: card details', () => {
+  const limit = { used: 1, max: 3 };
+  const details = {
+    state: 'backlog',
+    priority: 3,
+    labels: ['agent:review', 'sentry'],
+    description: 'Report',
+    comment: { by: 'agent', at: '2026-12-26T08:00:00Z', text: 'Planned' },
+    parent: { ticket: 'COD-9', title: 'Epic', state: 'started' },
+    children: [{ ticket: 'COD-11', title: null, state: 'completed' }],
+    blockers: [{ ticket: 'COD-7', state: 'unstarted' }],
+    updatedAt: '2026-12-26T09:00:00Z'
+  };
+  const row = { ticket: 'COD-5', title: 'Five' };
+
+  it('reads the details of a not ready row and the view map', () => {
+    const v = validateQueueView({
+      limit,
+      table: {},
+      notReady: [{ ...row, details }],
+      details: { 'COD-5': details }
+    });
+    expect(v?.notReady[0].details).toEqual(details);
+    expect(v?.details).toEqual({ 'COD-5': details });
+  });
+
+  it('leaves them out of an older view, with the row and the view intact', () => {
+    const v = validateQueueView({ limit, table: {}, notReady: [row] });
+    expect(v?.notReady).toHaveLength(1);
+    expect(v?.notReady[0].details).toBeNull();
+    expect(v).not.toHaveProperty('details');
+  });
+
+  it('drops only the fold of a row whose details are malformed', () => {
+    for (const bad of ['nope', 7, [], { state: 5 }]) {
+      const v = validateQueueView({
+        limit,
+        table: {},
+        notReady: [{ ...row, details: bad }, { ticket: 'COD-6' }],
+        details: bad
+      });
+      expect(v?.notReady.map((r) => r.ticket)).toEqual(['COD-5', 'COD-6']);
+      expect(v?.limit).toEqual(limit);
+    }
+    expect(
+      validateQueueView({
+        limit,
+        table: {},
+        notReady: [{ ...row, details: 'nope' }]
+      })?.notReady[0].details
+    ).toBeNull();
+  });
+
+  it('defaults each malformed field alone', () => {
+    const v = validateQueueView({
+      limit,
+      table: {},
+      details: {
+        'COD-5': {
+          state: 5,
+          priority: 'high',
+          labels: ['a', 3],
+          description: { x: 1 },
+          comment: { by: 'bot', at: 'x', text: 'y' },
+          parent: 'COD-9',
+          children: [{ ticket: 'COD-11' }, 'bad'],
+          blockers: 'COD-7',
+          updatedAt: 9
+        },
+        'COD-6': 'nope'
+      }
+    });
+    expect(v?.details).toEqual({
+      'COD-5': {
+        state: null,
+        priority: null,
+        labels: ['a'],
+        description: null,
+        comment: null,
+        parent: null,
+        children: [{ ticket: 'COD-11', title: null, state: null }],
+        blockers: [],
+        updatedAt: null
+      }
+    });
+  });
+});
+
 describe('validateQueueView', () => {
   const limit = { used: 1, max: 3 };
 

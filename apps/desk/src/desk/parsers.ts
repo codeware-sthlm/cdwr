@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type {
   Attended,
   AttendedVerdict,
+  CardDetails,
   DeployState,
   DeskDeploy,
   DevlogLast,
@@ -625,7 +626,87 @@ const gapEntry = z.object({
 const nullable = <T extends z.ZodType>(schema: T) =>
   schema.nullish().transform((v) => v ?? null);
 
+const nullableText = z
+  .string()
+  .nullish()
+  .catch(null)
+  .transform((v) => v ?? null);
+
+// A linked ticket of a card's details: one without an id is dropped alone
+const detailsLink = z.object({
+  ticket: z.string(),
+  title: nullableText,
+  state: nullableText
+});
+
+const detailsList = <T extends z.ZodTypeAny>(item: T) =>
+  z
+    .array(z.unknown())
+    .nullish()
+    .catch(null)
+    .transform((v) =>
+      (v ?? []).flatMap((x) => {
+        const p = item.safeParse(x);
+        return p.success ? [p.data as z.output<T>] : [];
+      })
+    );
+
+// Every field reads as missing on its own, so an older or malformed field drops only itself
+const cardDetailsSchema = z.object({
+  state: nullableText,
+  priority: z
+    .number()
+    .nullish()
+    .catch(null)
+    .transform((v) => v ?? null),
+  labels: z
+    .array(z.unknown())
+    .nullish()
+    .catch(null)
+    .transform((v) =>
+      (v ?? []).filter((x): x is string => typeof x === 'string')
+    ),
+  description: nullableText,
+  comment: z
+    .object({
+      by: z.enum(['agent', 'person']),
+      at: z.string(),
+      text: z.string()
+    })
+    .nullish()
+    .catch(null)
+    .transform((v) => v ?? null),
+  parent: detailsLink
+    .nullish()
+    .catch(null)
+    .transform((v) => v ?? null),
+  children: detailsList(detailsLink),
+  blockers: detailsList(z.object({ ticket: z.string(), state: nullableText })),
+  updatedAt: nullableText
+});
+
+/** A card's details; null when the value is not an object, so only the fold goes, never the card or the view */
+export const parseCardDetails = (value: unknown): CardDetails | null => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return null;
+  const p = cardDetailsSchema.safeParse(value);
+  return p.success ? p.data : null;
+};
+
+/** The view's details by ticket; a malformed entry is dropped alone, anything else reads as none */
+const parseDetailsMap = (value: unknown): Record<string, CardDetails> => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return {};
+  const out: Record<string, CardDetails> = {};
+  for (const [ticket, raw] of Object.entries(value)) {
+    const d = parseCardDetails(raw);
+    if (d !== null) out[ticket] = d;
+  }
+  return out;
+};
+
 const notReadyEntry = z.object({
+  details: z.unknown().optional().transform(parseCardDetails),
   ticket: z.string(),
   title: nullable(z.string()),
   createdAt: nullable(z.string()),
@@ -1007,6 +1088,8 @@ const queueViewSchema = z
           return p.success ? [p.data] : [];
         })
       ),
+    // Older views have no details; a malformed entry is dropped alone
+    details: z.unknown().optional().transform(parseDetailsMap),
     // Older views have no tree; a malformed node is dropped alone
     tree: z
       .array(z.unknown())
@@ -1086,6 +1169,7 @@ export const validateQueueView = (v: unknown): QueueView | null => {
     audit,
     requests,
     notReady,
+    details,
     tree,
     table
   } = parsed.data;
@@ -1104,6 +1188,8 @@ export const validateQueueView = (v: unknown): QueueView | null => {
     audit,
     requests,
     notReady,
+    // Left out of a view that has none
+    ...(Object.keys(details).length > 0 ? { details } : {}),
     tree,
     table
   };

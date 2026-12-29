@@ -1,8 +1,9 @@
 import type { DeckLaterRow, DismissPileRow } from '../../supabase';
 import type { Model, SentryRow } from '../model';
 import type { DeskData, RefineFilter } from '../state';
-import type { NotReadyRow } from '../types';
+import type { CardDetails, NotReadyRow } from '../types';
 
+import { type PhoneProgressPr, prOf } from './phone';
 import { type RefineRow, refinementView } from './refinement';
 
 // The phone's decks: one card at a time, the current one, where it is, and the Not ready deck's order. Pure.
@@ -76,6 +77,10 @@ export type NotReadyCard = {
   parent: NotReadyRow['parent'];
   blockers: string[];
   asks: string | null;
+  /** What the Details fold shows; null on an older view */
+  details: CardDetails | null;
+  /** The ticket's PR as the watch reads it; null without one */
+  pr: PhoneProgressPr | null;
   bucket: Bucket;
   /** The line at the top of the card: why it comes first */
   whyFirst: string;
@@ -130,6 +135,8 @@ export type OrderInput = {
   later: readonly DeckLaterRow[];
   pile: readonly Pick<DismissPileRow, 'ticket'>[];
   now: Date;
+  /** The PRs the watch holds for these tickets, for the Details fold; a ticket without one has no PR block */
+  prs?: ReadonlyMap<string, PhoneProgressPr>;
 };
 
 /** What an open refinement finding of these kinds says */
@@ -195,7 +202,7 @@ const snoozed = (
  */
 export const notReadyOrder = (
   rows: readonly NotReadyRow[],
-  { review, refinements, sentry, later, pile, now }: OrderInput
+  { review, refinements, sentry, later, pile, now, prs }: OrderInput
 ): NotReadyOrder => {
   const piled = new Set(pile.map((p) => p.ticket));
   const laterOf = new Map(later.map((l) => [l.ticket, l]));
@@ -251,6 +258,8 @@ export const notReadyOrder = (
       parent: row.parent,
       blockers: row.blockers,
       asks: row.asks,
+      details: row.details,
+      pr: prs?.get(row.ticket) ?? null,
       bucket,
       whyFirst,
       reviewLine,
@@ -322,6 +331,12 @@ export const deckFromData = (
   now: Date
 ): NotReadyOrder =>
   notReadyOrder(m.notReady, {
+    prs: new Map(
+      m.notReady.flatMap((r) => {
+        const pr = prOf(m.watch.get(r.ticket)?.entry);
+        return pr === null ? [] : [[r.ticket, pr] as const];
+      })
+    ),
     review: data.reviews,
     refinements: m.notReady.length ? refinedRows(data, filter, now) : [],
     sentry: m.sentry,
