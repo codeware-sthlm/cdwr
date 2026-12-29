@@ -4,7 +4,7 @@ import { cn } from '@codeware/shared/util/ui';
 import { ChevronLeft, ChevronRight, CircleCheck } from 'lucide-react';
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
 
-import { localDay } from '../../supabase';
+import { type ChatThreadRow, localDay } from '../../supabase';
 import type { AskItem } from '../chat-pins';
 import type { PrCommandState } from '../commands';
 import {
@@ -13,6 +13,7 @@ import {
   deckOf,
   whyMissing
 } from '../view/deck';
+import type { Press } from '../view/needs-buttons';
 
 import { DeckCard } from './deck-card';
 import { Nothing } from './states';
@@ -345,7 +346,9 @@ export const NotReadyPage = ({
   readyStates,
   sending,
   notes,
-  actions
+  actions,
+  threads,
+  onPress
 }: {
   deck: NotReadyOrder;
   /** The queue has been read */
@@ -364,6 +367,9 @@ export const NotReadyPage = ({
   sending: ReadonlySet<string>;
   notes: ReadonlyMap<string, string>;
   actions: NotReadyActions;
+  /** The chat's threads; empty while unread */
+  threads: readonly ChatThreadRow[];
+  onPress: (press: Press) => void;
 }) => {
   const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -491,6 +497,8 @@ export const NotReadyPage = ({
               key={card.ticket}
               card={card}
               now={now}
+              threads={threads}
+              onPress={onPress}
               moves={
                 <Moves
                   card={card}

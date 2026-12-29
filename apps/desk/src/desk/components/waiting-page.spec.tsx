@@ -9,6 +9,7 @@ import {
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { ChatThreadRow } from '../../supabase';
 import { GH_PR } from '../constants';
 import { model } from '../model';
 import { NOW, filled, runs, view } from '../view/fixtures';
@@ -72,9 +73,35 @@ const prButton = (a: { kind: 'rerun' | 'merge'; ticket: string }) => ({
 });
 
 const WaitingPage = (
-  props: Omit<ComponentProps<typeof Page>, 'prButton' | 'onPress' | 'onAsk'> &
-    Partial<Pick<ComponentProps<typeof Page>, 'prButton' | 'onPress' | 'onAsk'>>
-) => <Page prButton={prButton} onPress={vi.fn()} onAsk={vi.fn()} {...props} />;
+  props: Omit<
+    ComponentProps<typeof Page>,
+    'prButton' | 'onPress' | 'onAsk' | 'threads'
+  > &
+    Partial<
+      Pick<
+        ComponentProps<typeof Page>,
+        'prButton' | 'onPress' | 'onAsk' | 'threads'
+      >
+    >
+) => (
+  <Page
+    prButton={prButton}
+    onPress={vi.fn()}
+    onAsk={vi.fn()}
+    threads={[]}
+    {...props}
+  />
+);
+
+const thread = (id: string, title: string): ChatThreadRow => ({
+  id,
+  title,
+  status: 'open',
+  labels: [],
+  created_at: '2026-10-29T08:00:00Z',
+  updated_at: '2026-10-29T08:00:00Z',
+  reopened_at: null
+});
 
 const HomePage = (
   props: Omit<ComponentProps<typeof Home>, 'prButton' | 'onPress'>
@@ -190,6 +217,31 @@ describe('WaitingPage', () => {
       why: asked?.why || null
     });
     expect(onPage).not.toHaveBeenCalled();
+  });
+
+  it('shows the chat icon on a card with a thread, and Ask resumes the open thread', () => {
+    const onPress = vi.fn();
+    const onAsk = vi.fn();
+    render(
+      <WaitingPage
+        waiting={phoneWaiting(items())}
+        loaded
+        onPage={vi.fn()}
+        onPress={onPress}
+        onAsk={onAsk}
+        threads={[thread('t1', 'Question about COD-3')]}
+      />
+    );
+    const cards = screen.getAllByTestId('phone-item');
+    const approve = cards.find((c) => c.dataset.ticket === 'COD-3');
+    const other = cards.find((c) => c.dataset.ticket === 'COD-6');
+    expect(approve?.querySelector('[data-card-chat="COD-3"]')).not.toBeNull();
+    expect(other?.querySelector('[data-card-chat]')).toBeNull();
+    fireEvent.click(within(approve as HTMLElement).getByText('Ask'));
+    expect(onPress).toHaveBeenCalledWith({ kind: 'chat-thread', thread: 't1' });
+    expect(onAsk).not.toHaveBeenCalled();
+    fireEvent.click(within(other as HTMLElement).getByText('Ask'));
+    expect(onAsk).toHaveBeenCalledTimes(1);
   });
 
   it('shows the ticket id on every card, and the PR beside it when there is one', () => {

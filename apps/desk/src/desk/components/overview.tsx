@@ -98,6 +98,7 @@ export const Overview = ({
           now={now}
           rows={needs}
           onPress={actions.onPress}
+          threads={state.data.chatThreads ?? []}
           onSnoozed={actions.onSnoozed}
           onAll={() => go('needs')}
           onCopy={actions.onCopy}

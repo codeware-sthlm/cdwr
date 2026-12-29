@@ -4,11 +4,14 @@ import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
 import type { KeyboardEvent } from 'react';
 
+import type { ChatThreadRow } from '../../supabase';
 import { NONE } from '../format';
 import type { Model } from '../model';
 import { type DeskState, bucketsLoaded } from '../state';
+import type { Press } from '../view/needs-buttons';
 import { type BoardColumn, type QueueRow, boardColumns } from '../view/queue';
 
+import { CardChat } from './card-chat';
 import { Loading } from './states';
 import { PrMark, StatusBadge } from './status-badge';
 
@@ -18,6 +21,9 @@ type Props = {
   now: Date;
   /** Opens the pane of a ticket */
   onSelect: (ticket: string) => void;
+  /** The chat's threads; empty while unread */
+  threads: readonly ChatThreadRow[];
+  onPress: (press: Press) => void;
 };
 
 const EMPTY_TEXT: Record<BoardColumn, string> = {
@@ -31,11 +37,15 @@ const EMPTY_TEXT: Record<BoardColumn, string> = {
 const TicketCard = ({
   r,
   selected,
-  onSelect
+  onSelect,
+  threads,
+  onPress
 }: {
   r: QueueRow;
   selected: boolean;
   onSelect: (ticket: string) => void;
+  threads: readonly ChatThreadRow[];
+  onPress: (press: Press) => void;
 }) => {
   const key = (e: KeyboardEvent<HTMLElement>) => {
     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
@@ -55,13 +65,21 @@ const TicketCard = ({
       data-ticket={r.ticket}
       data-state={selected ? 'selected' : undefined}
       aria-current={selected ? 'true' : undefined}
-      onClick={() => onSelect(r.ticket)}
+      onClick={(e) => {
+        // The chat icon opens the chat, not the pane
+        if (e.target instanceof Element && e.target.closest('a, button'))
+          return;
+        onSelect(r.ticket);
+      }}
       onKeyDown={key}
     >
       <CardContent className="flex flex-col gap-2 px-3">
         <div className="flex items-center justify-between gap-2">
           <span className="font-mono text-xs font-semibold">{r.ticket}</span>
-          {r.pr ? <PrMark number={r.pr.number} tone={r.pr.tone} /> : null}
+          <span className="flex min-w-0 items-center gap-1">
+            {r.pr ? <PrMark number={r.pr.number} tone={r.pr.tone} /> : null}
+            <CardChat id={r.ticket} threads={threads} onPress={onPress} />
+          </span>
         </div>
         <div className="line-clamp-3 text-sm wrap-anywhere">{r.title}</div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -77,7 +95,14 @@ const TicketCard = ({
 };
 
 /** The Queue page's Board: a column per Agent state, a card per open ticket in it. A strip to swipe on a phone, side by side on a wide screen */
-export const QueueBoard = ({ m, state, now, onSelect }: Props) => {
+export const QueueBoard = ({
+  m,
+  state,
+  now,
+  onSelect,
+  threads,
+  onPress
+}: Props) => {
   if (!bucketsLoaded(state.data)) return <Loading />;
   const columns = boardColumns(m, state.details, now);
   // The strip is a tab stop of its own only when no card is, so it still scrolls from the keyboard
@@ -115,6 +140,8 @@ export const QueueBoard = ({ m, state, now, onSelect }: Props) => {
                     r={r}
                     selected={state.ui.queueTicket === r.ticket}
                     onSelect={onSelect}
+                    threads={threads}
+                    onPress={onPress}
                   />
                 </li>
               ))}

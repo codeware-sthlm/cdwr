@@ -9,6 +9,7 @@ import {
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ChatThreadRow } from '../../supabase';
 import type { NotReadyOrder } from '../view/deck';
 
 import { type NotReadyActions, NotReadyPage } from './not-ready-page';
@@ -57,7 +58,7 @@ const orderOf = (
 type Extra = Partial<
   Pick<
     Parameters<typeof NotReadyPage>[0],
-    'ticket' | 'onShow' | 'loaded' | 'deckLoaded'
+    'ticket' | 'onShow' | 'loaded' | 'deckLoaded' | 'threads'
   >
 >;
 
@@ -81,6 +82,8 @@ const Host = ({
   );
 };
 
+const onPress = vi.fn();
+
 const page = (
   deck: NotReadyOrder,
   a: NotReadyActions,
@@ -98,6 +101,8 @@ const page = (
     sending={sending}
     notes={new Map()}
     actions={a}
+    threads={extra.threads ?? []}
+    onPress={onPress}
     extra={extra}
   />
 );
@@ -116,6 +121,30 @@ const mount = (
 const button = (name: string) => screen.getByRole('button', { name });
 
 describe('NotReadyPage', () => {
+  it('shows the chat icon on a card with a thread, and opens it', () => {
+    const t: ChatThreadRow = {
+      id: 't1',
+      title: 'Question about COD-1',
+      status: 'open',
+      labels: [],
+      created_at: '2026-12-25T08:00:00Z',
+      updated_at: '2026-12-25T08:00:00Z',
+      reopened_at: null
+    };
+    mount(orderOf([card('COD-1'), card('COD-3')]), actions(), true, new Set(), {
+      threads: [t]
+    });
+    const c = screen.getByTestId('deck-card');
+    const icon = c.querySelector('[data-card-chat="COD-1"]');
+    expect(icon).not.toBeNull();
+    fireEvent.click(icon as HTMLElement);
+    expect(onPress).toHaveBeenCalledWith({ kind: 'chat-thread', thread: 't1' });
+    fireEvent.click(button('Next'));
+    expect(
+      screen.getByTestId('deck-card').querySelector('[data-card-chat]')
+    ).toBeNull();
+  });
+
   it('draws the first card with why it comes first, and how many are left', () => {
     mount(
       orderOf([
@@ -439,6 +468,8 @@ describe('NotReadyPage', () => {
           sending={new Set()}
           notes={new Map()}
           actions={a}
+          threads={[]}
+          onPress={vi.fn()}
         />
       );
       const { rerender } = render(bare('COD-1'));

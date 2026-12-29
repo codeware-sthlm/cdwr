@@ -214,6 +214,7 @@ describe('NeedsItem, the title', () => {
         state={s}
         r={A}
         now={NOW}
+        threads={[]}
         onPress={vi.fn()}
         onCopy={vi.fn()}
         onTicket={vi.fn()}

@@ -2,8 +2,11 @@ import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import type { ReactNode } from 'react';
 
+import type { ChatThreadRow } from '../../supabase';
 import type { NotReadyCard } from '../view/deck';
+import type { Press } from '../view/needs-buttons';
 
+import { CardChat } from './card-chat';
 import { StatusBadge } from './status-badge';
 
 /** The age of a card's ticket as a short word; empty without a date */
@@ -29,10 +32,14 @@ const verdictOf = (card: NotReadyCard): 'bug' | 'transient' | 'noise' | null =>
 export const DeckCard = ({
   card,
   now,
+  threads,
+  onPress,
   moves
 }: {
   card: NotReadyCard;
   now: Date;
+  threads: readonly ChatThreadRow[];
+  onPress: (press: Press) => void;
   /** The buttons along the bottom */
   moves: ReactNode;
 }) => {
@@ -61,6 +68,7 @@ export const DeckCard = ({
         <span className="ml-auto flex-none font-mono text-xs text-muted-foreground">
           {ageOf(card.createdAt, now)}
         </span>
+        <CardChat id={card.ticket} threads={threads} onPress={onPress} />
       </div>
       <h2 className="text-base leading-snug font-semibold wrap-anywhere">
         {card.title}
