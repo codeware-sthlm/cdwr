@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 
+import type { PushFetch, PushRegistration } from './push';
+
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false }));
 
 const {
@@ -105,8 +107,8 @@ const fakeReg = (existing: ReturnType<typeof fakeSub> | null) => {
   return {
     created,
     pushManager,
-    registration: () =>
-      Promise.resolve({ pushManager } as unknown as ServiceWorkerRegistration)
+    registration: (): Promise<PushRegistration> =>
+      Promise.resolve({ pushManager })
   };
 };
 
@@ -115,12 +117,12 @@ const target = { supabaseUrl: 'https://p.supabase.co/', controlToken: 'tok' };
 describe('subscribe', () => {
   it('asks, fetches the key, subscribes the browser and posts it', async () => {
     const reg = fakeReg(null);
-    const send = vi.fn((url: string) =>
+    const send = vi.fn<PushFetch>((url) =>
       url.endsWith('/key') ? reply({ key: 'AQID' }) : reply({ ok: true })
     );
     await subscribe({
       ...target,
-      fetch: send as unknown as typeof fetch,
+      fetch: send,
       registration: reg.registration,
       requestPermission: () => Promise.resolve('granted')
     });
@@ -128,25 +130,23 @@ describe('subscribe', () => {
       userVisibleOnly: true,
       applicationServerKey: new Uint8Array([1, 2, 3])
     });
-    const [url, init] = send.mock.calls[1] as unknown as [string, RequestInit];
+    const [url, init] = send.mock.calls[1];
     expect(url).toBe('https://p.supabase.co/functions/v1/desk-push/subscribe');
     expect(init.method).toBe('POST');
-    expect((init.headers as Record<string, string>).Authorization).toBe(
-      'Bearer tok'
-    );
-    expect(JSON.parse(init.body as string)).toEqual({
+    expect(init.headers.Authorization).toBe('Bearer tok');
+    expect(JSON.parse(init.body ?? '')).toEqual({
       endpoint: 'https://push.example/abc',
       keys: { p256dh: 'P', auth: 'A' }
     });
   });
 
   it('stops at a denied permission before any request', async () => {
-    const send = vi.fn();
+    const send = vi.fn<PushFetch>();
     const reg = fakeReg(null);
     await expect(
       subscribe({
         ...target,
-        fetch: send as unknown as typeof fetch,
+        fetch: send,
         registration: reg.registration,
         requestPermission: () => Promise.resolve('denied')
       })
@@ -157,7 +157,7 @@ describe('subscribe', () => {
 
   it('drops the new subscription when the function refuses it', async () => {
     const reg = fakeReg(null);
-    const send = vi.fn((url: string) =>
+    const send = vi.fn<PushFetch>((url) =>
       url.endsWith('/key')
         ? reply({ key: 'AQID' })
         : reply({ error: 'nope' }, 500)
@@ -165,7 +165,7 @@ describe('subscribe', () => {
     await expect(
       subscribe({
         ...target,
-        fetch: send as unknown as typeof fetch,
+        fetch: send,
         registration: reg.registration,
         requestPermission: () => Promise.resolve('granted')
       })
@@ -176,18 +176,18 @@ describe('subscribe', () => {
   it('reuses a subscription the browser already holds', async () => {
     const held = fakeSub('https://push.example/held');
     const reg = fakeReg(held);
-    const send = vi.fn((url: string) =>
+    const send = vi.fn<PushFetch>((url) =>
       url.endsWith('/key') ? reply({ key: 'AQID' }) : reply({ ok: true })
     );
     await subscribe({
       ...target,
-      fetch: send as unknown as typeof fetch,
+      fetch: send,
       registration: reg.registration,
       requestPermission: () => Promise.resolve('granted')
     });
     expect(reg.pushManager.subscribe).not.toHaveBeenCalled();
-    const [, init] = send.mock.calls[1] as unknown as [string, RequestInit];
-    expect(JSON.parse(init.body as string).endpoint).toBe(
+    const [, init] = send.mock.calls[1];
+    expect(JSON.parse(init.body ?? '').endpoint).toBe(
       'https://push.example/held'
     );
   });
@@ -197,7 +197,7 @@ describe('subscribe', () => {
     await expect(
       subscribe({
         ...target,
-        fetch: (() => Promise.reject(new Error('offline'))) as typeof fetch,
+        fetch: () => Promise.reject(new Error('offline')),
         registration: reg.registration,
         requestPermission: () => Promise.resolve('granted')
       })
@@ -206,10 +206,10 @@ describe('subscribe', () => {
 });
 
 describe('isSubscribed', () => {
-  const regOf = (sub: unknown) =>
+  const regOf = (sub: ReturnType<typeof fakeSub> | null) =>
     Promise.resolve({
       pushManager: { getSubscription: () => Promise.resolve(sub) }
-    } as unknown as ServiceWorkerRegistration);
+    });
 
   it('is true with a subscription and the permission', async () => {
     expect(
@@ -286,12 +286,9 @@ describe('parseNotifySettings', () => {
 
 describe('loadNotifySettings', () => {
   it('gets the settings as this desk with its token', async () => {
-    const send = vi.fn(() => reply(WIRE));
-    const got = await loadNotifySettings(
-      { ...target, fetch: send as unknown as typeof fetch },
-      'mac'
-    );
-    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    const send = vi.fn<PushFetch>(() => reply(WIRE));
+    const got = await loadNotifySettings({ ...target, fetch: send }, 'mac');
+    const [url, init] = send.mock.calls[0];
     expect(url).toBe(
       'https://p.supabase.co/functions/v1/desk-push/settings?as=mac'
     );
@@ -301,12 +298,9 @@ describe('loadNotifySettings', () => {
   });
 
   it('asks without as when the desk is neither', async () => {
-    const send = vi.fn(() => reply(WIRE));
-    await loadNotifySettings({
-      ...target,
-      fetch: send as unknown as typeof fetch
-    });
-    const [url] = send.mock.calls[0] as unknown as [string];
+    const send = vi.fn<PushFetch>(() => reply(WIRE));
+    await loadNotifySettings({ ...target, fetch: send });
+    const [url] = send.mock.calls[0];
     expect(url).toBe('https://p.supabase.co/functions/v1/desk-push/settings');
   });
 
@@ -315,8 +309,7 @@ describe('loadNotifySettings', () => {
       loadNotifySettings(
         {
           ...target,
-          fetch: (() =>
-            reply({ error: 'Bad token' }, 500)) as unknown as typeof fetch
+          fetch: () => reply({ error: 'Bad token' }, 500)
         },
         'phone'
       )
@@ -326,15 +319,15 @@ describe('loadNotifySettings', () => {
 
 describe('saveNotifySetting', () => {
   it('posts the switch', async () => {
-    const send = vi.fn(() => reply({ ok: true }));
+    const send = vi.fn<PushFetch>(() => reply({ ok: true }));
     await saveNotifySetting(
-      { ...target, fetch: send as unknown as typeof fetch },
+      { ...target, fetch: send },
       { event: 'approval', channel: 'phone', enabled: true }
     );
-    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = send.mock.calls[0];
     expect(url).toBe('https://p.supabase.co/functions/v1/desk-push/settings');
     expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body as string)).toEqual({
+    expect(JSON.parse(init.body ?? '')).toEqual({
       event: 'approval',
       channel: 'phone',
       enabled: true
@@ -346,11 +339,8 @@ describe('saveNotifySetting', () => {
       saveNotifySetting(
         {
           ...target,
-          fetch: (() =>
-            reply(
-              { error: 'No phone desk has opened the settings yet' },
-              409
-            )) as unknown as typeof fetch
+          fetch: () =>
+            reply({ error: 'No phone desk has opened the settings yet' }, 409)
         },
         { event: 'approval', channel: 'phone', enabled: true }
       )
