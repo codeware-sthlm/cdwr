@@ -513,6 +513,7 @@ export const App = () => {
                 loaded={m.runs !== null}
                 item={frame.waitingItem}
                 onAsk={(item) => askAbout(item)}
+                threads={state.data.chatThreads ?? []}
                 onPage={(next) => showPage(next)}
                 onReady={clickReady}
                 prButton={(a) => phonePrButton(m, state, a, now.getTime())}
@@ -546,6 +547,8 @@ export const App = () => {
                   pile: pileAdd,
                   ask: (item, text) => askAbout(item, text)
                 }}
+                threads={state.data.chatThreads ?? []}
+                onPress={press}
               />
             </main>
           ) : surface === 'pile' ? (
@@ -803,6 +806,8 @@ export const App = () => {
                     doneError={state.errors.get('list:done')}
                     onOlder={showOlderDone}
                     onRetryDone={() => loadDone(state.data.done?.windows ?? 1)}
+                    threads={state.data.chatThreads ?? []}
+                    onPress={press}
                   />
                 )}
                 tree={() => (
@@ -823,6 +828,8 @@ export const App = () => {
                     doneError={state.errors.get('list:done')}
                     onOlder={showOlderDone}
                     onRetryDone={() => loadDone(state.data.done?.windows ?? 1)}
+                    threads={state.data.chatThreads ?? []}
+                    onPress={press}
                     findings={findingsByTicket(
                       state.data.reviews,
                       state.data.dismissals

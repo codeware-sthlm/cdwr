@@ -560,7 +560,14 @@ export const QueuePage = ({
           </TabStrip>
           <TabPanel tab={tab} className="flex min-w-0 flex-col gap-3">
             {tab === 'board' ? (
-              <QueueBoard m={m} state={state} now={now} onSelect={onSelect} />
+              <QueueBoard
+                m={m}
+                state={state}
+                now={now}
+                onSelect={onSelect}
+                threads={state.data.chatThreads ?? []}
+                onPress={onPress}
+              />
             ) : (
               <TabTable
                 key={tab}

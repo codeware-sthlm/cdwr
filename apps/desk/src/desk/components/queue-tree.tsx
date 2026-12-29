@@ -20,6 +20,7 @@ import type { ReactNode } from 'react';
 
 import type { DataFailure } from '../../data';
 import { DONE_WINDOW_DAYS } from '../../linear';
+import type { ChatThreadRow } from '../../supabase';
 import { type Model, prOf } from '../model';
 import {
   type DeskState,
@@ -29,6 +30,7 @@ import {
   type TreeShow
 } from '../state';
 import type { QueueTreeNode } from '../types';
+import type { Press } from '../view/needs-buttons';
 import { findingChip } from '../view/review';
 import { whereText } from '../view/session';
 import {
@@ -55,6 +57,7 @@ import {
 } from '../view/tree';
 import { mergeBlocker } from '../view/waiting';
 
+import { CardChat } from './card-chat';
 import { Loading, Nothing } from './states';
 import { PrMark, StatusBadge } from './status-badge';
 
@@ -88,6 +91,9 @@ type Props = {
   onOlder: () => void;
   /** Reads the Done list again */
   onRetryDone: () => void;
+  /** The chat's threads; empty while unread */
+  threads: readonly ChatThreadRow[];
+  onPress: (press: Press) => void;
 };
 
 const NO_FINDINGS: ReadonlyMap<string, readonly ReviewFinding[]> = new Map();
@@ -129,6 +135,8 @@ type NodeProps = Pick<
   | 'onOpen'
   | 'selected'
   | 'onSelect'
+  | 'threads'
+  | 'onPress'
 > & {
   findings: NonNullable<Props['findings']>;
   /** The tickets on the path to the live session's ticket, always open */
@@ -246,7 +254,9 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
     open,
     onOpen,
     selected,
-    onSelect
+    onSelect,
+    threads,
+    onPress
   } = rest;
   const i = m.get(node.ticket);
   const title = node.title || i.title;
@@ -313,6 +323,7 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
           >
             {title}
           </button>
+          <CardChat id={node.ticket} threads={threads} onPress={onPress} />
           <div
             data-badges=""
             className="flex flex-wrap items-center gap-1 @max-4xl:basis-full @max-4xl:pl-32 @4xl:w-80 @4xl:flex-none"
@@ -588,8 +599,10 @@ const DoneView = ({
   selected,
   onSelect,
   onOlder,
-  onRetry
-}: Pick<Props, 'selected' | 'onSelect' | 'onOlder'> & {
+  onRetry,
+  threads,
+  onPress
+}: Pick<Props, 'selected' | 'onSelect' | 'onOlder' | 'threads' | 'onPress'> & {
   done: DoneList | null;
   error: DataFailure | undefined;
   onRetry: () => void;
@@ -627,6 +640,7 @@ const DoneView = ({
               >
                 {finishedDate(r.completedAt)}
               </span>
+              <CardChat id={r.ticket} threads={threads} onPress={onPress} />
             </div>
           </li>
         ))}
@@ -654,7 +668,9 @@ export const QueueTree = ({
   done,
   doneError,
   onOlder,
-  onRetryDone
+  onRetryDone,
+  threads,
+  onPress
 }: Props) => {
   const ctx = treeContext(m);
   const roots = filterTree(m.tree, filter, ctx);
@@ -687,6 +703,8 @@ export const QueueTree = ({
             onSelect={onSelect}
             onOlder={onOlder}
             onRetry={onRetryDone}
+            threads={threads}
+            onPress={onPress}
           />
         ) : roots.length ? (
           <ul className="grid grid-cols-1 gap-1.5">
@@ -707,6 +725,8 @@ export const QueueTree = ({
                 selected={selected}
                 onSelect={onSelect}
                 findings={findings}
+                threads={threads}
+                onPress={onPress}
               />
             ))}
           </ul>

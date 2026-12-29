@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Issue } from '../../linear';
+import type { ChatThreadRow } from '../../supabase';
 import { model } from '../model';
 import {
   type DeskState,
@@ -12,6 +13,7 @@ import {
 } from '../state';
 import type { QueueTreeNode } from '../types';
 import { NOW, runs, ticketDesk, view } from '../view/fixtures';
+import type { Press } from '../view/needs-buttons';
 
 import { stubDom } from './dom-stubs';
 import { PhoneTickets } from './phone-tickets';
@@ -44,13 +46,17 @@ const mount = ({
   filter = NO_TREE_FILTER,
   done = null,
   onFilter = vi.fn(),
-  onSelect = vi.fn()
+  onSelect = vi.fn(),
+  threads = [],
+  onPress = vi.fn()
 }: {
   state?: DeskState;
   filter?: TreeFilter;
   done?: DoneList | null;
   onFilter?: (filter: TreeFilter) => void;
   onSelect?: (ticket: string) => void;
+  threads?: ChatThreadRow[];
+  onPress?: (press: Press) => void;
 } = {}): HTMLElement =>
   render(
     <PhoneTickets
@@ -63,6 +69,8 @@ const mount = ({
       doneError={undefined}
       onOlder={vi.fn()}
       onRetryDone={vi.fn()}
+      threads={threads}
+      onPress={onPress}
     />
   ).container;
 
@@ -122,6 +130,32 @@ describe('PhoneTickets', () => {
     const c = mount({ onSelect });
     fireEvent.click(row(c, 'COD-11'));
     expect(onSelect).toHaveBeenCalledWith('COD-11');
+  });
+
+  it('shows the chat icon beside a row with a thread, which opens it without opening the pane', () => {
+    const onSelect = vi.fn();
+    const onPress = vi.fn();
+    const c = mount({
+      onSelect,
+      onPress,
+      threads: [
+        {
+          id: 't1',
+          title: 'Question about COD-3',
+          status: 'open',
+          labels: [],
+          created_at: '2026-10-29T08:00:00Z',
+          updated_at: '2026-10-29T08:00:00Z',
+          reopened_at: null
+        }
+      ]
+    });
+    const icons = c.querySelectorAll('[data-card-chat]');
+    expect(icons).toHaveLength(1);
+    expect(row(c, 'COD-3').parentElement?.contains(icons[0])).toBe(true);
+    fireEvent.click(icons[0]);
+    expect(onPress).toHaveBeenCalledWith({ kind: 'chat-thread', thread: 't1' });
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('counts Open and Active on the switch, and marks the show in force', () => {

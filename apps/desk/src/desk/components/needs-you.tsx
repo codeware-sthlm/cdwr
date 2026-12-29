@@ -19,6 +19,7 @@ import { cn } from '@codeware/shared/util/ui';
 import { cva } from 'class-variance-authority';
 import { ChevronRight, Inbox } from 'lucide-react';
 
+import type { ChatThreadRow } from '../../supabase';
 import type { Model } from '../model';
 import type { DeskState } from '../state';
 import { type Press, rowButtons } from '../view/needs-buttons';
@@ -26,6 +27,7 @@ import type { NeedsRow } from '../view/overview';
 import { NEEDS_KIND_TEXT } from '../view/queue';
 import { countedRows, settledLast } from '../view/waiting';
 
+import { CardChat } from './card-chat';
 import { CopyCommand, type OnCopy, TicketIds } from './copy-command';
 import { Inline } from './links';
 import { PressButton, RowMenu } from './row-actions';
@@ -73,6 +75,8 @@ type Props = {
   now: Date;
   rows: readonly NeedsRow[];
   onPress: (press: Press) => void;
+  /** The chat's threads; empty while unread */
+  threads: readonly ChatThreadRow[];
   /** Opens the Needs you tab with its snoozed fold open */
   onSnoozed: () => void;
   /** Goes to the Needs you page */
@@ -90,6 +94,7 @@ export const NeedsYou = ({
   now,
   rows,
   onPress,
+  threads,
   onSnoozed,
   onAll,
   onCopy,
@@ -139,6 +144,7 @@ export const NeedsYou = ({
               r={r}
               now={now}
               late={n >= PHONE_ROWS}
+              threads={threads}
               onPress={onPress}
               onCopy={onCopy}
               onTicket={onTicket}
@@ -274,6 +280,7 @@ export const NeedsItem = ({
   r,
   now,
   late = false,
+  threads,
   onPress,
   onCopy,
   onTicket
@@ -284,6 +291,7 @@ export const NeedsItem = ({
   now: Date;
   /** Past the phone's rows: only a desktop shows it */
   late?: boolean;
+  threads: readonly ChatThreadRow[];
   onPress: (press: Press) => void;
   onCopy: OnCopy;
   onTicket: (id: string) => void;
@@ -356,6 +364,7 @@ export const NeedsItem = ({
           {shortAge(r.ageMs / 6e4)}
         </span>
       )}
+      <CardChat id={r.ticket} threads={threads} onPress={onPress} />
       {r.settled !== null ? null : (
         <ItemActions className="shrink-0 gap-2">
           <PressButton button={primary} primary={emphasis} onPress={onPress} />

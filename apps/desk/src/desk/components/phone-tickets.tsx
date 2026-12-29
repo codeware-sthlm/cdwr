@@ -9,9 +9,11 @@ import { ChevronRight, ExternalLink, ListTree } from 'lucide-react';
 import { useMemo } from 'react';
 
 import type { DataFailure } from '../../data';
+import type { ChatThreadRow } from '../../supabase';
 import { LINEAR_WORKSPACE } from '../constants';
 import type { Model } from '../model';
 import type { DeskState, DoneList, TreeFilter } from '../state';
+import type { Press } from '../view/needs-buttons';
 import {
   type PhoneShow,
   type PhoneTicketRow,
@@ -20,6 +22,7 @@ import {
   phoneTicketRows
 } from '../view/phone-tickets';
 
+import { CardChat } from './card-chat';
 import { DoneShell, finishedDate } from './queue-tree';
 import { Nothing } from './states';
 import { StatusBadge, prDot } from './status-badge';
@@ -39,6 +42,9 @@ type Props = {
   onOlder: () => void;
   /** Reads the Done list again */
   onRetryDone: () => void;
+  /** The chat's threads; empty while unread */
+  threads: readonly ChatThreadRow[];
+  onPress: (press: Press) => void;
 };
 
 const SHOWS: readonly { show: PhoneShow; label: string }[] = [
@@ -50,12 +56,16 @@ const SHOWS: readonly { show: PhoneShow; label: string }[] = [
 /** One ticket as a single tap target: its id and state, the title in two lines and the PR line */
 const Row = ({
   row,
-  onSelect
+  onSelect,
+  threads,
+  onPress
 }: {
   row: PhoneTicketRow;
   onSelect: (ticket: string) => void;
+  threads: readonly ChatThreadRow[];
+  onPress: (press: Press) => void;
 }) => (
-  <li className="relative">
+  <li className="relative flex items-center">
     {row.depth === 1 ? (
       // The rail a sub-issue hangs on, joining the rows of one parent
       <span
@@ -69,7 +79,7 @@ const Row = ({
       data-ticket={row.id}
       data-depth={row.depth}
       className={cn(
-        'flex w-full min-w-0 items-center gap-3 py-3 pr-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+        'flex min-w-0 flex-1 items-center gap-3 py-3 pr-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
         row.depth === 1 ? 'pl-9' : 'pl-4'
       )}
       onClick={() => onSelect(row.id)}
@@ -107,6 +117,12 @@ const Row = ({
         aria-hidden="true"
       />
     </button>
+    <CardChat
+      id={row.id}
+      threads={threads}
+      onPress={onPress}
+      className="mr-2"
+    />
   </li>
 );
 
@@ -116,8 +132,10 @@ const DoneRows = ({
   error,
   onSelect,
   onOlder,
-  onRetry
-}: Pick<Props, 'done' | 'onSelect' | 'onOlder'> & {
+  onRetry,
+  threads,
+  onPress
+}: Pick<Props, 'done' | 'onSelect' | 'onOlder' | 'threads' | 'onPress'> & {
   error: DataFailure | undefined;
   onRetry: () => void;
 }) => (
@@ -132,12 +150,12 @@ const DoneRows = ({
       <Card className="gap-0 overflow-hidden py-0 ring-border">
         <ul className="divide-y divide-border">
           {rows.map((r) => (
-            <li key={r.ticket}>
+            <li key={r.ticket} className="flex items-center">
               <button
                 type="button"
                 id={`tree-row-${r.ticket}`}
                 data-ticket={r.ticket}
-                className="flex w-full min-w-0 items-center gap-3 py-3 pr-3 pl-4 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                className="flex min-w-0 flex-1 items-center gap-3 py-3 pr-3 pl-4 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 onClick={() => onSelect(r.ticket)}
               >
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -161,6 +179,12 @@ const DoneRows = ({
                   aria-hidden="true"
                 />
               </button>
+              <CardChat
+                id={r.ticket}
+                threads={threads}
+                onPress={onPress}
+                className="mr-2"
+              />
             </li>
           ))}
         </ul>
@@ -182,7 +206,9 @@ export const PhoneTickets = ({
   done,
   doneError,
   onOlder,
-  onRetryDone
+  onRetryDone,
+  threads,
+  onPress
 }: Props) => {
   const show = phoneShowOf(filter.show);
   const openRows = useMemo(() => phoneTicketRows(m, details), [m, details]);
@@ -231,6 +257,8 @@ export const PhoneTickets = ({
           onSelect={onSelect}
           onOlder={onOlder}
           onRetry={onRetryDone}
+          threads={threads}
+          onPress={onPress}
         />
       ) : rows.length ? (
         <>
@@ -243,7 +271,13 @@ export const PhoneTickets = ({
           <Card className="gap-0 overflow-hidden py-0 ring-border">
             <ul className="divide-y divide-border" data-rows="">
               {rows.map((row) => (
-                <Row key={row.id} row={row} onSelect={onSelect} />
+                <Row
+                  key={row.id}
+                  row={row}
+                  onSelect={onSelect}
+                  threads={threads}
+                  onPress={onPress}
+                />
               ))}
             </ul>
           </Card>

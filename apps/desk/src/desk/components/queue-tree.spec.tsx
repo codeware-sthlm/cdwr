@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DataFailure } from '../../data';
 import type { Issue } from '../../linear';
+import type { ChatThreadRow } from '../../supabase';
 import { model } from '../model';
 import {
   type DeskState,
@@ -14,6 +15,7 @@ import {
 } from '../state';
 import type { QueueGap, QueueTreeNode, SessionState } from '../types';
 import { NOW, filled, gap, runs, view } from '../view/fixtures';
+import type { Press } from '../view/needs-buttons';
 
 import { stubDom } from './dom-stubs';
 import { QueueTree } from './queue-tree';
@@ -60,8 +62,12 @@ const mountWith = (
     doneError,
     onOlder = vi.fn(),
     onRetryDone = vi.fn(),
+    threads = [],
+    onPress = vi.fn(),
     prepare = () => undefined
   }: {
+    threads?: ChatThreadRow[];
+    onPress?: (press: Press) => void;
     done?: DoneList | null;
     doneError?: DataFailure;
     onOlder?: () => void;
@@ -103,6 +109,8 @@ const mountWith = (
       doneError={doneError}
       onOlder={onOlder}
       onRetryDone={onRetryDone}
+      threads={threads}
+      onPress={onPress}
     />
   ).container;
 };
@@ -369,12 +377,41 @@ describe('QueueTree', () => {
         onOpen={vi.fn()}
         selected={null}
         onSelect={vi.fn()}
+        threads={[]}
+        onPress={vi.fn()}
       />
     ).container;
     expect(text(c)).toContain('No open ticket.');
     expect(text(c)).toContain('place in the queue');
     cleanup();
     expect(text(mount([node('COD-10')]))).toContain('place in the queue');
+  });
+
+  it('shows the chat icon on a row with a thread, which opens it without selecting the row', () => {
+    const onPress = vi.fn();
+    const onSelect = vi.fn();
+    const c = mountWith([node('COD-10'), node('COD-20')], {
+      onPress,
+      onSelect,
+      threads: [
+        {
+          id: 't1',
+          title: 'Question about COD-10',
+          status: 'open',
+          labels: [],
+          created_at: '2026-10-29T08:00:00Z',
+          updated_at: '2026-10-29T08:00:00Z',
+          reopened_at: null
+        }
+      ]
+    });
+    expect(c.querySelectorAll('[data-card-chat]')).toHaveLength(1);
+    expect(
+      row(c, 'COD-10').querySelector('[data-card-chat="COD-10"]')
+    ).not.toBeNull();
+    fireEvent.click(c.querySelector('[data-card-chat]') as HTMLElement);
+    expect(onPress).toHaveBeenCalledWith({ kind: 'chat-thread', thread: 't1' });
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('shows the plan progress only for a ticket with a plan', () => {

@@ -89,6 +89,7 @@ describe('Needs you, the age', () => {
           snoozed: false
         }))}
         onPress={vi.fn()}
+        threads={[]}
         onSnoozed={vi.fn()}
         onAll={vi.fn()}
         onCopy={vi.fn()}
@@ -98,6 +99,53 @@ describe('Needs you, the age', () => {
     const ages = [...container.querySelectorAll('[data-age]')];
     expect(ages.length).toBeGreaterThan(0);
     for (const a of ages) expect(a.className).toContain('max-md:hidden');
+  });
+});
+
+describe('Needs you, the chat icon', () => {
+  it('shows on a row with a thread and opens it', () => {
+    const s = filled();
+    const m = model(s, NOW);
+    const rows = needsRows(m, s.details, NOW).map((r) => ({
+      ...r,
+      snoozed: false
+    }));
+    const [first, second] = rows;
+    const onPress = vi.fn();
+    const { container } = render(
+      <NeedsYou
+        m={m}
+        state={s}
+        now={NOW}
+        rows={rows}
+        onPress={onPress}
+        threads={[
+          {
+            id: 't1',
+            title: `Question about ${first.ticket}`,
+            status: 'open',
+            labels: [],
+            created_at: '2026-10-29T08:00:00Z',
+            updated_at: '2026-10-29T08:00:00Z',
+            reopened_at: null
+          }
+        ]}
+        onSnoozed={vi.fn()}
+        onAll={vi.fn()}
+        onCopy={vi.fn()}
+        onTicket={vi.fn()}
+      />
+    );
+    const icons = container.querySelectorAll('[data-card-chat]');
+    expect(icons.length).toBeGreaterThan(0);
+    for (const i of icons)
+      expect(i.getAttribute('data-card-chat')).toBe(first.ticket);
+    if (second.ticket !== first.ticket)
+      expect(
+        container.querySelector(`[data-card-chat="${second.ticket}"]`)
+      ).toBeNull();
+    fireEvent.click(icons[0]);
+    expect(onPress).toHaveBeenCalledWith({ kind: 'chat-thread', thread: 't1' });
   });
 });
 
@@ -119,6 +167,7 @@ describe('Needs you, before the merge', () => {
           NOW
         ).map((r) => ({ ...r, snoozed: false }))}
         onPress={vi.fn()}
+        threads={[]}
         onSnoozed={vi.fn()}
         onAll={vi.fn()}
       />
@@ -139,6 +188,7 @@ describe('Needs you, before the merge', () => {
         now={NOW}
         rows={needsRows(m, s.details, NOW)}
         onPress={vi.fn()}
+        threads={[]}
         onSnoozed={vi.fn()}
         onAll={vi.fn()}
       />
@@ -235,6 +285,7 @@ describe('Needs you, the gap rows', () => {
         now={NOW}
         rows={[row]}
         onPress={vi.fn()}
+        threads={[]}
         onSnoozed={vi.fn()}
         onAll={vi.fn()}
         {...on}

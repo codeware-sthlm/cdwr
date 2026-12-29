@@ -320,6 +320,8 @@ describe('AI badges on the tree', () => {
         doneError={undefined}
         onOlder={vi.fn()}
         onRetryDone={vi.fn()}
+        threads={[]}
+        onPress={vi.fn()}
         findings={findingsByTicket(
           reviewRecord(),
           dismissed.map((finding_id) => ({

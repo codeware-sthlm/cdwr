@@ -5,9 +5,12 @@ import { cn } from '@codeware/shared/util/ui';
 import { CloudCog, Inbox, MessageCircle } from 'lucide-react';
 import { useRef } from 'react';
 
+import type { ChatThreadRow } from '../../supabase';
 import type { AskItem } from '../chat-pins';
+import { cardThreads } from '../view/card-threads';
 import { type PhoneItem, type PhoneWaiting, agentLine } from '../view/phone';
 
+import { CardChat } from './card-chat';
 import { useItemHighlight } from './item-highlight';
 import { PhoneActionButton, type PhoneActions } from './phone-action';
 import { Nothing } from './states';
@@ -26,6 +29,7 @@ export const PhoneCard = ({
   item,
   lit,
   onAsk,
+  threads,
   ...actions
 }: {
   item: PhoneItem;
@@ -33,80 +37,88 @@ export const PhoneCard = ({
   lit?: boolean;
   /** Opens a new chat thread about the item */
   onAsk: (item: AskItem) => void;
-} & PhoneActions) => (
-  <Card
-    className={cn(
-      'min-w-0 gap-2 px-4 py-3 transition-colors duration-700',
-      lit && 'bg-accent ring-1 ring-ring ring-inset'
-    )}
-    data-testid="phone-item"
-    data-group={item.group}
-    data-state={item.state}
-    data-ticket={item.id}
-    data-lit={lit ? 'true' : undefined}
-  >
-    <div className="flex min-w-0 items-center gap-2">
-      <StatusBadge tone={item.tone}>{item.state}</StatusBadge>
-      <span
-        className="min-w-0 truncate font-mono text-xs font-semibold"
-        data-id
-      >
-        {item.id}
-      </span>
-      {item.pr !== null ? (
+  /** The chat's threads; empty while unread */
+  threads: readonly ChatThreadRow[];
+} & PhoneActions) => {
+  const open = cardThreads(threads, item.id).open;
+  return (
+    <Card
+      className={cn(
+        'min-w-0 gap-2 px-4 py-3 transition-colors duration-700',
+        lit && 'bg-accent ring-1 ring-ring ring-inset'
+      )}
+      data-testid="phone-item"
+      data-group={item.group}
+      data-state={item.state}
+      data-ticket={item.id}
+      data-lit={lit ? 'true' : undefined}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <StatusBadge tone={item.tone}>{item.state}</StatusBadge>
         <span
-          className="flex-none font-mono text-xs text-muted-foreground"
-          data-pr
+          className="min-w-0 truncate font-mono text-xs font-semibold"
+          data-id
         >
-          #{item.pr}
+          {item.id}
         </span>
-      ) : null}
-      <span className="ml-auto flex-none font-mono text-xs text-muted-foreground">
-        {ageOf(item)}
-      </span>
-    </div>
-    <h3 className="text-sm leading-snug font-semibold wrap-anywhere">
-      {item.title}
-    </h3>
-    <p className="text-xs wrap-anywhere text-muted-foreground">
-      <span className="font-medium text-foreground">{item.kind}</span>
-      {item.why ? ` · ${item.why}` : ''}
-    </p>
-    {item.fix ? (
-      <p className="text-xs wrap-anywhere" data-fix>
-        <span className="text-muted-foreground">Fix: </span>
-        {item.fix}
+        {item.pr !== null ? (
+          <span
+            className="flex-none font-mono text-xs text-muted-foreground"
+            data-pr
+          >
+            #{item.pr}
+          </span>
+        ) : null}
+        <span className="ml-auto flex-none font-mono text-xs text-muted-foreground">
+          {ageOf(item)}
+        </span>
+        <CardChat id={item.id} threads={threads} onPress={actions.onPress} />
+      </div>
+      <h3 className="text-sm leading-snug font-semibold wrap-anywhere">
+        {item.title}
+      </h3>
+      <p className="text-xs wrap-anywhere text-muted-foreground">
+        <span className="font-medium text-foreground">{item.kind}</span>
+        {item.why ? ` · ${item.why}` : ''}
       </p>
-    ) : null}
-    {item.command ? (
-      <details className="text-xs text-muted-foreground">
-        <summary className="cursor-pointer">Command details</summary>
-        <code className="mt-1 block rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs break-all">
-          {item.command}
-        </code>
-      </details>
-    ) : null}
-    <div className="flex min-w-0 items-center gap-2 pt-1">
-      <PhoneActionButton action={item.action} {...actions} />
-      <Button
-        className="ml-auto"
-        variant="outline"
-        size="sm"
-        onClick={() =>
-          onAsk({
-            id: item.id,
-            title: item.title,
-            kind: item.kind,
-            why: item.why || null
-          })
-        }
-      >
-        <MessageCircle data-icon="inline-start" />
-        Ask
-      </Button>
-    </div>
-  </Card>
-);
+      {item.fix ? (
+        <p className="text-xs wrap-anywhere" data-fix>
+          <span className="text-muted-foreground">Fix: </span>
+          {item.fix}
+        </p>
+      ) : null}
+      {item.command ? (
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer">Command details</summary>
+          <code className="mt-1 block rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs break-all">
+            {item.command}
+          </code>
+        </details>
+      ) : null}
+      <div className="flex min-w-0 items-center gap-2 pt-1">
+        <PhoneActionButton action={item.action} {...actions} />
+        <Button
+          className="ml-auto"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            open === undefined
+              ? onAsk({
+                  id: item.id,
+                  title: item.title,
+                  kind: item.kind,
+                  why: item.why || null
+                })
+              : actions.onPress({ kind: 'chat-thread', thread: open.id })
+          }
+        >
+          <MessageCircle data-icon="inline-start" />
+          Ask
+        </Button>
+      </div>
+    </Card>
+  );
+};
 
 /** The quiet line for what resolves itself: it opens to say why each does. Nothing without one */
 export const AgentLine = ({ agent }: { agent: readonly PhoneItem[] }) =>
@@ -134,6 +146,7 @@ export const WaitingPage = ({
   waiting,
   loaded,
   item = null,
+  threads,
   ...actions
 }: {
   waiting: PhoneWaiting;
@@ -143,6 +156,8 @@ export const WaitingPage = ({
   item?: { id: string; seq: number } | null;
   /** Opens a new chat thread about a card's item */
   onAsk: (item: AskItem) => void;
+  /** The chat's threads; empty while unread */
+  threads: readonly ChatThreadRow[];
 } & PhoneActions) => {
   const root = useRef<HTMLDivElement>(null);
   const lit = useItemHighlight(root, item, loaded);
@@ -173,7 +188,13 @@ export const WaitingPage = ({
               </span>
             </div>
             {g.items.map((i) => (
-              <PhoneCard key={i.key} item={i} lit={lit === i.id} {...actions} />
+              <PhoneCard
+                key={i.key}
+                item={i}
+                lit={lit === i.id}
+                threads={threads}
+                {...actions}
+              />
             ))}
           </section>
         ))
