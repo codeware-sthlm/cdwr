@@ -2262,7 +2262,7 @@ def card_details:
       description: (if $d == "" then null elif ($d | length) > 600 then $d[:600] + "…" else $d end),
       comment: (if $c == null then null
                 else ([ ($c.body // "") | split("\n")[] | select(trim != "") ][:3] | join("\n")) as $t
-                     | { by: (if (($c.body // "") | startswith("**Agent")) then "agent" else "person" end),
+                     | { by: (if ($c | is_agent) then "agent" else "person" end),
                          at: $c.createdAt,
                          text: (if ($t | length) > 300 then $t[:300] + "…" else $t end) } end),
       parent: (if .parent == null then null else .parent | ref end),

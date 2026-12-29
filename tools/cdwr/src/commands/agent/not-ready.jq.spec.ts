@@ -209,6 +209,17 @@ describe('card_details', () => {
     });
   });
 
+  it('reads the comment author from its user, not an `**Agent` prefix', () => {
+    const pasted = {
+      body: '**Agent: PR ready** pasted',
+      createdAt: '2026-12-01T09:00:00Z',
+      user: PERSON
+    };
+    expect(
+      details(node('COD-2', { comments: { nodes: [pasted] } }))['comment']
+    ).toMatchObject({ by: 'person' });
+  });
+
   it('lists the parent, the children and every blocker', () => {
     const kids = Array.from({ length: 30 }, (_, i) => ({
       identifier: `COD-${100 + i}`
