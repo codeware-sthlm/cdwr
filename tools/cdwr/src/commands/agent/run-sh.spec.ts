@@ -112,7 +112,9 @@ const READS = [
   /^gh pr list --repo codeware-sthlm\/cdwr --state open --json number,headRefName --limit 100 /,
   // watch_prs: main's branch rules, for the paths a PR needs Håkan's review on
   // and desk_pr_check's, for a merge
-  /^gh api '?repos\/codeware-sthlm\/cdwr\/rules\/branches\/main(\?per_page=100)?'?( 2>\/dev\/null)?\)/
+  /^gh api '?repos\/codeware-sthlm\/cdwr\/rules\/branches\/main(\?per_page=100)?'?( 2>\/dev\/null)?\)/,
+  // run_attempt: a run's attempt and status, before and after a desk rerun
+  /^gh api "repos\/codeware-sthlm\/cdwr\/actions\/runs\/\$1" --jq /
 ];
 
 // page_warn and page_check as written in run.sh, for the steps that call them
@@ -127,6 +129,9 @@ const COPILOT_REQUEST =
   SCRIPT.match(/^copilot_request\(\) \{\n[\s\S]*?\n\}\n/m)?.[0] ?? '';
 const DESK_PR_ACT =
   SCRIPT.match(/^desk_pr_act\(\) \{\n[\s\S]*?\n\}\n/m)?.[0] ?? '';
+
+const RUN_ATTEMPT =
+  SCRIPT.match(/^run_attempt\(\) \{\n[\s\S]*?\n\}\n/m)?.[0] ?? '';
 
 const DESK_PR_CHECK =
   SCRIPT.match(/^desk_pr_check\(\) \{\n[\s\S]*?\n\}\n/m)?.[0] ?? '';
@@ -167,7 +172,7 @@ describe('run.sh', () => {
     ]);
     expect(ghCalls(DESK_PR_ACT).filter(notRead)).toEqual([
       'gh api graphql -f query="$ENQUEUE" -f id="$id" -f oid="$oid" 2>&1)" && return 0 ;;',
-      'gh api -X POST "repos/codeware-sthlm/cdwr/actions/runs/$run/rerun-failed-jobs" --silent 2>&1)"; then'
+      'gh api -X POST "repos/codeware-sthlm/cdwr/actions/runs/$run/rerun-failed-jobs" --include 2>&1)"; then'
     ]);
     // open_revert: one PR create, a plain push of its own branch, all after the app's session
     expect(ghCalls(OPEN_REVERT).filter(notRead)).toHaveLength(1);
@@ -11905,30 +11910,89 @@ describe('desk_pr_act and desk_pr_check', () => {
   const rerunAct = (args: string, ghStub: string) =>
     sh([
       'gh_identity() { return 0; }',
+      `sleep() { print -r -- "$*" >> "${root}/slept"; }`,
       ghStub,
+      RUN_ATTEMPT,
       DESK_PR_ACT,
       `desk_pr_act rerun 5 ${args}`,
       'print -r -- "rc=$?"'
     ]);
+  // A gh that answers the rerun POST with `post`, and a run's read with `read`, where $n counts
+  // that run's reads (1 is the one before the POST)
+  const rerunGh = (post: string, read: string) =>
+    [
+      'gh() {',
+      `  print -r -- "$*" >> "${root}/asked"`,
+      `  [[ "$2" == -X ]] && { ${post}; }`,
+      '  local run=${2##*/} n',
+      `  print x >> "${root}/reads.$run"`,
+      '  n=${#${(f)"$(<"' + root + '/reads.$run")"}}',
+      `  ${read}`,
+      '}'
+    ].join('\n');
+  const created = `print -r -- $'HTTP/2.0 201 Created\\r\\nContent-Length: 0\\r\\n\\r\\n'; return 0`;
+  const started = `(( n == 1 )) && print -r -- '1 completed' || print -r -- '2 queued'`;
+  const lines = (file: string) =>
+    readFileSync(join(root, file), 'utf8').trim().split('\n');
 
-  it('reruns the failed jobs of each run', () => {
-    const r = rerunAct(
-      '11 12',
-      `gh() { print -r -- "$*" >> "${root}/asked"; }`
+  it('reruns the failed jobs of each run and prints the attempt it started', () => {
+    const r = rerunAct('11 12', rerunGh(created, started));
+    expect(r.stdout).toBe(
+      'run 11: HTTP 201, attempt 1→2; run 12: HTTP 201, attempt 1→2\nrc=0\n'
     );
-    expect(r.stdout).toBe('rc=0\n');
-    expect(readFileSync(join(root, 'asked'), 'utf8')).toBe(
-      'api -X POST repos/codeware-sthlm/cdwr/actions/runs/11/rerun-failed-jobs --silent\n' +
-        'api -X POST repos/codeware-sthlm/cdwr/actions/runs/12/rerun-failed-jobs --silent\n'
+    const read = (run: number) =>
+      `api repos/codeware-sthlm/cdwr/actions/runs/${run} --jq "\\(.run_attempt // 1) \\(.status)"`;
+    expect(lines('asked')).toEqual([
+      read(11),
+      'api -X POST repos/codeware-sthlm/cdwr/actions/runs/11/rerun-failed-jobs --include',
+      read(11),
+      read(12),
+      'api -X POST repos/codeware-sthlm/cdwr/actions/runs/12/rerun-failed-jobs --include',
+      read(12)
+    ]);
+    expect(existsSync(join(root, 'slept'))).toBe(false);
+  });
+
+  it('refuses a rerun GitHub accepted when no run started, after five reads', () => {
+    const r = rerunAct('11', rerunGh(created, `print -r -- '2 completed'`));
+    expect(r.stdout).toBe(
+      'GitHub accepted the rerun but started none (run 11: HTTP 201, attempt 2→2 completed)\nrc=1\n'
     );
+    expect(lines('reads.11')).toHaveLength(6);
+    expect(lines('slept')).toEqual(['2', '2', '2', '2']);
+  });
+
+  it('counts a run that starts on a later read, or leaves completed on the same attempt', () => {
+    const late = rerunAct(
+      '11',
+      rerunGh(
+        created,
+        `(( n < 4 )) && print -r -- '1 completed' || print -r -- '2 in_progress'`
+      )
+    );
+    expect(late.stdout).toBe('run 11: HTTP 201, attempt 1→2\nrc=0\n');
+    expect(lines('slept')).toHaveLength(2);
+    const queued = rerunAct(
+      '12',
+      rerunGh(
+        created,
+        `(( n == 1 )) && print -r -- '2 completed' || print -r -- '2 queued'`
+      )
+    );
+    expect(queued.stdout).toBe('run 12: HTTP 201, attempt 2→2\nrc=0\n');
   });
 
   it('counts a rerun when one run of several is rerun', () => {
     const r = rerunAct(
       '11 12',
-      `gh() { [[ "$*" == *runs/11/* ]] && { print -r -- 'gh: HTTP 422'; return 1; }; return 0; }`
+      rerunGh(
+        `[[ "$4" == *runs/11/* ]] && { print -r -- 'gh: HTTP 422'; return 1; }; ${created}`,
+        started
+      )
     );
-    expect(r.stdout).toBe('rc=0\n');
+    expect(r.stdout).toBe(
+      'run 11: refused; run 12: HTTP 201, attempt 1→2\nrc=0\n'
+    );
   });
 
   it("tries every run and refuses with GitHub's first words when none is rerun", () => {
@@ -11937,9 +12001,51 @@ describe('desk_pr_act and desk_pr_check', () => {
       `gh() { print -r -- "$*" >> "${root}/asked"; print -r -- 'gh: HTTP 403'; return 1; }`
     );
     expect(r.stdout).toBe('gh: HTTP 403\nrc=1\n');
-    expect(
-      readFileSync(join(root, 'asked'), 'utf8').trim().split('\n')
-    ).toHaveLength(2);
+    expect(lines('asked').filter((l) => l.includes('-X POST'))).toHaveLength(2);
+  });
+
+  it('counts no run from an error body, or from one already running before the post', () => {
+    const error = rerunAct(
+      '11',
+      rerunGh(
+        created,
+        `(( n == 1 )) && print -r -- '1 completed' || print -r -- '{"message":"API rate limit exceeded"}'`
+      )
+    );
+    expect(error.stdout).toBe(
+      'GitHub accepted the rerun but started none (run 11: HTTP 201, run not read)\nrc=1\n'
+    );
+    const running = rerunAct('12', rerunGh(created, `print -r -- '2 queued'`));
+    expect(running.stdout).toBe(
+      'GitHub accepted the rerun but started none (run 12: HTTP 201, attempt 2→2 queued)\nrc=1\n'
+    );
+  });
+
+  it('keeps the first refusal over a run accepted but not started, and finds the status past a warning', () => {
+    const r = rerunAct(
+      '11 12',
+      rerunGh(
+        `[[ "$4" == *runs/11/* ]] && { print -r -- 'gh: HTTP 403'; return 1; }; print -r -- 'warning: old gh'; ${created}`,
+        `print -r -- '1 completed'`
+      )
+    );
+    expect(r.stdout).toBe('gh: HTTP 403\nrc=1\n');
+    const late = rerunAct(
+      '13',
+      rerunGh(`print -r -- 'warning: old gh'; ${created}`, started)
+    );
+    expect(late.stdout).toBe('run 13: HTTP 201, attempt 1→2\nrc=0\n');
+  });
+
+  it("reads GitHub's message past the response headers", () => {
+    const r = rerunAct(
+      '11',
+      rerunGh(
+        `print -r -- $'HTTP/2.0 403 Forbidden\\r\\nX-Y: z\\r\\n\\r\\n{"message":"Resource not accessible by integration"}'; print -r -- 'gh: Resource not accessible by integration (HTTP 403)'; return 1`,
+        started
+      )
+    );
+    expect(r.stdout).toBe('Resource not accessible by integration\nrc=1\n');
   });
 
   it('refuses a rerun with no run or a bad run id', () => {

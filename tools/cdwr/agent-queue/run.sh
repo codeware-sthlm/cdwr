@@ -475,10 +475,17 @@ copilot_request() {
   return 1
 }
 
+# run_attempt <run id>: `<attempt> <status>` of an Actions run, empty when it can't be read
+run_attempt() {
+  local out
+  out="$(gh api "repos/codeware-sthlm/cdwr/actions/runs/$1" --jq '"\(.run_attempt // 1) \(.status)"' 2>/dev/null)" &&
+    [[ "$out" == <->\ [a-z]* && "$out" != *[^a-z_0-9\ ]* ]] && print -r -- "$out"
+}
+
 # desk_pr_act <copilot|merge> <pr> <node id> <head oid>: the GitHub write, always as the app (the
 # Copilot request as copilot_request makes it); `rerun <pr> <run id>...` reruns each run's failed
-# jobs, stopping at the first GitHub refuses. Prints the reason and returns 1 on failure. Run it
-# in a command substitution.
+# jobs and prints GitHub's status per run. Prints the reason and returns 1 on failure. Run it in a
+# command substitution.
 desk_pr_act() {
   setopt local_options no_err_exit
   local kind=$1 pr=$2 id=$3 oid=$4 out="" msg run
@@ -488,22 +495,48 @@ desk_pr_act() {
     merge)
       out="$(gh api graphql -f query="$ENQUEUE" -f id="$id" -f oid="$oid" 2>&1)" && return 0 ;;
     rerun)
-      # Every run is tried; one rerun is enough to count, else the first refusal is the reason
-      local reran=false err
+      # Every run is tried; one run GitHub started again is enough to count, else the first refusal
+      # is the reason. A 2xx alone is no rerun: the run's attempt has to go up, or the run has to
+      # leave completed when it was, within about 10 s. GitHub's status per run goes in the scheduler
+      # note.
+      local reran=false accepted=false err code before after i
+      local -a told=()
       (( $# >= 3 )) || out="no run to rerun"
       for run in "${@:3}"; do
         [[ "$run" == <-> ]] || { [[ -n "$out" ]] || out="bad run id"; continue; }
-        if err="$(gh api -X POST "repos/codeware-sthlm/cdwr/actions/runs/$run/rerun-failed-jobs" --silent 2>&1)"; then
-          reran=true
+        before="$(run_attempt "$run")"
+        if err="$(gh api -X POST "repos/codeware-sthlm/cdwr/actions/runs/$run/rerun-failed-jobs" --include 2>&1)"; then
+          accepted=true
+          err=${err//$'\r'/} code=${${(M)${(f)err}:#HTTP/*}[1]#HTTP/* } code=${code%% *}
+          for i in {1..5}; do
+            after="$(run_attempt "$run")"
+            if [[ -n "$after" && ( ( "${after#* }" != completed && "${${before#* }:-completed}" == completed ) ||
+              ( "${after%% *}" == <-> && "${before%% *}" == <-> && ${after%% *} -gt ${before%% *} ) ) ]]; then
+              reran=true
+              told+=("run $run: HTTP ${code:-?}, attempt ${${before%% *}:-?}→${after%% *}")
+              continue 2
+            fi
+            (( i < 5 )) && sleep 2
+          done
+          if [[ -n "$after" ]]; then
+            told+=("run $run: HTTP ${code:-?}, attempt ${${before%% *}:-?}→${after%% *} ${after#* }")
+          else
+            told+=("run $run: HTTP ${code:-?}, run not read")
+          fi
         else
+          # The header block goes, so GitHub's own words are what is left
+          err=${err//$'\r'/}
+          [[ "$err" == *HTTP/*$'\n\n'* ]] && err=${err#*HTTP/*$'\n\n'}
+          told+=("run $run: refused")
           [[ -n "$out" ]] || out="${err:-GitHub refused run $run}"
         fi
       done
-      $reran && return 0 ;;
+      $reran && { print -r -- "${(j:; :)told}"; return 0; }
+      $accepted && [[ -z "$out" ]] && out="GitHub accepted the rerun but started none (${(j:; :)told})" ;;
     *) out="unknown kind" ;;
   esac
   # GitHub's own words when a line of the output is its JSON error body, else the first line
-  msg="$(jq -Rrn '[inputs | fromjson? | objects | .errors?[0]?.message? // empty | strings] | first // empty' <<<"$out" 2>/dev/null)"
+  msg="$(jq -Rrn '[inputs | fromjson? | objects | .errors?[0]?.message? // .message? // empty | strings] | first // empty' <<<"$out" 2>/dev/null)"
   [[ -n "$msg" ]] && out=$msg
   out=${out%%$'\n'*}
   print -r -- "${out[1,160]:-GitHub refused}"
