@@ -2298,6 +2298,26 @@ def tree($now; $watch; $gaps; $order; $wide):
   | map(del(.key, .low));
 def tree($now; $watch; $gaps): tree($now; $watch; $gaps; []; []);
 
+# The Details fold of a phone desk card, one issue node read from the queue's own queries. The
+# description is the report above `## Plan`, cut to 600 characters; the comment is the newest one.
+def card_details:
+  def ref: { ticket: .identifier, title: (.title // null), state: (.state.type // null) };
+  ((.comments.nodes // []) | map(select((.createdAt | type) == "string")) | sort_by(.createdAt) | last) as $c
+  | ([ report[] ] | join("\n") | trim) as $d
+  | { state: (.state.type // null),
+      priority: (.priority // null),
+      labels: [ (.labels.nodes // [])[].name ],
+      description: (if $d == "" then null elif ($d | length) > 600 then $d[:600] + "…" else $d end),
+      comment: (if $c == null then null
+                else ([ ($c.body // "") | split("\n")[] | select(trim != "") ][:3] | join("\n")) as $t
+                     | { by: (if (($c.body // "") | startswith("**Agent")) then "agent" else "person" end),
+                         at: $c.createdAt,
+                         text: (if ($t | length) > 300 then $t[:300] + "…" else $t end) } end),
+      parent: (if .parent == null then null else .parent | ref end),
+      children: [ (.children.nodes // [])[:25][] | ref ],
+      blockers: [ blockers[] | { ticket: (.identifier // "unknown"), state: (.state.type // null) } ],
+      updatedAt: (.updatedAt // null) };
+
 # --- Not ready deck (COD-1258): the desk's cards for every open ticket nobody has made ready ---
 # Input is the issue nodes; $wide the tree query's wider read, as for `tree`. A row is an open COD
 # ticket of this repo with no agent label and no `later` label (Linear Backlog included, `sentry`
@@ -2307,6 +2327,7 @@ def tree($now; $watch; $gaps): tree($now; $watch; $gaps; []; []);
 def not_ready($now; $wide):
   def cut: if length > 200 then .[:199] + "…" else . end;
   . as $input
+  | ($wide // []) as $w
   | ($input + (($wide // []) | map(select(.identifier as $i | any($input[]; .identifier == $i) | not)))) as $issues
   | [ $issues[]
       | select(((.identifier // "") | startswith("COD-")) and is_open and (other_repo | not)
@@ -2325,8 +2346,18 @@ def not_ready($now; $wide):
                 elif ($b | length) > 0 and all($b[]; is_closed) then "unblocked" else null end),
           asks: (if $asked then ($last.body | trim | split("\n")[0] | cut)
                  elif $ask != null then ($ask | cut) else null end),
-          sentry: any((.labels.nodes // [])[]; .name == "sentry") } ]
+          sentry: any((.labels.nodes // [])[]; .name == "sentry"),
+          details: (. as $n | ([ $w[] | select(.identifier == $n.identifier) ] | first // $n) | card_details) } ]
   | sort_by(.ticket | id_num);
+
+# { "COD-n": card_details } for every open agent-labelled COD ticket of this repo. Input is the issue
+# nodes; a node in $wide wins over the same ticket in the input, being the richer read.
+def card_details_map($wide):
+  (reduce (. + ($wide // []))[] as $n ({}; .[$n.identifier // ""] = $n)) as $by
+  | [ $by[] | select(((.identifier // "") | startswith("COD-")) and is_open and (other_repo | not)
+                     and agent_label != null)
+      | { key: .identifier, value: card_details } ]
+  | from_entries;
 
 # --- Flow numbers for the backlog review (flow_segments, flow_waits) ---
 # The group a phase starts a stay in; done, closed and left start none (null)
