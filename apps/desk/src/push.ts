@@ -80,17 +80,43 @@ export class PushError extends Error {
   }
 }
 
+/** The request the push calls send: a plain headers record and a JSON body */
+export type PushRequest = {
+  method: 'GET' | 'POST';
+  headers: Record<string, string>;
+  body?: string;
+};
+
+/** The part of `fetch` the push calls use; the real `fetch` fits it */
+export type PushFetch = (url: string, init: PushRequest) => Promise<Response>;
+
+/** The parts of a browser subscription this module reads */
+export type PushSubscriptionLike = Pick<
+  PushSubscription,
+  'toJSON' | 'unsubscribe'
+>;
+
+/** The part of a worker registration this module reads; a real one fits it */
+export type PushRegistration = {
+  pushManager: {
+    getSubscription(): Promise<PushSubscriptionLike | null>;
+    subscribe(
+      options: PushSubscriptionOptionsInit
+    ): Promise<PushSubscriptionLike>;
+  };
+};
+
 /** Where the push function is, and the device token it takes */
 export type PushTarget = {
   supabaseUrl: string;
   controlToken: string;
-  fetch?: typeof fetch;
+  fetch?: PushFetch;
 };
 
 /** The browser's side of a subscription; every part can be replaced in a test */
 export type PushDeps = PushTarget & {
   /** The registered, active worker; defaults to registering `/sw.js` */
-  registration?: () => Promise<ServiceWorkerRegistration>;
+  registration?: () => Promise<PushRegistration>;
   /** Asks for the notification permission; defaults to `Notification.requestPermission` */
   requestPermission?: () => Promise<NotificationPermission>;
 };
@@ -146,7 +172,7 @@ const ensureOk = async (res: Response): Promise<void> => {
 };
 
 /** Registers the worker and waits until it is active */
-const defaultRegistration = async (): Promise<ServiceWorkerRegistration> => {
+const defaultRegistration = async (): Promise<PushRegistration> => {
   await navigator.serviceWorker.register(SW_URL);
   return navigator.serviceWorker.ready;
 };
@@ -310,8 +336,10 @@ export const saveNotifySetting = async (
 
 /** Whether this browser holds a push subscription now, with the permission still granted */
 export const isSubscribed = async (
-  getRegistration: () => Promise<ServiceWorkerRegistration | undefined> = () =>
-    navigator.serviceWorker.getRegistration(),
+  getRegistration: () => Promise<
+    | { pushManager: Pick<PushRegistration['pushManager'], 'getSubscription'> }
+    | undefined
+  > = () => navigator.serviceWorker.getRegistration(),
   permission: () => NotificationPermission = () => Notification.permission
 ): Promise<boolean> => {
   try {
