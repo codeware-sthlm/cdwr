@@ -120,6 +120,10 @@ describe('phoneItems: details', () => {
     );
   });
 
+  it('leaves out the PR of a watch entry for an older PR than the row', () => {
+    expect(review(desk({ pr: 6 })).prDetails).toBeNull();
+  });
+
   it('has none for a ticket without details or a PR', () => {
     const other = itemsOf(desk()).find((i) => i.id !== 'COD-3');
     expect(review(desk()).details).toBeNull();
