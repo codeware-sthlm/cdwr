@@ -6,7 +6,7 @@ import type {
 } from '@codeware/app-cms/util/i18n';
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { DocumentPlusIcon } from '@heroicons/react/24/outline';
-import { useField, useTranslation } from '@payloadcms/ui';
+import { useField, useLocale, useTranslation } from '@payloadcms/ui';
 import React, { useCallback, useState } from 'react';
 
 import { usePayloadSdk } from '../utils/use-payload-sdk';
@@ -32,6 +32,8 @@ const paths: Record<Kind, string> = {
 export const LegalPageStarters: React.FC = () => {
   const { t } = useTranslation<TranslationsObject, TranslationsKeys>();
   const { sdk } = usePayloadSdk();
+  // The draft is created in the locale the editor works in
+  const { code: locale } = useLocale();
 
   const privacy = useField<number>({ path: paths.privacy });
   const terms = useField<number>({ path: paths.terms });
@@ -47,7 +49,7 @@ export const LegalPageStarters: React.FC = () => {
         const response = await sdk.request({
           method: 'POST',
           path: '/create-legal-page',
-          json: { kind }
+          json: { kind, locale }
         });
 
         if (!response.ok) {
@@ -63,7 +65,7 @@ export const LegalPageStarters: React.FC = () => {
         setBusy(null);
       }
     },
-    [privacy, sdk, t, terms]
+    [locale, privacy, sdk, t, terms]
   );
 
   const offers: Array<Kind> = [

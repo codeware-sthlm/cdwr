@@ -7,12 +7,16 @@ import {
   convertMarkdownToLexical,
   renderLegalTemplate
 } from '@codeware/app-cms/util/content-templates';
+import { type SupportedLocale, isSiteLocale } from '@codeware/shared/util/i18n';
 import { StatusCodes, getReasonPhrase } from 'http-status-codes';
 import {
   type Endpoint,
   type PayloadRequest,
   addDataAndFileToRequest,
-  headersWithCors
+  commitTransaction,
+  headersWithCors,
+  initTransaction,
+  killTransaction
 } from 'payload';
 
 import { getSingleTenantIdFromHeaders } from '../components/admin/utils/tenant-where';
@@ -24,6 +28,30 @@ const FALLBACK_RETENTION_DAYS = 365;
 
 const isKind = (value: unknown): value is LegalTemplateKind =>
   value === 'privacy' || value === 'terms';
+
+/**
+ * The locales a legal draft is written in, the one it is created in first.
+ *
+ * Every locale the workspace supports gets the text, so no locale the admin
+ * shows has an empty required name. The editor's own locale creates it when
+ * the workspace supports it; `all` is a read-time locale and cannot be
+ * written to. A workspace with no locales set keeps the editor's locale when
+ * it is Swedish, else English.
+ */
+export const draftLocales = (
+  requested: unknown,
+  supported: ReadonlyArray<string> | null | undefined
+): Array<SupportedLocale> => {
+  const locales = (supported ?? []).filter(isSiteLocale);
+  if (!locales.length) {
+    return [requested === 'sv' ? 'sv' : 'en'];
+  }
+  const first =
+    isSiteLocale(requested) && locales.includes(requested)
+      ? requested
+      : locales[0];
+  return [first, ...locales.filter((locale) => locale !== first)];
+};
 
 /**
  * Create a privacy or terms page from the platform's starter template.
@@ -53,7 +81,7 @@ export const createLegalPageEndpoint: Endpoint = {
     }
 
     await addDataAndFileToRequest(req);
-    const body = (req.data ?? {}) as { kind?: unknown };
+    const body = (req.data ?? {}) as { kind?: unknown; locale?: unknown };
 
     if (!isKind(body.kind)) {
       return Response.json(
@@ -97,19 +125,23 @@ export const createLegalPageEndpoint: Endpoint = {
         tenantHasMembersContent(payload, tenantId, { strict: true }),
         readTenant(req, tenantId, {
           overrideAccess: false,
-          select: { statsWebsiteId: true }
+          select: { statsWebsiteId: true, supportedLocales: true }
         })
       ]);
 
+      const kind = body.kind;
       const settings = docs[0];
       const contactEmail = settings?.footer?.contact?.find(
         (entry) => entry.platform === 'email'
       )?.email;
-      // `all` is a read-time locale and cannot be written to; the draft is
-      // created in English then, and the editor translates from there
-      const locale = req.locale === 'sv' ? 'sv' : 'en';
+      // The admin sends the locale the editor works in; without it the request
+      // carries Payload's default, which the workspace may not even show
+      const locales = draftLocales(
+        isSiteLocale(body.locale) ? body.locale : req.locale,
+        tenant?.supportedLocales
+      );
 
-      const { markdown, title } = renderLegalTemplate(body.kind, locale, {
+      const facts = {
         published: false,
         forms: true,
         tenantName: settings?.general?.appName ?? '',
@@ -127,46 +159,100 @@ export const createLegalPageEndpoint: Endpoint = {
           1,
         memberSignIn: memberContent,
         ...deploymentPrivacyFacts(tenant?.statsWebsiteId)
-      });
+      };
 
-      const page = await payload.create({
-        collection: 'pages',
-        data: {
-          name: title,
-          slug: body.kind === 'privacy' ? 'privacy' : 'terms',
-          layout: [
-            {
-              blockType: 'content',
-              columns: [
+      const [first, ...others] = await Promise.all(
+        locales.map(async (locale) => {
+          const { markdown, title } = renderLegalTemplate(kind, locale, facts);
+          return {
+            locale,
+            title,
+            richText: await convertMarkdownToLexical(payload.config, markdown)
+          };
+        })
+      );
+      const slug = kind === 'privacy' ? 'privacy' : 'terms';
+
+      // One draft or none: a page left half written would also hold the slug
+      // and refuse the editor's next try
+      const shouldCommit = await initTransaction(req);
+      try {
+        const page = await payload.create({
+          collection: 'pages',
+          data: {
+            name: first.title,
+            slug,
+            layout: [
+              {
+                blockType: 'content',
+                columns: [{ size: 'full', richText: first.richText }]
+              }
+            ],
+            // Nothing unreviewed can reach a visitor
+            _status: 'draft',
+            tenant: tenantId
+          },
+          depth: 0,
+          draft: true,
+          locale: first.locale,
+          overrideAccess: false,
+          user,
+          req
+        });
+
+        // The block rows are shared by every locale and only their text is
+        // localized, so the other locales write into the created rows by id;
+        // new rows would replace them and drop the first locale's text
+        const block = page.layout?.[0];
+        const column =
+          block?.blockType === 'content' ? block.columns?.[0] : undefined;
+        if (others.length && !(block?.id && column?.id)) {
+          throw new Error('The created draft has no block rows to translate');
+        }
+        for (const draft of others) {
+          // Not a draft save: that writes the versions table only, and the
+          // page's own row would keep an empty name in this locale
+          await payload.update({
+            collection: 'pages',
+            id: page.id,
+            data: {
+              name: draft.title,
+              slug,
+              _status: 'draft',
+              layout: [
                 {
-                  size: 'full',
-                  richText: await convertMarkdownToLexical(
-                    payload.config,
-                    markdown
-                  )
+                  id: block?.id,
+                  blockType: 'content',
+                  columns: [
+                    { id: column?.id, size: 'full', richText: draft.richText }
+                  ]
                 }
               ]
-            }
-          ],
-          // Nothing unreviewed can reach a visitor
-          _status: 'draft',
-          tenant: tenantId
-        },
-        depth: 0,
-        draft: true,
-        locale,
-        overrideAccess: false,
-        user,
-        req
-      });
-
-      return Response.json(
-        { id: page.id, slug: page.slug, title },
-        {
-          status: StatusCodes.OK,
-          headers: headersWithCors({ headers: new Headers(), req })
+            },
+            depth: 0,
+            locale: draft.locale,
+            overrideAccess: false,
+            user,
+            req
+          });
         }
-      );
+
+        if (shouldCommit) {
+          await commitTransaction(req);
+        }
+        return Response.json(
+          { id: page.id, slug: page.slug, title: first.title },
+          {
+            status: StatusCodes.OK,
+            headers: headersWithCors({ headers: new Headers(), req })
+          }
+        );
+      } catch (error) {
+        if (shouldCommit) {
+          await killTransaction(req);
+        }
+        throw error;
+      }
     } catch (error) {
       payload.logger.error(`[createLegalPage] Create failed: ${String(error)}`);
       return Response.json(
