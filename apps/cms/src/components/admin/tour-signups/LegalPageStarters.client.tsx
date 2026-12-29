@@ -32,8 +32,9 @@ const paths: Record<Kind, string> = {
 export const LegalPageStarters: React.FC = () => {
   const { t } = useTranslation<TranslationsObject, TranslationsKeys>();
   const { sdk } = usePayloadSdk();
-  // The draft is created in the locale the editor works in
-  const { code: locale } = useLocale();
+  // The draft is created in the locale the editor works in; while the locale
+  // context is loading the endpoint falls back on its own
+  const locale = useLocale()?.code;
 
   const privacy = useField<number>({ path: paths.privacy });
   const terms = useField<number>({ path: paths.terms });
