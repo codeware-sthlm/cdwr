@@ -904,7 +904,8 @@ export type Database = {
           ticket: string;
           reel_on: string;
           kind: string;
-          area: string;
+          area: string | null;
+          lane: string | null;
           wild: boolean;
           title: string;
           why: string;
@@ -917,7 +918,8 @@ export type Database = {
           ticket: string;
           reel_on: string;
           kind: string;
-          area: string;
+          area?: string | null;
+          lane?: string | null;
           wild?: boolean;
           title: string;
           why: string;
@@ -930,7 +932,8 @@ export type Database = {
           ticket?: string;
           reel_on?: string;
           kind?: string;
-          area?: string;
+          area?: string | null;
+          lane?: string | null;
           wild?: boolean;
           title?: string;
           why?: string;

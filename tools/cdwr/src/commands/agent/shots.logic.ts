@@ -17,7 +17,7 @@ export interface CardRow {
   ticket: string;
   reel_on: string;
   kind: Card['kind'];
-  area: Card['area'];
+  lane: Card['lane'];
   wild: boolean;
   title: string;
   why: string;
@@ -48,7 +48,7 @@ export const beforeUrl = (card: UiCard, bases: Bases): string => {
 
 /** The page the after image is taken from: the shots harness, with the card's mockup */
 export const afterUrl = (card: UiCard, base: string): string =>
-  `${trimBase(base)}/?area=${card.area}&file=${encodeURIComponent(card.after)}`;
+  `${trimBase(base)}/?lane=${card.lane}&file=${encodeURIComponent(card.after)}`;
 
 export const viewportOf = (card: UiCard): { width: number; height: number } =>
   card.phone ? VIEWPORTS.phone : VIEWPORTS.desktop;
@@ -58,7 +58,7 @@ export const cardRow = (card: Card, on: string, paths: CardPaths): CardRow => ({
   ticket: card.ticket,
   reel_on: on,
   kind: card.kind,
-  area: card.area,
+  lane: card.lane,
   wild: card.wild,
   title: card.title,
   why: card.why,
@@ -88,11 +88,11 @@ export const beforeTarget = (card: Card): string => {
     : `desk ${card.before.desk}`;
 };
 
-/** A card's line in the dry-run table: ticket, kind, area, before target, after file, size */
+/** A card's line in the dry-run table: ticket, kind, lane, before target, after file, size */
 export const cardTableRow = (card: Card): string[] => [
   card.ticket,
   card.kind,
-  card.area,
+  card.lane,
   beforeTarget(card),
   isUi(card) ? card.after : '—',
   isUi(card) ? (card.phone ? 'phone' : 'desktop') : '—'

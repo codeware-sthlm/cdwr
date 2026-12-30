@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
-// Mounts one reel mockup: `?area=<desk|cms|headless|shared>&file=<name>.tsx`. The page tells
+// Mounts one reel mockup: `?lane=<desk|admin|site|code>&file=<name>.tsx`. The page tells
 // `cdwr agent shots` it is done through `body[data-shots]`: `ready`, or `error` with the reason in
 // `data-shots-error`.
 
@@ -60,13 +60,17 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
 
 const main = async (): Promise<void> => {
   const params = new URLSearchParams(location.search);
-  const area = params.get('area') ?? '';
+  const lane = params.get('lane') ?? '';
   const file = params.get('file') ?? '';
-  const desk = area === 'desk';
+  const desk = lane === 'desk';
 
-  // The area's own stylesheet: the desk's, or the cms admin's theme for the rest
+  // The lane's own stylesheet: the desk's, the cms site's (with the site's default theme), or the
+  // cms admin's for admin and code
   if (desk) {
     await import('./desk.css');
+  } else if (lane === 'site') {
+    document.documentElement.dataset['theme'] = 'spotlight';
+    await import('./site.css');
   } else {
     document.documentElement.dataset['theme'] = 'light';
     await import('./admin.css');
@@ -94,7 +98,7 @@ const main = async (): Promise<void> => {
     <StrictMode>
       <Boundary>
         <Ready>
-          <div className={desk ? undefined : 'twp'}>
+          <div className={desk || lane === 'site' ? undefined : 'twp'}>
             <Mockup />
           </div>
         </Ready>
