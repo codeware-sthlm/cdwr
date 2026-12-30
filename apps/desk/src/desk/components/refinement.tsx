@@ -25,8 +25,6 @@ import { Switch } from '@codeware/shared/ui/shadcn/components/switch';
 import {
   Table,
   TableBody,
-  TableCell,
-  TableHead,
   TableHeader,
   TableRow
 } from '@codeware/shared/ui/shadcn/components/table';
@@ -60,7 +58,9 @@ import {
   validityLine
 } from '../view/refinement';
 
+import { type DeskColumn, cells, heads } from './desk-table';
 import { DetailPane, PaneList, PaneRow } from './detail-pane';
+import { HIDE_BELOW } from './hide-below';
 import { IdLink } from './links';
 import { Loading, Nothing } from './states';
 import { StatusBadge, textTone, toneDot } from './status-badge';
@@ -69,14 +69,6 @@ import { StatusBadge, textTone, toneDot } from './status-badge';
 // parts, its evidence and the newest run's proposals on it. Accepting a proposal sends the desk's
 // command; the NUC applies it in Linear, or drafts a rewrite or split on the ticket for his yes
 // there. Nothing here writes Linear.
-
-/** The columns that give way when the list is narrow, by the list's own width: a phone, or a pane open beside it. Ticket, title, score and change always stay */
-const HIDE = {
-  rank: '@max-xl:hidden',
-  validity: '@max-2xl:hidden',
-  parts: '@max-3xl:hidden',
-  proposals: '@max-2xl:hidden'
-} as const;
 
 const STATE_TONE: Record<ProposalState, StatusTone> = {
   open: 'info',
@@ -224,6 +216,83 @@ const Note = ({ text }: { text: string | undefined }) =>
 
 // ---------- The table ----------
 
+/** The columns give way when the list is narrow, by the list's own width: a phone, or a pane open beside it. Ticket, title, score and change always stay */
+export const refineColumns: DeskColumn<RefineRow>[] = [
+  {
+    key: 'rank',
+    label: '#',
+    hideBelow: 'xl',
+    cellClassName: 'rank text-xs text-muted-foreground tabular-nums',
+    cell: (r) => r.rank
+  },
+  {
+    key: 'ticket',
+    label: 'Ticket',
+    cell: (r) => <IdLink id={r.ticket} inline />
+  },
+  {
+    key: 'title',
+    label: 'Title',
+    // Never narrower than a few words, held by the cell since max-w-0 drops a child's minimum
+    cellClassName: 'title w-full max-w-0 min-w-40',
+    cell: (r) => (
+      <div
+        className={cn(
+          'truncate',
+          r.validity.value === 'obsolete' && 'text-muted-foreground'
+        )}
+      >
+        {r.title}
+      </div>
+    )
+  },
+  {
+    key: 'score',
+    label: 'Score',
+    cellClassName: 'score',
+    cell: (r) => <Score r={r} />
+  },
+  {
+    key: 'change',
+    label: 'Change',
+    cellClassName: (r) =>
+      cn('change tabular-nums', textTone({ tone: CHANGE_TONE[r.change.kind] })),
+    cellProps: (r) => ({ 'data-change': r.change.kind }),
+    cell: (r) => changeText(r.change)
+  },
+  {
+    key: 'validity',
+    label: 'Validity',
+    hideBelow: '2xl',
+    cell: (r) => <ValidityPill r={r} />
+  },
+  {
+    key: 'parts',
+    label: 'Parts',
+    hideBelow: '3xl',
+    cell: (r) => (
+      <span className="flex items-center gap-1" data-parts>
+        {r.parts.map((p) => (
+          <PartMeter key={p.key} part={p} className="w-6" />
+        ))}
+      </span>
+    )
+  },
+  {
+    key: 'proposals',
+    label: 'Proposals',
+    hideBelow: '2xl',
+    cell: (r) =>
+      r.open ? (
+        <StatusBadge tone="info">{r.open} open</StatusBadge>
+      ) : (
+        <span className="text-muted-foreground">
+          {r.proposals.length ? 'answered' : ''}
+        </span>
+      )
+  }
+];
+
 const RankRow = ({
   r,
   selected,
@@ -254,59 +323,7 @@ const RankRow = ({
       }}
       onKeyDown={key}
     >
-      <TableCell
-        className={cn(
-          'rank text-xs text-muted-foreground tabular-nums',
-          HIDE.rank
-        )}
-      >
-        {r.rank}
-      </TableCell>
-      <TableCell>
-        <IdLink id={r.ticket} inline />
-      </TableCell>
-      {/* Never narrower than a few words, held by the cell since max-w-0 drops a child's minimum */}
-      <TableCell className="title w-full max-w-0 min-w-40">
-        <div
-          className={cn(
-            'truncate',
-            r.validity.value === 'obsolete' && 'text-muted-foreground'
-          )}
-        >
-          {r.title}
-        </div>
-      </TableCell>
-      <TableCell className="score">
-        <Score r={r} />
-      </TableCell>
-      <TableCell
-        className={cn(
-          'change tabular-nums',
-          textTone({ tone: CHANGE_TONE[r.change.kind] })
-        )}
-        data-change={r.change.kind}
-      >
-        {changeText(r.change)}
-      </TableCell>
-      <TableCell className={HIDE.validity}>
-        <ValidityPill r={r} />
-      </TableCell>
-      <TableCell className={HIDE.parts}>
-        <span className="flex items-center gap-1" data-parts>
-          {r.parts.map((p) => (
-            <PartMeter key={p.key} part={p} className="w-6" />
-          ))}
-        </span>
-      </TableCell>
-      <TableCell className={HIDE.proposals}>
-        {r.open ? (
-          <StatusBadge tone="info">{r.open} open</StatusBadge>
-        ) : (
-          <span className="text-muted-foreground">
-            {r.proposals.length ? 'answered' : ''}
-          </span>
-        )}
-      </TableCell>
+      {cells(refineColumns, r)}
     </TableRow>
   );
 };
@@ -354,7 +371,7 @@ const Filters = ({
       {plural(view.rows.length, 'ticket', 'tickets')}
       {view.rows.length === view.all.length ? '' : ` of ${view.all.length}`}
     </span>
-    <Legend className={cn('ml-auto', HIDE.parts)} />
+    <Legend className={cn('ml-auto', HIDE_BELOW['3xl'])} />
   </div>
 );
 
@@ -424,16 +441,7 @@ export const RefinementPage = ({
           {view.rows.length ? (
             <Table label="Open tickets by score">
               <TableHeader>
-                <TableRow>
-                  <TableHead className={HIDE.rank}>#</TableHead>
-                  <TableHead>Ticket</TableHead>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Score</TableHead>
-                  <TableHead>Change</TableHead>
-                  <TableHead className={HIDE.validity}>Validity</TableHead>
-                  <TableHead className={HIDE.parts}>Parts</TableHead>
-                  <TableHead className={HIDE.proposals}>Proposals</TableHead>
-                </TableRow>
+                <TableRow>{heads(refineColumns)}</TableRow>
               </TableHeader>
               <TableBody>
                 {view.rows.map((r) => (
