@@ -1,0 +1,653 @@
+import { describe, expect, it } from 'vitest';
+
+import { model } from '../model';
+import { parseApplyList } from '../parsers';
+import type { DeskState } from '../state';
+import type { QueueView } from '../types';
+
+import { NOW, filled, gap, runs, view } from './fixtures';
+import { type Loop, loopsOf } from './loops';
+
+const HOUR = 36e5;
+const ago = (hours: number): string =>
+  new Date(NOW.getTime() - hours * HOUR).toISOString();
+
+const MIGRATION =
+  'supabase-migration tools/cdwr/agent-queue/supabase/migrations/20261229120000_suggest_lanes.sql';
+const STOPPED = `COD-1309's apply list stopped at ${MIGRATION}: ERROR: must be owner of table suggest_lanes`;
+
+/** The apply list of a PR-ready comment with these item lines */
+const applyList = (...lines: string[]) =>
+  parseApplyList([
+    {
+      body: ['**Agent: PR ready**', '', 'Apply list:', ...lines].join('\n'),
+      createdAt: '1'
+    }
+  ]);
+
+/** A queue view with nothing on it, so a case adds only what it is about */
+const bare = (over: Partial<QueueView> = {}): QueueView =>
+  view({
+    next: [],
+    parked: [],
+    held: { tickets: [], free: [] },
+    table: { before: [], label: [], after: [] },
+    ...over
+  });
+
+type World = {
+  view?: QueueView;
+  /** watch.json entries by ticket, as the host stores them */
+  watch?: Record<string, unknown>;
+  /** deploy.json records by host */
+  deploys?: Record<string, unknown>;
+  apply?: Record<string, string[]>;
+};
+
+/** A state on `view`, with the hosts' watch and deploy records and the apply lists the desk read from Linear */
+const world = (w: World = {}): DeskState => {
+  const s = filled();
+  s.data.runs = {
+    ...runs(w.view ?? bare()),
+    watches: w.watch ? [{ host: 'nuc', at: ago(0), watch: w.watch }] : [],
+    deploys: Object.entries(w.deploys ?? {}).map(([host, deploy]) => ({
+      host,
+      at: ago(0),
+      deploy
+    }))
+  };
+  for (const [ticket, lines] of Object.entries(w.apply ?? {}))
+    s.liveApply.set(ticket, applyList(...lines));
+  return s;
+};
+
+const loops = (s: DeskState, sites: Parameters<typeof loopsOf>[3] = []) =>
+  loopsOf(model(s, NOW), s.details, NOW, sites);
+
+const ids = (l: readonly Loop[]) => l.map((x) => x.id);
+
+const merged = (over: Record<string, unknown> = {}) => ({
+  pr: 900,
+  state: 'merged',
+  ...over
+});
+
+describe("today's rows", () => {
+  it('map onto loops, broken first, then waiting', () => {
+    const s = filled();
+    s.data.runs = runs(
+      view({
+        audit: [gap('COD-2', 'stale')],
+        blocked: [{ ticket: 'COD-8', blockers: ['COD-2'] }]
+      })
+    );
+    const found = loops(s);
+    expect(found.map((l) => [l.id, l.kind, l.group])).toEqual([
+      ['gap:COD-2', 'gap', 'broken'],
+      ['review:COD-3', 'review', 'waiting'],
+      ['handoff:COD-5', 'handoff', 'waiting'],
+      ['plan:COD-4', 'plan', 'waiting'],
+      ['label:COD-6', 'label', 'waiting'],
+      ['approved:COD-8', 'approved', 'watching']
+    ]);
+  });
+
+  it('carry the row`s button, its gate time and its line', () => {
+    const [review] = loops(filled()).filter((l) => l.kind === 'review');
+    expect(review).toMatchObject({
+      ticket: 'COD-3',
+      action: { kind: 'merge', label: 'Merge', target: 'COD-3' },
+      why: 'PR #7'
+    });
+  });
+
+  it('turn a review with steps due before the merge into before-merge', () => {
+    const s = world({
+      view: bare({
+        table: {
+          before: [],
+          label: [],
+          after: [
+            {
+              ticket: 'COD-3',
+              kind: 'pr',
+              pr: 7,
+              before: ['apply the migration', 'run the seed']
+            }
+          ]
+        }
+      })
+    });
+    expect(loops(s)).toMatchObject([
+      {
+        id: 'before-merge:COD-3',
+        kind: 'before-merge',
+        group: 'waiting',
+        why: '2 steps before the merge: apply the migration, run the seed'
+      }
+    ]);
+  });
+
+  it('offer Merge on a review nothing holds', () => {
+    const s = world({
+      view: bare({
+        table: {
+          before: [],
+          label: [],
+          after: [{ ticket: 'COD-3', kind: 'pr', pr: 7 }]
+        }
+      })
+    });
+    expect(loops(s)[0]).toMatchObject({
+      kind: 'review',
+      action: { kind: 'merge', target: 'COD-3' }
+    });
+  });
+
+  it('list a question and a request', () => {
+    const s = world({
+      view: bare({
+        table: {
+          before: [{ ticket: 'COD-4', kind: 'question' }],
+          label: [],
+          after: []
+        },
+        requests: [
+          {
+            ticket: 'COD-2',
+            title: null,
+            at: ago(1),
+            why: 'label it',
+            items: [
+              {
+                n: 1,
+                kind: 'label',
+                target: 'COD-6',
+                label: 'agent:ready',
+                action: 'label COD-6 agent:ready',
+                reason: null,
+                at: ago(1)
+              }
+            ]
+          }
+        ]
+      })
+    });
+    expect(loops(s).map((l) => [l.id, l.kind, l.group])).toEqual([
+      ['request:COD-2', 'request', 'waiting'],
+      ['question:COD-4', 'question', 'waiting']
+    ]);
+  });
+
+  it('leave out a row that waits on nothing since you answered it', () => {
+    const s = filled();
+    const m = model(s, NOW);
+    const answered = {
+      ...m,
+      answered: new Map([['COD-4', '2026-10-29T11:58:00']])
+    };
+    expect(ids(loopsOf(answered, s.details, NOW))).not.toContain('plan:COD-4');
+    expect(ids(loopsOf(m, s.details, NOW))).toContain('plan:COD-4');
+  });
+});
+
+describe('apply-stopped', () => {
+  const stopped = gap('COD-1309', 'apply-stopped', {
+    what: STOPPED,
+    since: '2026-12-29T12:00:00Z'
+  });
+  const refused = {
+    items: [
+      { spec: MIGRATION, status: 'refused', outcome: 'ERROR: must be owner' }
+    ],
+    invalid: null,
+    done: false,
+    stoppedAt: '2026-12-29T12:00:00Z'
+  };
+  const handoffs = (items: string[] = []) => ({
+    ticket: 'COD-1309',
+    kind: 'handoffs' as const,
+    items
+  });
+
+  it("is one broken loop, with no hand-off loop, for COD-1309's stopped migration", () => {
+    const s = world({
+      view: bare({
+        audit: [stopped],
+        table: { before: [], label: [], after: [handoffs()] }
+      }),
+      watch: { 'COD-1309': merged({ apply: refused }) },
+      apply: { 'COD-1309': [`- [ ] ${MIGRATION} · ERROR: must be owner`] }
+    });
+    expect(loops(s)).toEqual([
+      {
+        id: 'apply-stopped:COD-1309',
+        kind: 'apply-stopped',
+        group: 'broken',
+        ticket: 'COD-1309',
+        since: '2026-12-29T12:00:00Z',
+        why: STOPPED,
+        action: null
+      }
+    ]);
+  });
+
+  it('keeps a hand-off loop for what else is open, counting the stuck item once', () => {
+    const s = world({
+      view: bare({
+        audit: [stopped],
+        table: { before: [], label: [], after: [handoffs(['run the e2e'])] }
+      }),
+      watch: { 'COD-1309': merged({ apply: refused }) },
+      apply: {
+        'COD-1309': [
+          `- [ ] ${MIGRATION} · ERROR: must be owner`,
+          '- [ ] secret-set X'
+        ]
+      }
+    });
+    const found = loops(s);
+    expect(found.map((l) => [l.id, l.group])).toEqual([
+      ['apply-stopped:COD-1309', 'broken'],
+      ['handoff:COD-1309', 'waiting']
+    ]);
+    expect(found[1].why).toBe('2 open');
+  });
+
+  it('holds up every open item of an invalid list', () => {
+    const s = world({
+      view: bare({
+        audit: [
+          gap('COD-1309', 'apply-stopped', {
+            what: "COD-1309's apply list was not applied: unknown kind x"
+          })
+        ],
+        table: { before: [], label: [], after: [handoffs()] }
+      }),
+      watch: {
+        'COD-1309': merged({
+          apply: { items: [], invalid: 'unknown kind x', done: false }
+        })
+      },
+      apply: { 'COD-1309': ['- [ ] x a', '- [ ] y b'] }
+    });
+    expect(ids(loops(s))).toEqual(['apply-stopped:COD-1309']);
+    expect(loops(s)[0].since).toBeNull();
+  });
+
+  it('names the stuck item from the gap when the watch has no list', () => {
+    const s = world({
+      view: bare({
+        audit: [stopped],
+        table: { before: [], label: [], after: [handoffs()] }
+      }),
+      apply: { 'COD-1309': [`- [ ] ${MIGRATION}`] }
+    });
+    expect(ids(loops(s))).toEqual(['apply-stopped:COD-1309']);
+  });
+
+  it('is no loop once the gap is gone, and the hand-off shows again', () => {
+    const s = world({
+      view: bare({ table: { before: [], label: [], after: [handoffs()] } }),
+      watch: { 'COD-1309': merged({ apply: refused }) },
+      apply: { 'COD-1309': [`- [ ] ${MIGRATION}`] }
+    });
+    expect(loops(s).map((l) => [l.id, l.why])).toEqual([
+      ['handoff:COD-1309', '1 open']
+    ]);
+  });
+
+  it('is no loop for a candidate gap', () => {
+    const s = world({
+      view: bare({ audit: [{ ...stopped, candidate: true }] })
+    });
+    expect(loops(s)).toEqual([]);
+  });
+});
+
+describe('after-merge', () => {
+  const next = (detail: string | null) => [
+    { ticket: 'COD-5', reason: 'merge checks', detail }
+  ];
+
+  it('is a watching loop for a merged ticket with checks left', () => {
+    const s = world({
+      view: bare({ next: next('2 left') }),
+      watch: { 'COD-5': merged({ at: '2026-12-29T09:00:00Z' }) }
+    });
+    expect(loops(s)).toEqual([
+      {
+        id: 'after-merge:COD-5',
+        kind: 'after-merge',
+        group: 'watching',
+        ticket: 'COD-5',
+        since: '2026-12-29T09:00:00Z',
+        why: '2 checks after the merge',
+        action: null
+      }
+    ]);
+  });
+
+  it('counts one check, and one without a count', () => {
+    expect(loops(world({ view: bare({ next: next('1 left') }) }))[0].why).toBe(
+      '1 check after the merge'
+    );
+    expect(loops(world({ view: bare({ next: next(null) }) }))[0]).toMatchObject(
+      { why: 'checks after the merge', since: null }
+    );
+  });
+
+  it('closes when the queue no longer picks the checks', () => {
+    expect(loops(world({ view: bare({ next: [] }) }))).toEqual([]);
+  });
+
+  it('leaves out every other pick', () => {
+    const s = world({
+      view: bare({ next: [{ ticket: 'COD-1', reason: 'ready' }] })
+    });
+    expect(loops(s)).toEqual([]);
+  });
+});
+
+describe('deploy-failed on a ticket', () => {
+  const live = (state: string) => ({
+    at: '2026-12-29T10:00:00Z',
+    done: false,
+    targets: [
+      { target: 'cdwr-cms', kind: 'fly', sha: null, state: 'live', run: null },
+      { target: 'cdwr-desk', kind: 'desk-image', sha: null, state, run: null }
+    ]
+  });
+
+  it('is a broken loop that names the failed targets', () => {
+    const s = world({ watch: { 'COD-5': merged({ live: live('failed') }) } });
+    expect(loops(s)).toEqual([
+      {
+        id: 'deploy-failed:COD-5',
+        kind: 'deploy-failed',
+        group: 'broken',
+        ticket: 'COD-5',
+        since: '2026-12-29T10:00:00Z',
+        why: 'deploy failed: cdwr-desk',
+        action: null
+      }
+    ]);
+  });
+
+  it.each(['live', 'deploying', 'unknown'])(
+    'is no loop while the target is %s',
+    (state) => {
+      const s = world({ watch: { 'COD-5': merged({ live: live(state) }) } });
+      expect(loops(s)).toEqual([]);
+    }
+  );
+
+  it('is no loop for a PR that is not merged', () => {
+    const s = world({
+      watch: { 'COD-5': merged({ state: 'open', live: live('failed') }) }
+    });
+    expect(loops(s)).toEqual([]);
+  });
+});
+
+describe('deploy-failed on a host', () => {
+  const image = (over: Record<string, unknown> = {}) => ({
+    tag: 'sha-a',
+    previous: 'sha-b',
+    at: ago(1),
+    by: 'self',
+    phase: 'ok',
+    reason: null,
+    failed: null,
+    ...over
+  });
+  const desk = (phase: string, hours: number) => ({
+    tag: 'sha-d',
+    previous: 'sha-c',
+    at: ago(hours),
+    phase,
+    reason: 'unhealthy',
+    failed: 'sha-e'
+  });
+  const hostLoops = (deploy: unknown) =>
+    loops(world({ deploys: { nuc: deploy } }));
+
+  it('watches a desk image rolled back an hour ago', () => {
+    expect(hostLoops(image({ desk: desk('rolled-back', 1) }))).toEqual([
+      {
+        id: 'deploy:nuc:desk',
+        kind: 'deploy-failed',
+        group: 'watching',
+        ticket: null,
+        since: ago(1),
+        why: "nuc's desk image rolled back: unhealthy",
+        action: null
+      }
+    ]);
+  });
+
+  it('closes when a later tag is recorded ok', () => {
+    expect(hostLoops(image({ desk: desk('ok', 0.5) }))).toEqual([]);
+  });
+
+  it('breaks a desk image rolled back 25 hours ago', () => {
+    expect(hostLoops(image({ desk: desk('rolled-back', 25) }))).toMatchObject([
+      { id: 'deploy:nuc:desk', group: 'broken', since: ago(25) }
+    ]);
+  });
+
+  it('breaks a stuck desk image after 24 hours, and not before', () => {
+    expect(hostLoops(image({ desk: desk('stuck', 23.9) }))[0]).toMatchObject({
+      group: 'watching',
+      why: "nuc's desk image is stuck: unhealthy"
+    });
+    expect(hostLoops(image({ desk: desk('stuck', 24) }))[0].group).toBe(
+      'broken'
+    );
+  });
+
+  it('watches the agent image the same way', () => {
+    expect(
+      hostLoops(image({ phase: 'rolled-back', reason: 'unhealthy' }))
+    ).toMatchObject([
+      {
+        id: 'deploy:nuc:agent',
+        group: 'watching',
+        why: "nuc's agent image rolled back: unhealthy"
+      }
+    ]);
+    expect(hostLoops(image({ phase: 'stuck', at: ago(30) }))[0]).toMatchObject({
+      id: 'deploy:nuc:agent',
+      group: 'broken'
+    });
+  });
+
+  it('is no loop while the first run on a new tag is still checking', () => {
+    expect(hostLoops(image({ phase: 'checking' }))).toEqual([]);
+  });
+
+  it('breaks on a failed NUC apply until main changes, and closes on an ok one', () => {
+    const nuc = (phase: string) => ({
+      sha: 'abc',
+      main: 'def',
+      at: ago(2),
+      phase,
+      reason: 'migration refused'
+    });
+    expect(hostLoops(image({ nuc: nuc('failed') }))).toEqual([
+      {
+        id: 'deploy:nuc:nuc',
+        kind: 'deploy-failed',
+        group: 'broken',
+        ticket: null,
+        since: ago(2),
+        why: "nuc's apply of main failed: migration refused",
+        action: null
+      }
+    ]);
+    expect(hostLoops(image({ nuc: nuc('ok') }))).toEqual([]);
+  });
+
+  it('puts a record the desk cannot read to no loop', () => {
+    expect(hostLoops({ tag: 'x' })).toEqual([]);
+  });
+
+  it('watches a production tenant`s deploy problem while it stands', () => {
+    const problem = {
+      key: 'acme:deploy-behind',
+      row: 'acme',
+      kind: 'deploy-behind',
+      severity: 'warn',
+      title: 'The newest deploy of main failed for cdwr-cms-acme',
+      evidence: [],
+      threshold: '',
+      actions: []
+    } as const;
+    const s = world();
+    expect(
+      loops(s, [problem, { ...problem, key: 'acme:cert', kind: 'cert' }])
+    ).toEqual([
+      {
+        id: 'deploy:site:acme:deploy-behind',
+        kind: 'deploy-failed',
+        group: 'watching',
+        ticket: null,
+        since: null,
+        why: problem.title,
+        action: null
+      }
+    ]);
+    expect(loops(s, [])).toEqual([]);
+  });
+});
+
+describe('merge-queue', () => {
+  const entry = (autoMerge: unknown, over: Record<string, unknown> = {}) => ({
+    pr: 7,
+    state: 'open',
+    autoMerge,
+    ...over
+  });
+  const dropped = {
+    tries: 2,
+    removed: { at: '2026-12-29T11:00:00Z', reason: 'checks failed' },
+    held: 'merge queue refused twice'
+  };
+
+  it('is a broken loop for a PR the watch gave up on', () => {
+    expect(loops(world({ watch: { 'COD-3': entry(dropped) } }))).toEqual([
+      {
+        id: 'merge-queue:COD-3',
+        kind: 'merge-queue',
+        group: 'broken',
+        ticket: 'COD-3',
+        since: '2026-12-29T11:00:00Z',
+        why: 'the merge queue dropped PR #7: checks failed',
+        action: null
+      }
+    ]);
+  });
+
+  it.each([
+    [
+      'a retry the watch still makes',
+      { ...dropped, tries: 1, held: undefined }
+    ],
+    ['an enqueue the queue did not drop', { tries: 1 }]
+  ])('is no loop for %s', (_name, autoMerge) => {
+    expect(loops(world({ watch: { 'COD-3': entry(autoMerge) } }))).toEqual([]);
+  });
+
+  it.each(['merged', 'closed', 'queued'])(
+    'closes when the PR is %s',
+    (state) => {
+      expect(
+        loops(world({ watch: { 'COD-3': entry(dropped, { state }) } }))
+      ).toEqual([]);
+    }
+  );
+});
+
+describe('command-refused', () => {
+  const s = filled();
+  const m = model(s, NOW);
+
+  it('is a broken loop per refused command, a ticket`s with its ticket', () => {
+    const refused = {
+      ...m,
+      prCommands: new Map([
+        [
+          'COD-3 7 merge',
+          { state: 'refused' as const, note: 'checks failing' }
+        ],
+        ['COD-3 7 copilot', { state: 'pending' as const }],
+        ['COD-5 9 rerun', { state: 'applied' as const, at: null }]
+      ]),
+      platformCommands: new Map([
+        [
+          'restart cdwr-cms-acme',
+          { state: 'refused' as const, note: 'no such app' }
+        ]
+      ])
+    };
+    expect(
+      loopsOf(refused, s.details, NOW)
+        .filter((l) => l.kind === 'command-refused')
+        .map((l) => [l.id, l.group, l.ticket, l.why])
+    ).toEqual([
+      ['command-refused:COD-3 7 merge', 'broken', 'COD-3', 'checks failing'],
+      ['command-refused:restart cdwr-cms-acme', 'broken', null, 'no such app']
+    ]);
+  });
+
+  it('is no loop once the command is not refused', () => {
+    expect(
+      loopsOf(m, s.details, NOW).filter((l) => l.kind === 'command-refused')
+    ).toEqual([]);
+  });
+});
+
+describe('order', () => {
+  it('is broken, waiting, then watching, each in its source`s order', () => {
+    const s = world({
+      view: bare({
+        next: [{ ticket: 'COD-5', reason: 'merge checks', detail: '1 left' }],
+        audit: [gap('COD-2', 'stale')],
+        table: {
+          before: [{ ticket: 'COD-4', kind: 'plan' }],
+          label: [],
+          after: []
+        }
+      }),
+      watch: {
+        'COD-7': merged({
+          live: {
+            at: ago(1),
+            done: false,
+            targets: [
+              {
+                target: 'cdwr-cms',
+                kind: 'fly',
+                sha: null,
+                state: 'failed',
+                reason: null,
+                run: null
+              }
+            ]
+          }
+        })
+      }
+    });
+    expect(loops(s).map((l) => [l.group, l.id])).toEqual([
+      ['broken', 'gap:COD-2'],
+      ['broken', 'deploy-failed:COD-7'],
+      ['waiting', 'plan:COD-4'],
+      ['watching', 'after-merge:COD-5']
+    ]);
+  });
+
+  it('gives every loop a distinct id', () => {
+    const found = loops(filled());
+    expect(new Set(ids(found)).size).toBe(found.length);
+  });
+});
