@@ -236,6 +236,13 @@ describe('phoneItems: a review', () => {
     });
   });
 
+  it('offers Merge for a queue miss whose failing state outlived green checks', () => {
+    expect(review(missed({ ci: 'SUCCESS', state: 'failing' }))).toMatchObject({
+      fix: 'Merge again to put it back in the queue',
+      action: { kind: 'merge', ticket: 'COD-3', host: 'nuc', pr: 7 }
+    });
+  });
+
   it('needs the Mac when the watch holds no live PR for the ticket', () => {
     const state = missed();
     const m = model(state, NOW);
