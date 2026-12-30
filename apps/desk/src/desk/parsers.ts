@@ -22,6 +22,7 @@ import type {
   LiveTarget,
   NotifyDial,
   NotifyLevel,
+  NucApply,
   PlanProgress,
   PlanStep,
   QueueTreeNode,
@@ -32,7 +33,10 @@ import type {
   SuggestNext,
   Suggested,
   ViewIssue,
-  WatchEntry
+  WatchApply,
+  WatchApplyItem,
+  WatchEntry,
+  WatchMergeQueue
 } from './types';
 import { LANES } from './types';
 
@@ -455,9 +459,10 @@ export function parseSentry(
   };
 }
 
-// Unticked items of the newest "**Agent: PR ready**" comment's "Hand-off checklist:" block, as watch.jq `handoffs` reads them
-export function parseHandoffs(
-  comments: readonly (Dated & { body?: string | null })[] | null | undefined
+// Unticked, unstruck items of the checklist block `heading` (lower case) in the newest "**Agent: PR ready**" comment
+function uncheckedItems(
+  comments: readonly (Dated & { body?: string | null })[] | null | undefined,
+  heading: string
 ): string[] {
   const c = (comments || [])
     .filter((x) => String(x.body || '').startsWith('**Agent: PR ready**'))
@@ -470,7 +475,7 @@ export function parseHandoffs(
       l
         .trim()
         .replace(/^\*\*|\*\*$/g, '')
-        .toLowerCase() === 'hand-off checklist:'
+        .toLowerCase() === heading
   );
   if (at < 0) return [];
   const items: string[] = [];
@@ -486,6 +491,20 @@ export function parseHandoffs(
     break;
   }
   return items;
+}
+
+// Unticked items of the newest "**Agent: PR ready**" comment's "Hand-off checklist:" block, as watch.jq `handoffs` reads them
+export function parseHandoffs(
+  comments: readonly (Dated & { body?: string | null })[] | null | undefined
+): string[] {
+  return uncheckedItems(comments, 'hand-off checklist:');
+}
+
+// Unticked items of the same comment's "After the merge, the agent checks:" block, as watch.jq `merge_checks` reads them
+export function parseMergeChecks(
+  comments: readonly (Dated & { body?: string | null })[] | null | undefined
+): string[] {
+  return uncheckedItems(comments, 'after the merge, the agent checks:');
 }
 
 /** When a person answered the agent: the newest comment's time when it is not the agent's (as watch.jq `answered`), else null */
@@ -664,7 +683,8 @@ const gapEntry = z.object({
   rows: z
     .array(z.string())
     .nullish()
-    .transform((v) => (v?.length ? v : undefined))
+    .transform((v) => (v?.length ? v : undefined)),
+  since: opt(z.string())
 });
 
 const nullable = <T extends z.ZodType>(schema: T) =>
@@ -1314,9 +1334,63 @@ const parseLive = (json: unknown): LiveState | undefined => {
   return { at: l.at, done: l.done === true, targets };
 };
 
+const APPLY_STATUSES: readonly WatchApplyItem['status'][] = [
+  'pending',
+  'applied',
+  'refused'
+];
+
+/** A parseable ISO time, else null */
+const isoTime = (v: unknown): string | null =>
+  typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : null;
+
+/** An apply item of a watch entry; one without a spec or a known status is dropped */
+const parseApplyItem = (raw: unknown): WatchApplyItem | null => {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
+    return null;
+  const i: Record<string, unknown> = { ...raw };
+  const status = APPLY_STATUSES.find((s) => s === i.status);
+  if (typeof i.spec !== 'string' || i.spec === '' || !status) return null;
+  return { spec: i.spec, status, outcome: text(i.outcome) };
+};
+
+/** A watch entry's `apply`; anything malformed reads as undefined, so it never breaks the entry */
+const parseWatchApply = (json: unknown): WatchApply | undefined => {
+  if (typeof json !== 'object' || json === null || Array.isArray(json))
+    return undefined;
+  const a: Record<string, unknown> = { ...json };
+  if (!Array.isArray(a.items)) return undefined;
+  return {
+    done: a.done === true,
+    invalid: text(a.invalid),
+    stoppedAt: isoTime(a.stoppedAt),
+    items: a.items
+      .map(parseApplyItem)
+      .filter((i): i is WatchApplyItem => i !== null)
+  };
+};
+
+/** A watch entry's `autoMerge` as far as the merge queue's refusal goes; undefined without one */
+const parseMergeQueue = (json: unknown): WatchMergeQueue | undefined => {
+  if (typeof json !== 'object' || json === null || Array.isArray(json))
+    return undefined;
+  const a: Record<string, unknown> = { ...json };
+  const removed: Record<string, unknown> | null =
+    typeof a.removed === 'object' && a.removed !== null
+      ? { ...a.removed }
+      : null;
+  const held = text(a.held);
+  if (!removed && !held?.startsWith('merge queue refused')) return undefined;
+  return {
+    reason: text(removed?.reason) ?? held ?? 'no reason given',
+    at: isoTime(removed?.at),
+    held
+  };
+};
+
 /**
  * A host's watch.json by ticket. An entry without a PR number or a known state is dropped alone;
- * a field of the wrong type reads as missing, and older entries lack `ci`, `threads`, `copilot`, `draft`, `mergeable`, `reviewNeeded`, `reviewPaths`, `reviewWhy`, `reviewDismissed` and `anyApprover`.
+ * a field of the wrong type reads as missing, and older entries lack `ci`, `threads`, `copilot`, `draft`, `mergeable`, `reviewNeeded`, `reviewPaths`, `reviewWhy`, `reviewDismissed`, `anyApprover`, `live`, `apply` and `autoMerge`.
  */
 export const parseWatch = (json: unknown): Map<string, WatchEntry> => {
   const entries = new Map<string, WatchEntry>();
@@ -1329,6 +1403,8 @@ export const parseWatch = (json: unknown): Map<string, WatchEntry> => {
     const state = WATCH_STATES.find((s) => s === e.state);
     if (pr === null || state === undefined) continue;
     const live = parseLive(e.live);
+    const apply = parseWatchApply(e.apply);
+    const mergeQueue = parseMergeQueue(e.autoMerge);
     entries.set(ticket, {
       pr,
       state,
@@ -1347,7 +1423,9 @@ export const parseWatch = (json: unknown): Map<string, WatchEntry> => {
         ? e.reviewPaths.filter((x): x is string => typeof x === 'string')
         : null,
       at: typeof e.at === 'string' ? e.at : null,
-      ...(live ? { live } : {})
+      ...(live ? { live } : {}),
+      ...(apply ? { apply } : {}),
+      ...(mergeQueue ? { mergeQueue } : {})
     });
   }
   return entries;
@@ -1388,6 +1466,22 @@ const parseDeskDeploy = (json: unknown): DeskDeploy | undefined => {
   };
 };
 
+/** The `nuc` of a deploy.json; anything without a phase reads as undefined, so it never breaks the record */
+const parseNucApply = (json: unknown): NucApply | undefined => {
+  if (typeof json !== 'object' || json === null || Array.isArray(json))
+    return undefined;
+  const e: Record<string, unknown> = { ...json };
+  const phase = text(e.phase);
+  if (phase === null) return undefined;
+  return {
+    sha: text(e.sha),
+    main: text(e.main),
+    at: isoTime(e.at),
+    phase,
+    reason: text(e.reason)
+  };
+};
+
 /**
  * A host's deploy.json. Anything that is not an object with a tag, a known phase and a time reads
  * as undefined; a field of the wrong type reads as missing.
@@ -1402,6 +1496,7 @@ export const parseDeploy = (json: unknown): DeployState | undefined => {
   if (tag === null || at === null || Number.isNaN(Date.parse(at)) || !phase)
     return undefined;
   const desk = parseDeskDeploy(e.desk);
+  const nuc = parseNucApply(e.nuc);
   return {
     tag,
     previous: text(e.previous),
@@ -1410,7 +1505,8 @@ export const parseDeploy = (json: unknown): DeployState | undefined => {
     phase,
     reason: text(e.reason),
     failed: text(e.failed),
-    ...(desk ? { desk } : {})
+    ...(desk ? { desk } : {}),
+    ...(nuc ? { nuc } : {})
   };
 };
 
