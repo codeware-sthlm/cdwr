@@ -222,6 +222,16 @@ describe('parseSuggested', () => {
       { date: '2026-10-28', kind: 'skipped', count: 5, text: '5 ideas open' }
     ],
     [
+      'a skip for every lane full',
+      'Suggested: 2026-10-28 · every lane full (open desk:5,admin:5,site:5,code:5)',
+      {
+        date: '2026-10-28',
+        kind: 'skipped',
+        count: 20,
+        text: 'every lane full (open desk:5,admin:5,site:5,code:5)'
+      }
+    ],
+    [
       'a failure said with claude',
       'Suggested: 2026-10-28 · claude failed',
       { date: '2026-10-28', kind: 'failed', text: 'claude failed' }
@@ -2216,7 +2226,25 @@ describe('parseSuggestNext', () => {
         hour: 6,
         open: 3,
         cards: 2,
+        lanes: null,
         text: 'due (open 3)'
+      }
+    ],
+    [
+      'a due with its lanes',
+      {
+        state: 'due',
+        next: '2026-11-22',
+        hour: 6,
+        open: 7,
+        cards: 8,
+        lanes: [
+          { lane: 'desk', open: 0, quota: 5 },
+          { lane: 'admin', open: 2, quota: 5 },
+          { lane: 'site', open: 5, quota: 5 },
+          { lane: 'code', open: 0, quota: 0 }
+        ],
+        text: 'due (want desk:5,admin:3,site:0,code:0; open desk:0,admin:2,site:5,code:5)'
       }
     ],
     [
@@ -2227,6 +2255,7 @@ describe('parseSuggestNext', () => {
         hour: 6,
         open: null,
         cards: null,
+        lanes: null,
         text: 'done today'
       }
     ],
@@ -2236,9 +2265,15 @@ describe('parseSuggestNext', () => {
         state: 'skipped',
         next: '2026-11-23',
         hour: 6,
-        open: 5,
+        open: 20,
         cards: 0,
-        text: 'skipped, 5 ideas open'
+        lanes: [
+          { lane: 'desk', open: 5, quota: 5 },
+          { lane: 'admin', open: 5, quota: 5 },
+          { lane: 'site', open: 5, quota: 5 },
+          { lane: 'code', open: 5, quota: 5 }
+        ],
+        text: 'skipped, every lane full (open desk:5,admin:5,site:5,code:5)'
       }
     ],
     [
@@ -2249,6 +2284,7 @@ describe('parseSuggestNext', () => {
         hour: 23,
         open: null,
         cards: null,
+        lanes: null,
         text: 'not before 23:00'
       }
     ],
@@ -2260,6 +2296,7 @@ describe('parseSuggestNext', () => {
         hour: 6,
         open: null,
         cards: null,
+        lanes: null,
         text: 'unavailable, Linear did not answer'
       }
     ],
@@ -2271,11 +2308,33 @@ describe('parseSuggestNext', () => {
         hour: 6,
         open: null,
         cards: null,
+        lanes: null,
         text: 'off'
       }
     ]
   ])('reads %s', (_name, value) => {
     expect(parseSuggestNext(value)).toEqual(value);
+  });
+
+  it('reads a row from before the lanes as having none', () => {
+    expect(
+      parseSuggestNext({
+        state: 'due',
+        next: '2026-11-22',
+        hour: 6,
+        open: 3,
+        cards: 2,
+        text: 'due (open 3)'
+      })
+    ).toEqual({
+      state: 'due',
+      next: '2026-11-22',
+      hour: 6,
+      open: 3,
+      cards: 2,
+      lanes: null,
+      text: 'due (open 3)'
+    });
   });
 
   const ok = {
@@ -2306,7 +2365,29 @@ describe('parseSuggestNext', () => {
       'a missing open count',
       { state: 'due', next: '2026-11-22', hour: 6, cards: null, text: 'due' }
     ],
-    ['a missing text', { ...ok, text: undefined }]
+    ['a missing text', { ...ok, text: undefined }],
+    [
+      'lanes without a read',
+      { ...ok, lanes: [{ lane: 'desk', open: 0, quota: 5 }] }
+    ],
+    [
+      'an unknown lane',
+      { ...ok, open: 1, cards: 1, lanes: [{ lane: 'cms', open: 1, quota: 5 }] }
+    ],
+    [
+      'a negative lane count',
+      {
+        ...ok,
+        open: 1,
+        cards: 1,
+        lanes: [{ lane: 'desk', open: -1, quota: 5 }]
+      }
+    ],
+    [
+      'a lane without a quota',
+      { ...ok, open: 1, cards: 1, lanes: [{ lane: 'desk', open: 1 }] }
+    ],
+    ['lanes that are not a list', { ...ok, open: 1, cards: 1, lanes: 'desk' }]
   ])('gives null for %s', (_name, value) => {
     expect(parseSuggestNext(value)).toBeNull();
   });

@@ -7,7 +7,7 @@ import {
 import { DAY_MS, dayKey, dayLabel } from '../format';
 import { type Model, agentState, ideaVerdict } from '../model';
 import type { DeskState } from '../state';
-import type { SuggestNext } from '../types';
+import { LANES, type Lane, type SuggestNext } from '../types';
 
 import { threadsOf } from './card-threads';
 import type { Press } from './needs-buttons';
@@ -52,7 +52,9 @@ export type ReelCard = {
   url: string;
   /** `ui` has before and after images, `code` a diff, `text` no row at all */
   kind: 'ui' | 'code' | 'text';
-  /** The area the card is about; null on a text card */
+  /** The lane the card belongs to; null on a text card and on a card from before the lanes */
+  lane: Lane | null;
+  /** The area an old card is about, from before the lanes; null on a text card and on a newer card */
   area: string | null;
   wild: boolean;
   /** Why it is worth doing, two lines at most; null on a text card */
@@ -133,6 +135,12 @@ export const threadOf = (
   return t ? { id: t.id, title: t.title, at: t.updated_at } : null;
 };
 
+/** The lane a card is in: its row's, else the ticket's `idea:<lane>` label; null for neither */
+const laneOf = (i: Issue, row: SuggestionCardRow | undefined): Lane | null =>
+  LANES.find((l) => l === row?.lane) ??
+  LANES.find((l) => i.labels.includes(`idea:${l}`)) ??
+  null;
+
 const cardOf = (
   i: Issue,
   row: SuggestionCardRow | undefined,
@@ -154,6 +162,7 @@ const cardOf = (
     return {
       ...base,
       kind: 'text',
+      lane: laneOf(i, row),
       area: null,
       wild: false,
       why: null,
@@ -165,6 +174,7 @@ const cardOf = (
   return {
     ...base,
     kind: row.kind === 'code' ? 'code' : 'ui',
+    lane: laneOf(i, row),
     area: row.area,
     wild: row.wild,
     why: row.why,
@@ -248,24 +258,33 @@ export const nextReelLine = (
         : dayLabel(next.next);
   const room =
     next.cards !== null && next.cards > 0 ? ` · up to ${next.cards} new` : '';
+  // Each lane's ideas against its quota, those with no quota left out
+  const lanes = next.lanes
+    ?.filter((l) => l.quota > 0)
+    .map((l) => `${l.lane} ${l.open}/${l.quota} · `)
+    .join('');
+  const line = (text: string): string => `${lanes ?? ''}${text}`;
   switch (next.state) {
     case 'off':
       return 'Suggestions are off';
     case 'unavailable':
       return 'Next reel unknown: Linear did not answer';
     case 'skipped': {
-      // The count is the morning's read: deciding ideas does not bring a reel before the next try
-      const open =
-        next.open === null
-          ? 'ideas were'
-          : `${next.open} ${next.open === 1 ? 'idea was' : 'ideas were'}`;
-      return `No new reel today: ${open} open at ${clock} · next try ${day} ${after}`;
+      // The fill is the morning's read: deciding ideas does not bring a reel before the next try
+      const open = next.lanes
+        ? 'every lane was full'
+        : next.open === null
+          ? 'ideas were open'
+          : `${next.open} ${next.open === 1 ? 'idea was' : 'ideas were'} open`;
+      return line(
+        `No new reel today: ${open} at ${clock} · next try ${day} ${after}`
+      );
     }
     case 'early':
     case 'due':
-      return `Next reel ${day} ${after}${room}`;
+      return line(`Next reel ${day} ${after}${room}`);
     case 'done':
-      return `Next reel ${day} ${after}`;
+      return line(`Next reel ${day} ${after}`);
   }
 };
 
@@ -299,6 +318,9 @@ export const reelStep = (
   const at = all.findIndex((c) => c.ticket === ticket);
   return all[at + step] ?? null;
 };
+
+/** The screenings panel's lane filter: one lane, or null for every card, old ones without a lane included */
+export type ScreeningLane = Lane | null;
 
 /** The screenings panel's filter: every card, or those still open, accepted or discarded */
 export const SCREENING_FILTERS = ['all', 'open', 'yes', 'no'] as const;
@@ -377,15 +399,17 @@ const outcomeOf = (card: ReelCard): string => {
 };
 
 /**
- * The screenings panel: the reel's cards grouped by day, newest first, those the filter keeps.
- * `today` is the reel's current day, `YYYY-MM-DD`.
+ * The screenings panel: the reel's cards grouped by day, newest first, those the filter and the lane
+ * keep. A card without a lane shows only when no lane is chosen. `today` is the reel's current
+ * day, `YYYY-MM-DD`.
  */
 export const screenings = (
   reel: Reel,
   filter: ScreeningFilter,
-  today: string
+  today: string,
+  lane: ScreeningLane = null
 ): Screenings => {
-  const all = reelOrder(reel);
+  const all = reelOrder(reel).filter((c) => lane === null || c.lane === lane);
   const counts: Record<ScreeningFilter, number> = {
     all: all.length,
     open: 0,

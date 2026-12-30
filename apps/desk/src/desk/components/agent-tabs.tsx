@@ -455,7 +455,7 @@ const timerGroups = (m: Model): [string, TimerRow[]][] => {
         [
           'Daily suggestion',
           'first idle run after 06:00',
-          'run.sh suggest_gate; AGENT_QUEUE_SUGGEST_DAYS between runs (0 switches it off), its own budget; five undecided ideas hold the next reel'
+          'run.sh suggest_gate; AGENT_QUEUE_SUGGEST_DAYS between runs (0 switches it off), its own budget; each lane is topped up to its quota, full lanes hold the next reel'
         ],
         [
           'Implementing session',

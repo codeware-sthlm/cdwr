@@ -48,7 +48,8 @@ const reelCard = (
   ticket,
   reel_on: day,
   kind: 'ui',
-  area: 'desk',
+  area: null,
+  lane: 'desk',
   wild: false,
   title: ticket,
   why: 'Why it is worth doing.',
@@ -203,7 +204,7 @@ const filledDesk = (): DeskState => {
       }),
       reelCard('COD-53', today, {
         kind: 'code',
-        area: 'shared',
+        lane: 'code',
         wild: true,
         title: 'One helper for the bucket URL',
         why: 'Two places build the same URL by hand.',

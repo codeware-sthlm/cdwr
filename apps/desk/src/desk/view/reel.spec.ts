@@ -30,7 +30,8 @@ const row = (
   ticket,
   reel_on: '2026-10-29',
   kind: 'ui',
-  area: 'desk',
+  area: null,
+  lane: 'desk',
   wild: false,
   title: `Card of ${ticket}`,
   why: 'Because',
@@ -88,12 +89,50 @@ describe('reelOf', () => {
       ticket: 'COD-50',
       title: 'Title of COD-50',
       kind: 'ui',
-      area: 'desk',
+      lane: 'desk',
+      area: null,
       wild: true,
       before: `${BUCKET}/2026-10-29/COD-50-before.png`,
       after: null,
       state: { kind: 'deciding' }
     });
+  });
+
+  it('reads the lane of a card, and the area of an old one that has none', () => {
+    const r = reel([
+      row('COD-50', { lane: 'admin' }),
+      row('COD-52', { lane: null, area: 'cms' }),
+      row('COD-51', { lane: 'elsewhere' })
+    ]);
+    const card = (ticket: string) =>
+      [...r.today, ...r.earlier].find((c) => c.ticket === ticket);
+    expect(card('COD-50')).toMatchObject({ lane: 'admin', area: null });
+    expect(card('COD-52')).toMatchObject({ lane: null, area: 'cms' });
+    expect(card('COD-51')?.lane).toBeNull();
+    expect(card('COD-53')).toMatchObject({ lane: null, area: null });
+  });
+
+  it('falls back to the ticket idea label for the lane, and a row lane wins', () => {
+    const s = desk([
+      row('COD-50', { lane: 'desk' }),
+      row('COD-52', { lane: null, area: 'cms' })
+    ]);
+    s.data.ideas = (s.data.ideas ?? []).map((i) =>
+      i.id === 'COD-50' || i.id === 'COD-52' || i.id === 'COD-53'
+        ? { ...i, labels: [...i.labels, 'idea:admin'] }
+        : i
+    );
+    const r = reelOf(model(s, NOW), s, NOW);
+    const card = (ticket: string) =>
+      [...r.today, ...r.earlier].find((c) => c.ticket === ticket);
+    expect(card('COD-53')).toMatchObject({ kind: 'text', lane: 'admin' });
+    expect(card('COD-52')?.lane).toBe('admin');
+    expect(card('COD-50')?.lane).toBe('desk');
+    const tickets = screenings(r, 'all', '2026-10-29', 'admin').days.flatMap(
+      (d) => d.rows.map((x) => x.ticket)
+    );
+    expect(tickets).toContain('COD-53');
+    expect(tickets).not.toContain('COD-50');
   });
 
   it('shows an open idea without a card as a text card on the day it was filed', () => {
@@ -216,6 +255,28 @@ describe('filmstrip', () => {
     expect(strip.cards.every((c) => c.day === '2026-10-28')).toBe(true);
     expect(strip.cards.length).toBeGreaterThan(0);
     expect(strip.rest.every((c) => c.day !== '2026-10-28')).toBe(true);
+  });
+
+  it('keeps the cards of the lane, with the status filter, and none without a lane', () => {
+    const l = reel([
+      row('COD-50', { lane: 'admin' }),
+      row('COD-52', { lane: 'desk' }),
+      row('COD-51', { lane: null, area: 'cms' })
+    ]);
+    const tickets = (s: ReturnType<typeof screenings>) =>
+      s.days.flatMap((d) => d.rows.map((x) => x.ticket));
+    expect(tickets(screenings(l, 'all', '2026-10-29', 'admin'))).toEqual([
+      'COD-50'
+    ]);
+    expect(screenings(l, 'all', '2026-10-29', 'admin').counts.all).toBe(1);
+    expect(tickets(screenings(l, 'yes', '2026-10-29', 'desk'))).toEqual([
+      'COD-52'
+    ]);
+    expect(tickets(screenings(l, 'no', '2026-10-29', 'desk'))).toEqual([]);
+    expect(tickets(screenings(l, 'all', '2026-10-29', 'site'))).toEqual([]);
+    expect(tickets(screenings(l, 'all', '2026-10-29', null))).toContain(
+      'COD-51'
+    );
   });
 
   it('is empty for an empty reel', () => {
@@ -408,6 +469,7 @@ describe('nextReelLine', () => {
     hour: 6,
     open: null,
     cards: null,
+    lanes: null,
     text: 'due',
     ...over
   });
@@ -485,6 +547,60 @@ describe('nextReelLine', () => {
     ).toBe(
       `No new reel today: ideas were open at 06:00 · next try ${dayLabel('2026-11-02')} after 06:00`
     );
+  });
+
+  it('says every lane was full on a skipped day with lanes', () => {
+    expect(
+      nextReelLine(
+        next({
+          state: 'skipped',
+          next: '2026-10-30',
+          open: 15,
+          cards: 0,
+          lanes: [
+            { lane: 'desk', open: 5, quota: 5 },
+            { lane: 'admin', open: 5, quota: 5 },
+            { lane: 'site', open: 5, quota: 5 },
+            { lane: 'code', open: 0, quota: 0 }
+          ]
+        }),
+        NOW
+      )
+    ).toBe(
+      'desk 5/5 · admin 5/5 · site 5/5 · No new reel today: every lane was full at 06:00 · next try tomorrow after 06:00'
+    );
+  });
+
+  it('puts each lane against its quota before the line, leaving out a lane with no quota', () => {
+    expect(
+      nextReelLine(
+        next({
+          open: 7,
+          cards: 8,
+          lanes: [
+            { lane: 'desk', open: 3, quota: 5 },
+            { lane: 'admin', open: 5, quota: 5 },
+            { lane: 'site', open: 0, quota: 5 },
+            { lane: 'code', open: 4, quota: 0 }
+          ]
+        }),
+        NOW
+      )
+    ).toBe(
+      'desk 3/5 · admin 5/5 · site 0/5 · Next reel today after 06:00 · up to 8 new'
+    );
+    expect(
+      nextReelLine(
+        next({
+          state: 'done',
+          next: '2026-10-30',
+          open: 0,
+          cards: 0,
+          lanes: [{ lane: 'desk', open: 0, quota: 5 }]
+        }),
+        NOW
+      )
+    ).toBe('desk 0/5 · Next reel tomorrow after 06:00');
   });
 
   it('says when the suggestions are off', () => {

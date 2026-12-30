@@ -58,15 +58,21 @@ describe('CinemaPage', () => {
         state: 'skipped',
         next: '2026-10-30',
         hour: 6,
-        open: 5,
+        open: 20,
         cards: 0,
-        text: 'skipped, 5 ideas open'
+        lanes: [
+          { lane: 'desk', open: 5, quota: 5 },
+          { lane: 'admin', open: 5, quota: 5 },
+          { lane: 'site', open: 5, quota: 5 },
+          { lane: 'code', open: 5, quota: 5 }
+        ],
+        text: 'skipped, every lane full (open desk:5,admin:5,site:5,code:5)'
       }
     };
     mount(s);
     expect(
       screen.getByText(
-        'No new reel today: 5 ideas were open at 06:00 · next try tomorrow after 06:00'
+        'desk 5/5 · admin 5/5 · site 5/5 · code 5/5 · No new reel today: every lane was full at 06:00 · next try tomorrow after 06:00'
       )
     ).not.toBeNull();
     expect(screen.getByText('Nothing on screen today')).not.toBeNull();

@@ -17,6 +17,7 @@ import type {
   Idea,
   Job,
   JobHost,
+  LaneFill,
   LiveState,
   LiveTarget,
   NotifyDial,
@@ -33,6 +34,7 @@ import type {
   ViewIssue,
   WatchEntry
 } from './types';
+import { LANES } from './types';
 
 // Line and description parsers for the queue_state, runs and usage text. Nothing here touches the DOM.
 
@@ -208,7 +210,7 @@ const between = (line: string, open: string, close: string): string => {
 };
 
 // Suggested (COD-579): run.sh `suggested_line`, "YYYY-MM-DD · <n> idea(s)" with an optional ", then
-// claude failed" or ", then stopped at the budget", "<n> ideas open", "nothing today", "stopped at the
+// claude failed" or ", then stopped at the budget", "<n> ideas open" or "every lane full (open desk:5,...)", "nothing today", "stopped at the
 // budget", "failed" or "no verdict". The old "COD-123 <title>" and "COD-123 still open" still read, for
 // rows stored before the reel. Linear may wrap ids in mention tags.
 export function parseSuggested(
@@ -241,6 +243,17 @@ export function parseSuggested(
   const skipped = /^(\d+) ideas open$/.exec(rest);
   if (skipped)
     return { date, kind: 'skipped', count: Number(skipped[1]), text: rest };
+  // Every lane full: the count is the ideas open in all of them
+  const full = /^every lane full \(open ((?:[a-z]+:\d+,?)+)\)$/.exec(rest);
+  if (full)
+    return {
+      date,
+      kind: 'skipped',
+      count: full[1]
+        .split(',')
+        .reduce((sum, lane) => sum + Number(lane.split(':')[1]), 0),
+      text: rest
+    };
   const id = /^[A-Z]+-\d+/.exec(rest)?.[0];
   if (id && /still open$/.test(rest))
     return { date, kind: 'open', ticket: id, text: rest };
@@ -294,11 +307,27 @@ export function parseDevlogNext(value: unknown): DevlogNext | null {
   return { state, next: isDate ? next : null, hour, text };
 }
 
-// The scheduler's `suggest_next` column: {state, next, hour, open, cards, text}; anything else is null
+// A lane's open ideas against its quota
+const isLaneFill = (v: unknown): v is LaneFill => {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const { lane, open, quota } = v as Record<string, unknown>;
+  return (
+    LANES.some((l) => l === lane) &&
+    typeof open === 'number' &&
+    Number.isInteger(open) &&
+    open >= 0 &&
+    typeof quota === 'number' &&
+    Number.isInteger(quota) &&
+    quota >= 0
+  );
+};
+
+// The scheduler's `suggest_next` column: {state, next, hour, open, cards, lanes, text}; anything else is
+// null. A row from before the lanes has none, which reads as null.
 export function parseSuggestNext(value: unknown): SuggestNext | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     return null;
-  const { state, next, hour, open, cards, text } = value as Record<
+  const { state, next, hour, open, cards, lanes, text } = value as Record<
     string,
     unknown
   >;
@@ -318,8 +347,23 @@ export function parseSuggestNext(value: unknown): SuggestNext | null {
   // Both come from one read of Linear: a count, or neither
   if (!isCountOrNull(open) || !isCountOrNull(cards)) return null;
   if ((open === null) !== (cards === null)) return null;
+  // One entry per lane, only with a read
+  let fills: LaneFill[] | null = null;
+  if (lanes !== undefined && lanes !== null) {
+    if (open === null || !Array.isArray(lanes) || !lanes.every(isLaneFill))
+      return null;
+    fills = lanes;
+  }
   if (typeof text !== 'string') return null;
-  return { state, next: isDate ? next : null, hour, open, cards, text };
+  return {
+    state,
+    next: isDate ? next : null,
+    hour,
+    open,
+    cards,
+    lanes: fills,
+    text
+  };
 }
 
 // The `devlog` column, "YYYY-MM-DD · <outcome>"; null when empty or not that shape
