@@ -2792,6 +2792,7 @@ if ! $check; then
   implement_drift
   # After the watch, which stores each list at its merge
   apply_lists
+  docs_sync
   err="$(watch_renovate)" || { note "warn: renovate watch failed (${err:-unknown})"; record warn "" "renovate watch failed: ${err:-unknown}"; }
   # Same rule: a failure is a warn, never a stop
   err="$(close_parents)" || { note "warn: parent close failed (${err:-unknown})"; record warn "" "parent close failed: ${err:-unknown}"; }
