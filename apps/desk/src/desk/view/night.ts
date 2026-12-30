@@ -24,13 +24,18 @@ export const nightWindow = (now: Date): Span => ({
   end: now.getTime()
 });
 
-/** When a row last moved inside the window: its newest bar start or Done, or null when it only sat */
-const movedAt = (r: FlowRow, w: Span): number | null => {
-  const times = [
-    ...r.bars.map((b) => b.start).filter((t) => t > w.start),
-    ...(r.done === null ? [] : [r.done])
-  ];
-  return times.length ? Math.max(...times) : null;
+/** When each ticket last started a phase inside the window, `done`, `closed` and `left` included */
+const movedAt = (
+  segments: readonly FlowSegmentRow[],
+  w: Span
+): Map<string, number> => {
+  const moved = new Map<string, number>();
+  for (const s of segments) {
+    const t = Date.parse(s.started_at);
+    if (t >= w.start && t <= w.end)
+      moved.set(s.ticket, Math.max(t, moved.get(s.ticket) ?? t));
+  }
+  return moved;
 };
 
 /** Tickets that moved in the window, as the Flow timeline has them, the latest move first */
@@ -39,10 +44,11 @@ export const nightRows = (
   now: Date
 ): FlowRow[] => {
   const w = nightWindow(now);
+  const moved = movedAt(segments, w);
   return timelineRows(segments, now, w)
     .flatMap((r) => {
-      const at = movedAt(r, w);
-      return at === null ? [] : [{ r, at }];
+      const at = moved.get(r.ticket);
+      return at === undefined ? [] : [{ r, at }];
     })
     .sort((a, b) => b.at - a.at || a.r.ticket.localeCompare(b.r.ticket))
     .map(({ r }) => r);

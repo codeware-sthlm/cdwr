@@ -52,8 +52,24 @@ describe('nightRows', () => {
     seg('COD-3', 'working', 30, 20),
     seg('COD-3', 'done', 20, null),
     // Queued since before the window, never moved in it
-    seg('COD-4', 'queued', 40, null)
+    seg('COD-4', 'queued', 40, null),
+    // Closed inside the window: a move with no bar of its own
+    seg('COD-5', 'review', 30, 1),
+    seg('COD-5', 'closed', 1, null),
+    // Moved exactly at the window's start
+    seg('COD-6', 'queued', 20, 12),
+    seg('COD-6', 'working', 12, 11),
+    seg('COD-6', 'left', 11, null)
   ];
+
+  it('counts a close and a move at the window start as moves', () => {
+    expect(nightRows(segments, NOW).map((r) => r.ticket)).toEqual([
+      'COD-5',
+      'COD-1',
+      'COD-2',
+      'COD-6'
+    ]);
+  });
 
   it('clips bars at the window edges', () => {
     const row = nightRows(segments, NOW).find((r) => r.ticket === 'COD-1');
@@ -83,10 +99,10 @@ describe('nightRows', () => {
   });
 
   it('drops a ticket before the window or one that only sat in it, the latest move first', () => {
-    expect(nightRows(segments, NOW).map((r) => r.ticket)).toEqual([
-      'COD-1',
-      'COD-2'
-    ]);
+    const tickets = nightRows(segments, NOW).map((r) => r.ticket);
+    expect(tickets).not.toContain('COD-3');
+    expect(tickets).not.toContain('COD-4');
+    expect(tickets.indexOf('COD-1')).toBeLessThan(tickets.indexOf('COD-2'));
   });
 });
 
