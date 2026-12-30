@@ -2011,6 +2011,23 @@ def ticket_gaps($now; $watch):
                    + " for \($sha), redeploy or revert, then clear agent:review from \($t)"
                  end)
       else empty end,
+      # A list that stopped (an item refused, or the list invalid) while what stopped it is still open
+      # in the PR-ready comment; a drop or a retry that applies it closes it
+      (($w.apply // null) as $a
+       | if $a != null and $a.done == true then
+           ([ ($a.items // [])[] | select(.status == "refused") ] | first) as $r
+           | [ apply_items[] | select(.checked or .dropped | not) ] as $open_items
+           | (if $a.invalid != null then $open_items
+              elif $r != null then [ $open_items[] | select(.spec == $r.spec) ]
+              else [] end) as $stuck
+           | if ($stuck | length) > 0
+             then gap($t; "apply-stopped";
+                      if $a.invalid != null then "\($t)'s apply list was not applied: \($a.invalid)"
+                      else "\($t)'s apply list stopped at \($r.spec): \(($r.outcome // "") | sub("^refused: "; ""))" end;
+                      "Fix the cause or do it by hand, then drop the item on \($t)'s PR-ready comment")
+               + { since: ($a.stoppedAt // $w.mergedAt // null) }
+             else empty end
+         else empty end),
       if $w.state == "closed" and $lab == "agent:review" and $open
       then gap($t; "closed-pr"; "\($t) is agent:review but its PR was closed without merging";
                "Reopen the PR, or relabel \($t)") else empty end,
