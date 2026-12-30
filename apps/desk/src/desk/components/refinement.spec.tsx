@@ -76,7 +76,54 @@ describe('RefinementPage', () => {
       container.querySelector(`[data-run="${run}"]`)?.textContent;
     expect(text('at')).toContain('Last run');
     expect(text('read')).toBe('4 tickets read');
-    expect(text('proposals')).toBe('6 proposals');
+    expect(text('proposals')).toBe('4 of 6 proposals open');
+  });
+
+  it('says the proposals are all answered once none is open', () => {
+    const data = refinement();
+    data.latest = data.latest && {
+      ...data.latest,
+      proposals: [REFINE_APPLIED, REFINE_DISMISSED]
+    };
+    const { container } = mountPage(
+      refinementView(data, refineDismissals(), ALL, NOW)
+    );
+    expect(container.querySelector('[data-run="proposals"]')?.textContent).toBe(
+      '2 proposals, all answered'
+    );
+  });
+
+  it('says there are no proposals when the run made none', () => {
+    const data = refinement();
+    data.latest = data.latest && { ...data.latest, proposals: [] };
+    const { container } = mountPage(
+      refinementView(data, refineDismissals(), ALL, NOW)
+    );
+    expect(container.querySelector('[data-run="proposals"]')?.textContent).toBe(
+      'No proposals'
+    );
+  });
+
+  it("shows where each row's proposals stand: open, the state that matters most, or nothing", () => {
+    const proposals = (state: string | null) => {
+      const data = refinement();
+      if (state !== null)
+        data.accepts = data.accepts.map((a) =>
+          a.finding_id === REFINE_REFUSED.id ? { ...a, state, note: null } : a
+        );
+      const { container } = mountPage(
+        refinementView(data, refineDismissals(), ALL, NOW)
+      );
+      const cell = (ticket: string) =>
+        container.querySelector(`[data-proposals="${ticket}"]`)?.textContent;
+      const texts = ['COD-1', 'COD-2', 'COD-4', 'COD-5'].map(cell);
+      cleanup();
+      return texts;
+    };
+    expect(proposals(null)).toEqual(['2 open', '1 open', 'dismissed', '']);
+    // A draft waits for his yes on the ticket, before the applied cancel beside it
+    expect(proposals('drafted')[1]).toBe('draft posted');
+    expect(proposals('applied')[1]).toBe('applied');
   });
 
   it('draws a ranked row per ticket with its score, change and a bar per part', () => {
