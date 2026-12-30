@@ -119,10 +119,11 @@ at most every 10 minutes, `docs_sync` in `apply.sh` decides whether the checkout
 import into the `cdwr-io` tenant in production:
 
 - It reads the commit the machines of `cdwr-cms` run from `tenant_state` (the platform step's
-  `GIT_SHA` of each started machine) and waits while it isn't read, runs on two commits, or isn't
-  in the checkout.
+  `GIT_SHA` of each started machine) and waits while it isn't read, a machine's is missing, the
+  machines run two commits, or it isn't in the checkout.
 - It is due when `docs.manifest.json`, a file the manifest names or the import code
-  (`libs/shared/util/docs`, `apps/cms/src/utils/docs-sync.ts`) changed between the last import and
+  (`libs/shared/util/docs`, `libs/app-cms/feature/docs-import`, `apps/cms/src/utils/docs-sync.ts`,
+  `tools/cdwr/src/commands/docs`) changed between the last import and
   the checkout's HEAD. An image a doc links to is not followed on its own. With no last import, the first tick is due.
 - It waits while `apps/cms/src/migrations` differs between the live commit and HEAD: the import runs
   the checkout's cms code against the production database, so a schema change has to be deployed first.
