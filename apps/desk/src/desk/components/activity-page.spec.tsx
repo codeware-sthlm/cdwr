@@ -110,7 +110,8 @@ describe('ActivityPage tabs', () => {
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((t) => t.getAttribute('data-tab'))).toEqual([
       'activity',
-      'notices'
+      'notices',
+      'night'
     ]);
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
   });

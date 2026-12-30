@@ -553,13 +553,14 @@ export const guardOf = (value: unknown): string | null | undefined => {
 };
 
 /** The Activity page's tabs, in order */
-export const ACTIVITY_TABS = ['activity', 'notices'] as const;
+export const ACTIVITY_TABS = ['activity', 'notices', 'night'] as const;
 
 export type ActivityTab = (typeof ACTIVITY_TABS)[number];
 
 export const ACTIVITY_TAB_TITLE: Record<ActivityTab, string> = {
   activity: 'Activity',
-  notices: 'Notices'
+  notices: 'Notices',
+  night: 'Night'
 };
 
 export const isActivityTab = (value: unknown): value is ActivityTab =>
