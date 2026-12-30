@@ -659,7 +659,7 @@ const NEEDS_KIND: Record<WaitRow['kind'], NeedsKind> = {
 
 const needsAction = (r: WaitRow): NeedsAction => {
   const open = { kind: 'open', label: 'Open', target: r.url } as const;
-  // A gate:rerun question or request whose checks failed: Rerun first, answering stays a click away
+  // A gate:rerun question or request whose checks failed: Rerun, which answers the question
   if (r.rerun !== null) return { kind: 'rerun', label: 'Rerun', target: r.id };
   switch (r.kind) {
     case 'review':
@@ -719,13 +719,11 @@ export const needsRowsOf = (waits: readonly WaitRow[]): NeedsRow[] =>
       kind: NEEDS_KIND[r.kind],
       ageMs: r.age === null ? null : r.age * 6e4,
       action,
+      // A rerun answers its gate:rerun question too (run.sh rerun_answer_pass), so it has no Answer
       secondary:
         action.kind === 'open'
           ? null
-          : // A rerun's question is still answered in Linear
-            action.kind === 'rerun' && r.kind === 'question'
-            ? { kind: 'answer', label: 'Answer', target: r.url }
-            : { kind: 'open', label: 'Open', target: r.url },
+          : { kind: 'open', label: 'Open', target: r.url },
       pr: r.pr,
       before: r.before,
       snooze:

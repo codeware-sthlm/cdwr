@@ -247,16 +247,19 @@ const buttonOf = (
     case 'label':
       return labelButton(m, state, row, now);
     case 'rerun': {
-      // The watch's live hold of the PR the Rerun sends to; without one the row offers its second way
+      // The watch's live hold of the PR the Rerun sends to; without one a question is answered in
+      // Linear, and anything else offers its second way
       const watched = watchedPr(m, row);
       if (!watched)
-        return row.secondary
-          ? buttonOf(m, state, row, row.secondary, now)
-          : {
-              label: 'Open',
-              press: openPress(row, action.target),
-              disabled: false
-            };
+        return row.kind === 'question' && row.secondary
+          ? link('Answer', row.secondary.target)
+          : row.secondary
+            ? buttonOf(m, state, row, row.secondary, now)
+            : {
+                label: 'Open',
+                press: openPress(row, action.target),
+                disabled: false
+              };
       return phonePrButton(
         m,
         state,
