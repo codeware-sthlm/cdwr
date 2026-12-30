@@ -5,6 +5,12 @@
   "projectType": "library",
   "tags": ["scope:shared", "type:feature", "domain:apps"],
   "targets": {
+    "typecheck": {
+      "metadata": {
+        "description": "Type-check the Infisical lib and its specs"
+      },
+      "command": "tsc -p libs/shared/feature/infisical/tsconfig.lib.json --noEmit && tsc -p libs/shared/feature/infisical/tsconfig.spec.json --noEmit"
+    },
     "integration-test": {
       "executor": "nx:run-commands",
       "cache": true,
