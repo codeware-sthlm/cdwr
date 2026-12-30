@@ -241,7 +241,11 @@ export const loopsOf = (
       return;
     }
     // The apply items a stopped list holds up are the apply-stopped loop's
-    const open = r.kind === 'hand-offs' ? openHandoffs(m, r.id, stopped) : null;
+    // only on a ticket with a stopped list; any other hand-off row keeps its own line
+    const open =
+      r.kind === 'hand-offs' && stopped.some((g) => g.ticket === r.id)
+        ? openHandoffs(m, r.id, stopped)
+        : null;
     if (open === 0) return;
     const kind = ROW_KIND[r.kind];
     (r.kind === 'approved' ? watching : waiting).push({
