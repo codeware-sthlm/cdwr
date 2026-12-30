@@ -177,20 +177,28 @@ export const PrPill = ({
   details,
   x,
   now,
+  title,
+  ageClassName,
   children
 }: {
   m: Pick<Model, 'agentPrs'>;
   details: ReadonlyMap<string, Detail>;
   x: { ticket: string; pr?: PrRef | null };
   now: Date;
+  /** The pill's tooltip */
+  title?: string;
+  /** How the age reads where no parent styles it */
+  ageClassName?: string;
   children?: ReactNode;
 }) => {
   const { tone, text, age } = prPillData(m, details, x, now);
   return (
     <>
-      <StatusBadge tone={PILL_TONE[tone]}>{text}</StatusBadge>
+      <StatusBadge tone={PILL_TONE[tone]} title={title}>
+        {text}
+      </StatusBadge>
       {children}
-      {age === null ? null : <time>{age}</time>}
+      {age === null ? null : <time className={ageClassName}>{age}</time>}
     </>
   );
 };

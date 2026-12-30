@@ -21,12 +21,15 @@ const badge = cva('', {
 /** A ticket's status, a PR's state or a row's kind, as a pill in the tone of what it says */
 export const StatusBadge = ({
   tone,
+  title,
   children
 }: {
   tone: StatusTone;
+  /** The tooltip */
+  title?: string;
   children: ReactNode;
 }) => (
-  <Badge variant="muted" className={badge({ tone })}>
+  <Badge variant="muted" className={badge({ tone })} title={title}>
     {children}
   </Badge>
 );

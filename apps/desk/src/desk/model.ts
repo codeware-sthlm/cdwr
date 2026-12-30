@@ -1262,6 +1262,10 @@ export const parentChain = (
   return out;
 };
 
+/** Every node of the tree at any depth, parents before their children */
+export const treeNodes = (tree: readonly QueueTreeNode[]): QueueTreeNode[] =>
+  tree.flatMap((node) => [node, ...treeNodes(node.children)]);
+
 /** A real gap, not a candidate to check */
 export const isRealGap = (g: QueueGap): boolean => !g.candidate;
 
@@ -1275,7 +1279,7 @@ export const treeGapped = (tree: readonly QueueTreeNode[]): number =>
     0
   );
 
-/** PR number -> ticket, for every ticket the queue view names with a PR, as `prOf` resolves it */
+/** PR number -> ticket, for every entry with a PR (the queue view's tables, then the tree's nodes), as `prOf` resolves it; the first entry wins */
 export const ticketsByPr = (
   details: ReadonlyMap<string, Detail>,
   entries: readonly { ticket: string; pr?: PrRef | null }[]
@@ -1573,7 +1577,9 @@ export const model = (
     ...(v ? v.parked : []),
     ...(v ? v.next : []),
     ...before,
-    ...toLabel
+    ...toLabel,
+    // Last: the Tickets tree's rows show the same pill as the queue's
+    ...(v ? treeNodes(v.tree) : [])
   ]);
   const nucView = host
     ? {
