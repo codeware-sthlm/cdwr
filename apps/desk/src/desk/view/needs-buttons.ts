@@ -145,9 +145,7 @@ const rerunState = (
   const settling =
     sent?.state === 'applied' &&
     (sent.at === null || now - Date.parse(sent.at) < RERUN_SETTLE_MS) &&
-    (entry?.state === 'failing' ||
-      entry?.ci === 'FAILURE' ||
-      entry?.ci === 'ERROR');
+    (entry?.ci === 'FAILURE' || entry?.ci === 'ERROR');
   if (
     sent?.state === 'applied' &&
     (!entry || awaitsWatch(sent, entry) || settling)

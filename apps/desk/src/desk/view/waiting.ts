@@ -78,12 +78,16 @@ export type WaitRow = {
   rerun: { host: string; pr: number } | null;
 };
 
-/** Checks failed on the watched PR's head; a conflict beats failing checks, as in the watch: they are stale and the rebase reruns them */
+/**
+ * Checks failed on the watched PR's head, read from `ci` alone: the watch freezes `state` while
+ * the ticket is outside review, so a `failing` state can outlive a green rerun. A conflict beats
+ * failing checks, as in the watch: they are stale and the rebase reruns them
+ */
 export const ciFailed = (e: WatchEntry | undefined): boolean =>
   e !== undefined &&
   e.conflicting !== true &&
   e.state !== 'conflicting' &&
-  (e.state === 'failing' || e.ci === 'FAILURE' || e.ci === 'ERROR');
+  (e.ci === 'FAILURE' || e.ci === 'ERROR');
 
 /** The Rerun a gate:rerun question or request offers: the watch's live hold of the ticket's PR while its checks failed; null otherwise, so the row keeps its usual button */
 export const gateRerun = (
