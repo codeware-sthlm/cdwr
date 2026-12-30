@@ -63,7 +63,11 @@ test('the header and the ranked rows read from the newest run', async ({
   await page.goto('/#/refinement');
   await expect(page.locator('[data-run="read"]')).toHaveText('4 tickets read');
   await expect(page.locator('[data-run="proposals"]')).toHaveText(
-    '6 proposals'
+    '4 of 6 proposals open'
+  );
+  // COD-4's only proposal was dismissed, so its row says so rather than a bare count
+  await expect(page.locator('[data-proposals="COD-4"]')).toHaveText(
+    'dismissed'
   );
   const rows = page.locator('main#refinement [data-ticket]');
   await expect(rows.locator('.score')).toHaveText([
