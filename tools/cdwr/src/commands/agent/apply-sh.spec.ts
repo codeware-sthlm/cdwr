@@ -1277,6 +1277,7 @@ describe('apply.sh docs import', () => {
     'docs_sync_files',
     'docs_sync_live',
     'docs_sync_due',
+    'docs_sync_kill',
     'docs_sync_cdwr',
     'docs_sync_outcome',
     'docs_sync'
@@ -1356,6 +1357,7 @@ describe('apply.sh docs import', () => {
       [
         '#!/bin/sh',
         `echo "$*" >> "${home}/node.calls"`,
+        `if [ -e "${home}/node.hang" ]; then sleep 30 & echo $! > "${home}/child.pid"; wait; fi`,
         'case "$*" in',
         `  *--dry-run*) cat "${home}/dry.json" ;;`,
         `  *) cat "${home}/real.json" ;;`,
@@ -1472,6 +1474,11 @@ describe('apply.sh docs import', () => {
       expect(due(c0, c0)).toBe(`due ${c1}`);
     });
 
+    it('is due when a file under the docs library changed', () => {
+      const [c0, c1] = mkRepo([{ 'libs/shared/util/docs/src/x.ts': 'x' }]);
+      expect(due(c0, c0)).toBe(`due ${c1}`);
+    });
+
     it('waits when a migration differs between live and HEAD', () => {
       const [c0] = mkRepo([{ 'apps/cms/src/migrations/x.ts': 'x' }]);
       expect(due(c0, '')).toMatch(/^wait .*migration/);
@@ -1484,12 +1491,52 @@ describe('apply.sh docs import', () => {
       ['planned', '{"ok":true,"dryRun":true}', 'planned'],
       ['done', '{"ok":true,"result":{}}', 'done'],
       ['failed', '{"ok":false,"error":{"message":"a\\nb"}}', 'failed a b'],
-      ['empty', '', 'failed cdwr printed nothing or timed out']
+      ['empty', '', 'failed cdwr printed nothing'],
+      [
+        'partly written',
+        '{"ok":false,"result":{"summary":"2 of 5 pages written"}}',
+        'failed partly written: 2 of 5 pages written'
+      ],
+      [
+        'a github token',
+        `{"ok":false,"error":{"message":"bad ghp_${'a'.repeat(30)} here"}}`,
+        'failed bad (withheld) here'
+      ],
+      [
+        'a database url',
+        '{"ok":false,"error":{"message":"cannot reach postgres://user:pw@host/db now"}}',
+        'failed cannot reach (withheld) now'
+      ],
+      [
+        'a fly token',
+        '{"ok":false,"error":{"message":"auth FlyV1 xyz failed"}}',
+        'failed auth (withheld) failed'
+      ]
     ])('%s', (_name, json, expected) => {
       write(home, 'in.json', json);
       const r = run(['docs_sync_outcome "$(cat "$HOME_DIR/in.json")"']);
       expect(r.stdout.trim()).toBe(expected);
     });
+  });
+
+  describe('docs_sync_cdwr', () => {
+    it('kills the whole tree and prints a timeout on the deadline', () => {
+      write(home, 'node.hang', '');
+      const r = run([
+        'AGENT_QUEUE_DOCS_DEADLINE=1',
+        'docs_sync_cdwr --dry-run',
+        'sleep 1',
+        'kill -0 "$(cat "$HOME_DIR/child.pid")" 2>/dev/null; print -r -- "alive=$?"'
+      ]);
+      const out = r.stdout.trim().split('\n');
+      expect(JSON.parse(out[0])).toEqual({
+        ok: false,
+        error: {
+          message: 'timed out after 1s, killed; a write may have committed'
+        }
+      });
+      expect(out[1]).not.toBe('alive=0');
+    }, 15_000);
   });
 
   describe('docs_sync', () => {
@@ -1560,19 +1607,108 @@ describe('apply.sh docs import', () => {
       expect(state().last).toBeUndefined();
     });
 
-    it('does not retry the same failed commit within the retry window', () => {
+    it('holds every import within the retry window, even for a new head', () => {
       const { c0, c1 } = setup();
       const at = now() - 700;
       write(
         home,
         'docs-sync.json',
-        JSON.stringify({ checkedAt: at, last: c0, failed: c1, failedAt: at })
+        JSON.stringify({
+          checkedAt: at,
+          last: c0,
+          failed: 'f'.repeat(40),
+          failedAt: at,
+          failedWhy: 'boom'
+        })
       );
       sync();
+      expect(c1).not.toBe('f'.repeat(40));
       expect(file('node.calls')).toBeNull();
       expect(file('notice.log')).toBeNull();
-      expect(state().failed).toBe(c1);
+      expect(state().failed).toBe('f'.repeat(40));
       expect(state().failedAt).toBe(at);
+    });
+
+    it('fails a real write after a planned dry run with one action notice', () => {
+      const { c1 } = setup();
+      write(home, 'dry.json', '{"ok":true,"dryRun":true}');
+      write(
+        home,
+        'real.json',
+        '{"ok":false,"result":{"summary":"2 of 5 pages written"}}'
+      );
+      sync();
+      expect(lines('node.calls')).toHaveLength(2);
+      const s = state();
+      expect(s.failed).toBe(c1);
+      expect(s.failedWhy).toBe('partly written: 2 of 5 pages written');
+      expect(lines('notice.log')).toHaveLength(1);
+      expect(lines('notice.log')[0]).toMatch(/^action docs /);
+    });
+
+    describe('after the retry window', () => {
+      const failedBefore = (why: string) => {
+        const { c0 } = setup();
+        const at = now() - 4000;
+        write(
+          home,
+          'docs-sync.json',
+          JSON.stringify({
+            checkedAt: at,
+            last: c0,
+            failed: 'f'.repeat(40),
+            failedAt: at,
+            failedWhy: why
+          })
+        );
+        write(
+          home,
+          'dry.json',
+          '{"ok":false,"error":{"message":"conflict: a page was edited"}}'
+        );
+      };
+
+      it('tries again on a new head but stays quiet on the same reason', () => {
+        failedBefore('conflict: a page was edited');
+        sync();
+        expect(lines('node.calls')).toHaveLength(1);
+        expect(file('notice.log')).toBeNull();
+        expect(file('record.log')).toBeNull();
+        expect(file('own_event.log')).toBeNull();
+        expect(state().failedAt).toBeGreaterThan(now() - 100);
+      });
+
+      it('notices again on a different reason', () => {
+        failedBefore('something else');
+        sync();
+        expect(lines('node.calls')).toHaveLength(1);
+        expect(lines('notice.log')).toHaveLength(1);
+        expect(lines('record.log')).toHaveLength(1);
+        expect(state().failedWhy).toBe('conflict: a page was edited');
+      });
+    });
+
+    it('clears the failure on success', () => {
+      const { c0, c1 } = setup();
+      const at = now() - 4000;
+      write(
+        home,
+        'docs-sync.json',
+        JSON.stringify({
+          checkedAt: at,
+          last: c0,
+          failed: c1,
+          failedAt: at,
+          failedWhy: 'boom'
+        })
+      );
+      write(home, 'dry.json', '{"ok":true,"nothing":"x"}');
+      sync();
+      const s = state();
+      expect(s.last).toBe(c1);
+      expect(s.failed).toBeUndefined();
+      expect(s.failedAt).toBeUndefined();
+      expect(s.failedWhy).toBeUndefined();
     });
 
     it('does nothing while paused', () => {

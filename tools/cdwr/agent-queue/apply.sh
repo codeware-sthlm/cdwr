@@ -362,17 +362,18 @@ apply_lists() {
 # docs (docs.manifest.json and every file it names) changed since the last import, and runs only while
 # production's cms has every migration the checkout has: the import runs the checkout's cms code
 # against the production database. Dry run first; a write only when the dry run found something.
-# A failure writes nothing, keeps the last import, sends one action notice per commit and is retried
-# hourly. State in docs-sync.json: last (the commit last imported or found unchanged), checkedAt,
-# failed and failedAt.
+# A failure keeps the last import, sends one action notice per distinct reason and holds every import
+# for an hour. State in docs-sync.json: last (the commit last imported or found unchanged), checkedAt,
+# failed, failedAt and failedWhy.
 DOCS_SYNC_TENANT=cdwr-io
 DOCS_SYNC_EVERY=600
 DOCS_SYNC_RETRY=3600
 
-# docs_sync_files: docs.manifest.json and every file it names, one per line, from the checkout
+# docs_sync_files: what the import's output follows, one per line, from the checkout: the import code
+# (the docs library and the cms script), docs.manifest.json and every file it names
 docs_sync_files() {
   setopt local_options no_err_exit
-  print -r -- docs.manifest.json
+  print -rl -- libs/shared/util/docs apps/cms/src/utils/docs-sync.ts docs.manifest.json
   jq -r '[.sections[] | (.index // empty), (.intro // empty), (.docs[].file)] | unique[]' \
     "$REPO/docs.manifest.json" 2>/dev/null
 }
@@ -403,7 +404,7 @@ docs_sync_due() {
   head="$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null)"
   [[ "$head" == [0-9a-f](#c40) ]] || { print -r -- "wait the checkout has no HEAD"; return 0; }
   files=("${(@f)$(docs_sync_files)}")
-  (( ${#files} > 1 )) || { print -r -- "wait docs.manifest.json was not read"; return 0; }
+  (( ${#files} > 3 )) || { print -r -- "wait docs.manifest.json was not read"; return 0; }
   if [[ -n "$last" ]]; then
     [[ "$last" == "$head" ]] && { print -r -- "same $head"; return 0; }
     git -C "$REPO" rev-parse -q --verify "$last^{commit}" >/dev/null 2>&1 &&
@@ -415,12 +416,20 @@ docs_sync_due() {
   print -r -- "due $head"
 }
 
+# docs_sync_kill <pid>: TERM to the process and everything under it (cdwr.mjs runs tsx, which runs
+# the cms script), children first
+docs_sync_kill() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null); do docs_sync_kill "$child"; done
+  kill -TERM "$1" 2>/dev/null
+}
+
 # docs_sync_cdwr [--dry-run]: one `cdwr docs sync` for cdwr-io in production, the desk's credentials
 # named as desk_cdwr names them, under a deadline (AGENT_QUEUE_DOCS_DEADLINE, in seconds, default 10
-# minutes). Prints its JSON.
+# minutes) that kills its whole tree. Prints its JSON, or a failure of its own on a timeout.
 docs_sync_cdwr() {
   setopt local_options no_err_exit
-  local out="$HOME_DIR/docs-sync.$$.json" cpid watchdog
+  local out="$HOME_DIR/docs-sync.$$.json" deadline="${AGENT_QUEUE_DOCS_DEADLINE:-600}" cpid watchdog rc
   ( cd "$REPO" || exit 1
     FLY_API_TOKEN="$DESK_FLY_TOKEN" FLY_ACCESS_TOKEN="$DESK_FLY_TOKEN" \
       INFISICAL_CLIENT_ID="$DESK_INFISICAL_CLIENT_ID" INFISICAL_CLIENT_SECRET="$DESK_INFISICAL_CLIENT_SECRET" \
@@ -428,22 +437,31 @@ docs_sync_cdwr() {
       exec node tools/cdwr/bin/cdwr.mjs docs sync --env production --tenant "$DOCS_SYNC_TENANT" "$@" --yes --json ) \
     > "$out" 2>/dev/null </dev/null &
   cpid=$!
-  ( sleep "${AGENT_QUEUE_DOCS_DEADLINE:-600}"; kill -TERM $cpid 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+  ( sleep "$deadline"; docs_sync_kill $cpid ) </dev/null >/dev/null 2>&1 &
   watchdog=$!
   wait $cpid
-  kill $watchdog 2>/dev/null
-  cat "$out" 2>/dev/null
+  rc=$?
+  pkill -P $watchdog 2>/dev/null; kill $watchdog 2>/dev/null
+  if (( rc > 128 )); then
+    jq -nc --arg d "$deadline" '{ok: false, error: {message: "timed out after \($d)s, killed; a write may have committed"}}'
+  else
+    cat "$out" 2>/dev/null
+  fi
   rm -f "$out"
 }
 
 # docs_sync_outcome <cdwr json>: `nothing`, `planned` (a dry run that found work), `done`, or
-# `failed <why>` on one line
+# `failed <why>` on one line, with anything shaped like a token withheld as own_event does
 docs_sync_outcome() {
   setopt local_options no_err_exit
   local res
   res="$(jq -r 'if .ok == true then (if .nothing then "nothing" elif .dryRun == true then "planned" else "done" end)
-    else "failed " + ((.error.message // "cdwr failed") | gsub("[\\r\\n]+"; " ")) end' <<<"$1" 2>/dev/null | head -n 1)"
-  [[ -n "$res" ]] || res="failed cdwr printed nothing or timed out"
+    else "failed " + ((.error.message // (.result.summary | strings | "partly written: " + .) // "cdwr failed")
+      | gsub("[\\r\\n]+"; " ")
+      | gsub("eyJ[A-Za-z0-9_-]*\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+|\\bsk[-_][A-Za-z0-9_-]{8,}|\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}|\\bFlyV1 [^ ]+|\\bfm[12]_[A-Za-z0-9_+/=-]{20,}|\\bst\\.[A-Za-z0-9._-]{20,}|postgres(ql)?://[^ ]+"; "(withheld)")) end' \
+    <<<"$1" 2>/dev/null)"
+  res=${res%%$'\n'*}
+  [[ -n "$res" ]] || res="failed cdwr printed nothing"
   print -r -- "${res[1,200]}"
 }
 
@@ -451,7 +469,7 @@ docs_sync_outcome() {
 # and without the desk's write credentials or telemetry (the live commit is read from tenant_state).
 docs_sync() {
   setopt local_options no_err_exit
-  local file="$HOME_DIR/docs-sync.json" state now checked last failed failed_at live verdict head res
+  local file="$HOME_DIR/docs-sync.json" state now checked last failed failed_at failed_why live verdict head res
   $check && return 0
   [[ -e "$HOME_DIR/paused" ]] && return 0
   desk_platform_on && telemetry_on || return 0
@@ -466,13 +484,14 @@ docs_sync() {
   failed="$(jq -r '.failed // ""' <<<"$state")"
   failed_at="$(jq -r '.failedAt // 0' <<<"$state")"
   [[ "$failed_at" == <-> ]] || failed_at=0
+  failed_why="$(jq -r '.failedWhy // ""' <<<"$state")"
   live="$(docs_sync_live)"
   verdict="$(docs_sync_due "$live" "$last")"
   head=${verdict#* }
   case "$verdict" in
     same\ *) state="$(jq -c --arg h "$head" '.last = $h' <<<"$state")" ;;
     due\ *)
-      if [[ "$failed" == "$head" ]] && (( now - failed_at < DOCS_SYNC_RETRY )); then
+      if [[ -n "$failed" ]] && (( now - failed_at < DOCS_SYNC_RETRY )); then
         :
       else
         res="$(docs_sync_outcome "$(docs_sync_cdwr --dry-run)")"
@@ -480,7 +499,7 @@ docs_sync() {
         case "$res" in
           nothing|done)
             note "docs: ${DOCS_SYNC_TENANT} at ${head[1,7]}: $res"
-            state="$(jq -c --arg h "$head" '.last = $h | del(.failed, .failedAt)' <<<"$state")"
+            state="$(jq -c --arg h "$head" '.last = $h | del(.failed, .failedAt, .failedWhy)' <<<"$state")"
             if [[ "$res" == done ]]; then
               own_event "$(jq -nc --arg h "$head" --arg t "$DOCS_SYNC_TENANT" '{event_id: "docs:\($h)", kind: "apply",
                 target: "docs sync \($t)", result: "applied", reason: null}')"
@@ -489,13 +508,13 @@ docs_sync() {
           *)
             res=${res#failed }
             note "warn: docs: ${DOCS_SYNC_TENANT} at ${head[1,7]}: $res"
-            if [[ "$failed" != "$head" ]]; then
-              record warn "" "docs sync failed at ${head[1,7]}: $res"
+            if [[ "$res" != "$failed_why" ]]; then
+              record warn "" "docs sync failed at ${head[1,7]}: $res" >/dev/null
               own_event "$(jq -nc --arg h "$head" --arg t "$DOCS_SYNC_TENANT" --arg why "$res" '{event_id: "docs:\($h):refused",
                 kind: "apply", target: "docs sync \($t)", result: "refused", reason: $why}')"
-              notice action docs "Docs: the ${DOCS_SYNC_TENANT} import at ${head[1,7]} failed, nothing written: ${res[1,120]}"
+              notice action docs "Docs: the ${DOCS_SYNC_TENANT} import at ${head[1,7]} failed: ${res[1,140]}"
             fi
-            state="$(jq -c --arg h "$head" --argjson n "$now" '.failed = $h | .failedAt = $n' <<<"$state")" ;;
+            state="$(jq -c --arg h "$head" --argjson n "$now" --arg why "$res" '.failed = $h | .failedAt = $n | .failedWhy = $why' <<<"$state")" ;;
         esac
       fi ;;
     *) note "docs: ${verdict}" ;;

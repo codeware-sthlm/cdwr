@@ -121,8 +121,9 @@ import into the `cdwr-io` tenant in production:
 - It reads the commit the machines of `cdwr-cms` run from `tenant_state` (the platform step's
   `GIT_SHA` of each started machine) and waits while it isn't read, runs on two commits, or isn't
   in the checkout.
-- It is due when `docs.manifest.json` or a file the manifest names changed between the last import
-  and the checkout's HEAD. With no last import, the first tick is due.
+- It is due when `docs.manifest.json`, a file the manifest names or the import code
+  (`libs/shared/util/docs`, `apps/cms/src/utils/docs-sync.ts`) changed between the last import and
+  the checkout's HEAD. An image a doc links to is not followed on its own. With no last import, the first tick is due.
 - It waits while `apps/cms/src/migrations` differs between the live commit and HEAD: the import runs
   the checkout's cms code against the production database, so a schema change has to be deployed first.
 
@@ -130,10 +131,12 @@ When due, it runs `cdwr docs sync --env production --tenant cdwr-io --dry-run` f
 the desk's Fly token and Infisical identity ([Desk write credentials](CREDENTIALS.md#desk-write-credentials)),
 and the write only when the dry run found something. A dry run that finds nothing, or a write, moves
 the last import to HEAD; a write is an own action (`apply`, target `docs sync cdwr-io`) and an `info`
-notice. A failure (a hand-written doc in the way, a refused proxy, a timeout after 10 minutes,
-`AGENT_QUEUE_DOCS_DEADLINE`) writes nothing and keeps the last import, and sends one `action` notice,
-one `warn` row and one refused own action per commit; it is retried hourly. `docs-sync.json` in the
-queue home holds `last`, `checkedAt`, `failed` and `failedAt`. The step is off while paused, under
+notice. A failure (a hand-written doc in the way, a refused proxy, a partial write, a timeout after
+10 minutes, `AGENT_QUEUE_DOCS_DEADLINE`, which kills the whole process tree) keeps the last import,
+sends one `action` notice, one `warn` row and one refused own action per distinct reason, and holds
+every import for an hour, whatever main does meanwhile. A timed-out write may still have committed;
+the next dry run finds that. The reason is cut to one line with token-shaped text withheld.
+`docs-sync.json` in the queue home holds `last`, `checkedAt`, `failed`, `failedAt` and `failedWhy`. The step is off while paused, under
 `--check`, and without the desk's write credentials or telemetry.
 
 The import dates each page by its file's last commit, so the checkout must not be shallow, and it
