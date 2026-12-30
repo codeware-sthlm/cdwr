@@ -972,10 +972,21 @@ def promote_list:
         comment: (if approved_this_round then null
                   else "**Agent: plan approved** agent:ready on a written plan counts as approval. An implementing run takes it next." end) } ];
 
-# True when the newest comment is not the agent's
+# The `gate:<kind>` tag of a gate comment body, right after its `**Agent needs input**` marker on
+# the first line, else null
+def gate_tag:
+  first((split("\n")[0] // "" | trim | capture("^\\*\\*Agent needs input\\*\\*\\s*`gate:(?<k>[a-z]+)`") | .k), null);
+
+# True when the newest comment is not the agent's, or is the scheduler's `**Agent: reran on the
+# desk**` reply after a `gate:rerun` gate: a desk Rerun is Håkan's answer 1 (run.sh rerun_answer_pass)
 def answered:
-  ((.comments.nodes // []) | sort_by(.createdAt) | last) as $c
-  | $c != null and ($c | is_agent | not);
+  ((.comments.nodes // []) | sort_by(.createdAt)) as $cs
+  | ($cs | last) as $c
+  | $c != null
+    and (($c | is_agent | not)
+         or ($c | agent_kind("**Agent: reran on the desk**")
+             and (([ $cs[] | select(agent_kind("**Agent needs input**")) ] | last) as $g
+                  | $g != null and ($g.body | gate_tag) == "rerun")));
 
 # The line a gate comment body says on its own: the text after its `**Agent …**` marker on the same
 # line, else its first line after the marker line, without markdown, at most 140 characters

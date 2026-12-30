@@ -3732,6 +3732,63 @@ describe('attended picks', () => {
       ];
       expect(attended([n]).reason).toBe('answered');
     });
+
+    describe('a desk rerun reply', () => {
+      const app = (body: string, createdAt: string) => ({
+        body,
+        createdAt,
+        user: { id: APP_ID, app: true }
+      });
+      const gated = (kind: string) => {
+        const n = input();
+        n.comments.nodes = [
+          app(
+            `**Agent needs input** \`gate:${kind}\`: may I rerun?\n\n1. Rerun (recommended)`,
+            '2026-11-11T00:00:00Z'
+          ),
+          app(
+            '**Agent: reran on the desk** hakan reran the failed checks on PR 12 from the desk: run 5 attempt 2. This answers the gate with 1.',
+            '2026-11-11T01:00:00Z'
+          )
+        ];
+        return n;
+      };
+
+      it('answers a gate:rerun gate', () => {
+        expect(attended([gated('rerun')])).toMatchObject({
+          verdict: 'run',
+          ticket: 'COD-3',
+          reason: 'answered'
+        });
+      });
+
+      it('answers no other gate kind', () => {
+        expect(attended([gated('question')]).verdict).toBe('idle');
+      });
+
+      it('answers nothing when a person wrote it', () => {
+        const n = gated('rerun');
+        n.comments.nodes[1].user = { id: PERSON_ID, app: false };
+        n.comments.nodes.push(
+          app(
+            '**Agent needs input** `gate:rerun`: again?',
+            '2026-11-11T02:00:00Z'
+          )
+        );
+        expect(attended([n]).verdict).toBe('idle');
+      });
+
+      it('lists the ticket as answered in the queue view, not waiting on Håkan', () => {
+        const r = run(`queue_view(${NOW}; 5; {}; null; {})`, [
+          gated('rerun')
+        ]) as {
+          next: Array<{ reason: string }>;
+          table: { before: unknown[] };
+        };
+        expect(r.table.before).toEqual([]);
+        expect(r.next.map((x) => x.reason)).toEqual(['answered']);
+      });
+    });
   });
 
   describe('review feedback', () => {
