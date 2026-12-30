@@ -649,7 +649,7 @@ const storeCards = async (
 export default defineCommand({
   summary:
     "Render the suggestion reel's before and after images and store the cards",
-  description: `Reads reel.json in the reel folder (the shape is reel.schema.ts), renders the before and after image of every ui card in a headless Chromium, and writes them to <reel>/${OUT_DIR}. The before is the desk harness at a route or a Storybook story (the cached storybook:build-storybook build); the after is the card's TSX mockup, mounted by the shots harness (${SHOTS_DIR}) inside the desk's or the cms admin's stylesheet. With ${URL_ENV} and ${KEY_ENV} set, it then uploads the images to the ${SHOTS_BUCKET} bucket and upserts the cards into suggestion_cards; without them it only renders. A side that does not render or upload is reported and stored without its image; it never fails the reel. Code cards render nothing and store their diff. The suggest run splits the two halves, so a mockup never runs beside the service key: --render only renders and never reads the key, even when it is set, and never builds Storybook: it serves an existing ${STORYBOOK_DIST} build and fails the story-based before images when there is none; --store never runs a mockup, needs --tickets <COD-1,COD-2>, stores only the cards of the listed tickets (any other card is skipped, its images never read), and uploads only the regular, size-capped PNG files it finds in <reel>/${OUT_DIR}.`,
+  description: `Reads reel.json in the reel folder (the shape is reel.schema.ts), renders the before and after image of every ui card in a headless Chromium, and writes them to <reel>/${OUT_DIR}. The before is the desk harness at a route or a Storybook story (the cached storybook:build-storybook build); the after is the card's TSX mockup, mounted by the shots harness (${SHOTS_DIR}) inside the lane's stylesheet: the desk's, the cms site's or the cms admin's. With ${URL_ENV} and ${KEY_ENV} set, it then uploads the images to the ${SHOTS_BUCKET} bucket and upserts the cards into suggestion_cards; without them it only renders. A side that does not render or upload is reported and stored without its image; it never fails the reel. Code cards render nothing and store their diff. The suggest run splits the two halves, so a mockup never runs beside the service key: --render only renders and never reads the key, even when it is set, and never builds Storybook: it serves an existing ${STORYBOOK_DIST} build and fails the story-based before images when there is none; --store never runs a mockup, needs --tickets <COD-1,COD-2>, stores only the cards of the listed tickets (any other card is skipped, its images never read), and uploads only the regular, size-capped PNG files it finds in <reel>/${OUT_DIR}.`,
   danger: 'mutate',
   // The suggest skill runs it unattended
   history: false,
@@ -766,7 +766,7 @@ export default defineCommand({
     }
     if (ctx.flags.dryRun) {
       ctx.ui.table(
-        ['ticket', 'kind', 'area', 'before', 'after', 'size'],
+        ['ticket', 'kind', 'lane', 'before', 'after', 'size'],
         reel.cards.map(cardTableRow)
       );
     }

@@ -19,7 +19,7 @@ import {
 } from './shots.logic';
 
 const common = {
-  area: 'desk',
+  lane: 'desk',
   title: 'A calmer queue header',
   why: 'It shows what waits first.'
 };
@@ -74,12 +74,12 @@ describe('afterUrl', () => {
     [
       {},
       'http://localhost:7000',
-      'http://localhost:7000/?area=desk&file=queue.tsx'
+      'http://localhost:7000/?lane=desk&file=queue.tsx'
     ],
     [
-      { area: 'cms', after: 'my-card.tsx' },
+      { lane: 'site', after: 'my-card.tsx' },
       'http://localhost:7000/',
-      'http://localhost:7000/?area=cms&file=my-card.tsx'
+      'http://localhost:7000/?lane=site&file=my-card.tsx'
     ]
   ])('%j at %s', (extra, base, expected) => {
     expect(afterUrl(ui(extra), base)).toBe(expected);
@@ -106,7 +106,7 @@ describe('cardRow', () => {
       ticket: 'COD-1',
       reel_on: '2026-12-19',
       kind: 'ui',
-      area: 'desk',
+      lane: 'desk',
       wild: true,
       title: common.title,
       why: common.why,

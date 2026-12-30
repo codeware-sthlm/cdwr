@@ -1,0 +1,15 @@
+/* The tenant site's theme, as apps/cms/src/app/(site)/site.css builds it: Tailwind, every site theme
+   (main.tsx picks one with `data-theme` on <html>, as the site layout does) and the prose styles.
+   The mockups are a Tailwind source. */
+@import 'tailwindcss';
+
+@import 'tw-animate-css';
+
+@import '../../../../libs/shared/theme/src/lib/_core/site-base.css';
+
+@source './.reel';
+@source '../../../../libs/shared/ui';
+@source '../../../../libs/app-cms/ui/web';
+
+@plugin '@tailwindcss/typography';
+@config '../../../../libs/shared/theme/src/lib/_core/tailwind-typography.cjs';

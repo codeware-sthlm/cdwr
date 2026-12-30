@@ -1,7 +1,7 @@
 import { type Reel, reelSchema, shotPath } from './reel.schema';
 
 const base = {
-  area: 'desk',
+  lane: 'desk',
   title: 'A calmer queue header',
   why: 'The header shows what waits on Håkan first.'
 };
@@ -18,7 +18,7 @@ const storyUi = {
   ...base,
   ticket: 'COD-2',
   kind: 'ui',
-  area: 'shared',
+  lane: 'site',
   before: { story: 'shared-ui-button--primary' },
   after: 'button.tsx'
 };
@@ -55,7 +55,8 @@ describe('reelSchema', () => {
   it.each([
     ['a bad ticket', [{ ...deskUi, ticket: 'cod-1' }]],
     ['a ticket without a number', [{ ...deskUi, ticket: 'COD-' }]],
-    ['a bad area', [{ ...deskUi, area: 'web' }]],
+    ['a bad lane', [{ ...deskUi, lane: 'web' }]],
+    ['the retired area key', [{ ...deskUi, area: 'desk' }]],
     ['an after with a slash', [{ ...deskUi, after: 'dir/queue.tsx' }]],
     ['an after with ..', [{ ...deskUi, after: '../queue.tsx' }]],
     ['an after that is not .tsx', [{ ...deskUi, after: 'queue.ts' }]],

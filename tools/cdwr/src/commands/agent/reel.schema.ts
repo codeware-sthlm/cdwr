@@ -8,8 +8,12 @@ import { z } from 'zod';
 export const REEL_FILE = 'reel.json';
 export const SHOTS_BUCKET = 'suggestion-shots';
 
-export const AREAS = ['desk', 'cms', 'headless', 'shared'] as const;
-export type Area = (typeof AREAS)[number];
+/**
+ * Where a card's mockup belongs: `desk` is the apps/desk UI, `admin` the cms admin (`(payload)`),
+ * `site` a tenant's site (cms `(site)` and headless), `code` a code card anywhere
+ */
+export const LANES = ['desk', 'admin', 'site', 'code'] as const;
+export type Lane = (typeof LANES)[number];
 
 export const SIDES = ['before', 'after'] as const;
 export type Side = (typeof SIDES)[number];
@@ -35,7 +39,7 @@ const storyBefore = z.strictObject({
 
 const common = {
   ticket,
-  area: z.enum(AREAS),
+  lane: z.enum(LANES),
   wild: z.boolean().default(false),
   title: z.string().trim().min(1).max(200),
   why: z
