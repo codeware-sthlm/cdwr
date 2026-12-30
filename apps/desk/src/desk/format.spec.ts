@@ -10,6 +10,7 @@ import {
   runTime,
   seenAgo,
   span,
+  stockholmWhen,
   tidy,
   usd
 } from './format';
@@ -67,6 +68,20 @@ describe('time helpers', () => {
 
   it('parses a stamp as local time', () => {
     expect(runTime('2026-10-29 12:00')).toBe(now.getTime());
+  });
+
+  it('reads a time on Stockholm days, whatever the browser zone', () => {
+    const now = new Date('2026-12-30T12:00:00Z');
+    // 23:30 in Stockholm on the same day: the time alone
+    expect(stockholmWhen(new Date('2026-12-30T22:30:00Z'), now)).toMatch(/^\d/);
+    // 00:30 in Stockholm on the next day, still the 30th in UTC: the weekday first
+    expect(stockholmWhen(new Date('2026-12-30T23:30:00Z'), now)).toMatch(
+      /^[A-Za-z]{3}\S* \d/
+    );
+    // 09:00 in Stockholm
+    expect(stockholmWhen(new Date('2026-12-30T08:00:00Z'), now)).toMatch(
+      /^0?9\D00/
+    );
   });
 
   it('keys a day in local time', () => {

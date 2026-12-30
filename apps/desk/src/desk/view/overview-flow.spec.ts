@@ -573,8 +573,10 @@ describe('digestOf', () => {
   const digest = (
     mark: number | null,
     over: { m?: Partial<Sources>; data?: Partial<Data> } = {},
-    view = quiet
-  ) => digestOf(mark, sources(over.m), view, loaded(over.data), T);
+    view = quiet,
+    bucketsReady = true
+  ) =>
+    digestOf(mark, sources(over.m), view, loaded(over.data), bucketsReady, T);
   const merged = (pr: number, hours: number) =>
     githubEvent(`pr/${pr}`, 'pull_request:merged', minutes(hours), T);
   const green = (id: number, hours: number, over: Partial<DeployRunRow> = {}) =>
@@ -686,6 +688,14 @@ describe('digestOf', () => {
       };
       expect(digest(ago(5), { m }).filed).toEqual({
         value: 1 + detailsView().notReady.length,
+        atLeast: false
+      });
+    });
+
+    it('is null until the status buckets have loaded', () => {
+      expect(digest(ago(5), {}, quiet, false).filed).toBeNull();
+      expect(digest(ago(5), {}, quiet, true).filed).toEqual({
+        value: 0,
         atLeast: false
       });
     });
@@ -845,6 +855,7 @@ describe('comingUp', () => {
       {
         // 09:00 in Stockholm, CET after the clocks went back
         at: Date.UTC(2026, 9, 30, 8),
+        zone: 'stockholm',
         what: 'Next reel · up to 3 new · desk 1/2',
         link: { page: 'cinema' }
       }
@@ -901,11 +912,13 @@ describe('comingUp', () => {
     expect(comingUp(m, null, N)).toEqual([
       {
         at: HOURS(2),
+        zone: 'local',
         what: 'The five-hour plan limit resets',
         link: { page: 'agent' }
       },
       {
         at: HOURS(100),
+        zone: 'local',
         what: 'The weekly plan limit resets',
         link: { page: 'agent' }
       }
@@ -921,11 +934,13 @@ describe('comingUp', () => {
     expect(comingUp(sources(), later, N)).toEqual([
       {
         at: new Date('2026-11-02T00:00:00').getTime(),
+        zone: 'local',
         what: 'COD-20 · Fix the thing comes back to Not ready',
         link: { page: 'queue', tab: 'not-ready' }
       },
       {
         at: new Date('2026-11-05T00:00:00').getTime(),
+        zone: 'local',
         what: '2 Later cards come back to Not ready',
         link: { page: 'queue', tab: 'not-ready' }
       }

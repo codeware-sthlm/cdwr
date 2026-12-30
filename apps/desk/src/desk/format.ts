@@ -70,6 +70,16 @@ export const planWhen = (at: Date, now: Date): string =>
     ? hhmm(at.getTime())
     : `${at.toLocaleDateString([], { weekday: 'short' })} ${hhmm(at.getTime())}`;
 
+/** `planWhen` on Stockholm's clock and days, for a time the host sets in Stockholm */
+export const stockholmWhen = (at: Date, now: Date): string => {
+  const read = (d: Date, o: Intl.DateTimeFormatOptions) =>
+    d.toLocaleString([], { timeZone: STOCKHOLM, ...o });
+  const time = read(at, { hour: '2-digit', minute: '2-digit' });
+  return read(at, { dateStyle: 'short' }) === read(now, { dateStyle: 'short' })
+    ? time
+    : `${read(at, { weekday: 'short' })} ${time}`;
+};
+
 export const hhmmss = (t: number): string =>
   new Date(t).toLocaleTimeString([], {
     hour: '2-digit',

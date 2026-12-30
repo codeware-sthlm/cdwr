@@ -2,7 +2,13 @@ import type { PlatformApi } from '../../tenants/actions';
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
 import { useOverviewSeen } from '../seen';
-import type { DeskState, QueueTab, SitesTab, View } from '../state';
+import {
+  type DeskState,
+  type QueueTab,
+  type SitesTab,
+  type View,
+  bucketsLoaded
+} from '../state';
 import type { Loop } from '../view/loops';
 import type { Page } from '../view/nav';
 import { type Press, loopButtonsOf } from '../view/needs-buttons';
@@ -133,7 +139,7 @@ export const Overview = ({
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
           <DecideCard rows={decideCounts(m, data, now)} onOpen={open} />
           <SinceCard
-            digest={digestOf(mark, m, tenants, data, now)}
+            digest={digestOf(mark, m, tenants, data, bucketsLoaded(data), now)}
             now={now}
             onActivity={() => go('activity')}
           />
