@@ -54,6 +54,7 @@ import {
   VALIDITY_TONE,
   acceptLine,
   changeText,
+  rowSummary,
   scoreBand,
   validityLine
 } from '../view/refinement';
@@ -282,14 +283,18 @@ export const refineColumns: DeskColumn<RefineRow>[] = [
     key: 'proposals',
     label: 'Proposals',
     hideBelow: '2xl',
-    cell: (r) =>
-      r.open ? (
-        <StatusBadge tone="info">{r.open} open</StatusBadge>
+    cellProps: (r) => ({ 'data-proposals': r.ticket }),
+    cell: (r) => {
+      const summary = rowSummary(r);
+      if (summary === null) return null;
+      return summary.kind === 'open' ? (
+        <StatusBadge tone="info">{summary.count} open</StatusBadge>
       ) : (
-        <span className="text-muted-foreground">
-          {r.proposals.length ? 'answered' : ''}
-        </span>
-      )
+        <StatusBadge tone={STATE_TONE[summary.state]}>
+          {STATE_LABEL[summary.state]}
+        </StatusBadge>
+      );
+    }
   }
 ];
 
@@ -387,7 +392,11 @@ const Header = ({ view, now }: { view: RefineView; now: Date }) =>
         {plural(view.run.read, 'ticket', 'tickets')} read
       </span>
       <span data-run="proposals">
-        {plural(view.run.proposals, 'proposal', 'proposals')}
+        {view.run.open
+          ? `${view.run.open} of ${plural(view.run.proposals, 'proposal', 'proposals')} open`
+          : view.run.proposals
+            ? `${plural(view.run.proposals, 'proposal', 'proposals')}, all answered`
+            : 'No proposals'}
       </span>
     </p>
   );
