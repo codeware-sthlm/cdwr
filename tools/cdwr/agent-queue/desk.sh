@@ -877,6 +877,26 @@ chat_edit_pass() {
       if [[ "$why" == ok ]]; then
         edit="$(jq -c '.[0].body | {ticket, field, before, after}' <<<"$rows")"
         ticket="$(jq -r '.ticket' <<<"$edit")" field="$(jq -r '.field' <<<"$edit")"
+        # The chat reads a description through the Linear MCP, which writes a ticket mention as an <issue/> tag
+        # and escapes ~; Linear stores a markdown link and a bare ~. Convert both so the compare and the write
+        # match, and refuse a mention tag with no markdown form (nothing is read from Linear first). A tag
+        # counts only with an attribute, so a placeholder such as <user> or <issue-id> is plain text.
+        if [[ "$field" == description ]]; then
+          why="$(jq -r '[(.before, .after) | match("<(user|document|project|initiative|team|cycle|milestone|customer|linear-image|linear-date|linear-highlight)\\s+[a-z-]+="; "g").captures[0].string][0] // "" | if . == "" then "ok" else "unknown mention \(.)" end' <<<"$edit" 2>/dev/null)"
+          if [[ "$why" == ok ]]; then
+            edit="$(jq -c 'def unesc: gsub("&quot;"; "\u0022") | gsub("&#39;"; ([39] | implode)) | gsub("&lt;"; "<") | gsub("&gt;"; ">") | gsub("&amp;"; "&");
+              def attr($n): first(capture("(?:^|\\s)" + $n + "=\u0022(?<v>[^\u0022]*)\u0022").v) // null;
+              def mentions: gsub("(?<tag><issue\\s+(?<attrs>[^>]*?)\\s*/>)";
+                  (.attrs | attr("label")) as $l | (.attrs | attr("href")) as $h
+                  | if $l != null and $h != null then "[\($l | unesc)](\($h | unesc))" else .tag end)
+                | gsub("\\\\~"; "~");
+              .before |= mentions | .after |= mentions' <<<"$edit" 2>/dev/null)"
+            [[ -n "$edit" ]] || why="bad edit"
+            jq -e '[.before, .after] | any(test("<issue\\s+[a-z-]+="))' >/dev/null 2>&1 <<<"$edit" && why="unknown mention issue"
+          fi
+        fi
+      fi
+      if [[ "$why" == ok ]]; then
         # The label names the edit adds, for Linear to look up
         names="$(jq -c --argjson e "$edit" 'def names: [split(",")[] | gsub("^\\s+|\\s+$"; "") | select(length > 0)] | unique;
           if $e.field == "labels" then (($e.after | names) - ($e.before | names)) else [] end' <<<null)"
