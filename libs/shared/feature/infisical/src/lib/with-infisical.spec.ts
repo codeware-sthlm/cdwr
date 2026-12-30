@@ -1,25 +1,18 @@
 import { InfisicalSDK } from '@infisical/sdk';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  type Mock,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi
+} from 'vitest';
 
+import { fakeInfisical } from './fake-infisical';
 import { withInfisical } from './with-infisical';
 
 vi.mock('@infisical/sdk');
-
-// Type-safe mock for InfisicalSDK instance
-type MockInfisicalClient = {
-  auth: () => {
-    accessToken: ReturnType<typeof vi.fn>;
-    universalAuth: {
-      login: ReturnType<typeof vi.fn>;
-    };
-  };
-  secrets: () => {
-    listSecretsWithImports: ReturnType<typeof vi.fn>;
-  };
-  folders: () => {
-    listFolders: ReturnType<typeof vi.fn>;
-  };
-};
 
 describe('withInfisical', () => {
   const mockSecrets = [
@@ -37,32 +30,30 @@ describe('withInfisical', () => {
     }
   ];
 
-  let mockClient: MockInfisicalClient;
+  let login: Mock;
+  let accessToken: Mock;
+  let listSecretsWithImports: Mock;
+  let listFolders: Mock;
+  let mockClient: InfisicalSDK;
   let originalEnv: NodeJS.ProcessEnv;
 
   console.log = vi.fn();
 
   beforeEach(() => {
     originalEnv = { ...process.env };
-    mockClient = {
-      auth: vi.fn().mockReturnValue({
-        accessToken: vi.fn(),
-        universalAuth: {
-          login: vi.fn().mockResolvedValue({})
-        }
-      }),
-      secrets: vi.fn().mockReturnValue({
-        listSecretsWithImports: vi.fn().mockResolvedValue(mockSecrets)
-      }),
-      folders: vi.fn().mockReturnValue({
-        listFolders: vi.fn().mockResolvedValue([
-          // Default empty folders with relativePath
-        ])
-      })
-    };
+    login = vi.fn().mockResolvedValue({});
+    accessToken = vi.fn();
+    listSecretsWithImports = vi.fn().mockResolvedValue(mockSecrets);
+    // Default empty folders with relativePath
+    listFolders = vi.fn().mockResolvedValue([]);
+    mockClient = fakeInfisical({
+      auth: { accessToken, universalAuth: { login } },
+      secrets: { listSecretsWithImports },
+      folders: { listFolders }
+    });
 
     vi.mocked(InfisicalSDK).mockImplementation(function () {
-      return mockClient as unknown as InfisicalSDK;
+      return mockClient;
     });
 
     // Set required environment variables
@@ -80,7 +71,7 @@ describe('withInfisical', () => {
     it('should authenticate with universal auth when CLIENT_ID and CLIENT_SECRET are provided', async () => {
       await withInfisical();
 
-      expect(mockClient.auth().universalAuth.login).toHaveBeenCalledWith({
+      expect(login).toHaveBeenCalledWith({
         clientId: 'test-client-id',
         clientSecret: 'test-client-secret'
       });
@@ -93,9 +84,7 @@ describe('withInfisical', () => {
 
       await withInfisical();
 
-      expect(mockClient.auth().accessToken).toHaveBeenCalledWith(
-        'test-service-token'
-      );
+      expect(accessToken).toHaveBeenCalledWith('test-service-token');
     });
 
     it('should use EU site when site option is "eu"', async () => {
@@ -125,7 +114,7 @@ describe('withInfisical', () => {
         projectId: 'option-project-id'
       });
 
-      expect(mockClient.auth().universalAuth.login).toHaveBeenCalledWith({
+      expect(login).toHaveBeenCalledWith({
         clientId: 'option-client-id',
         clientSecret: 'option-client-secret'
       });
@@ -142,7 +131,7 @@ describe('withInfisical', () => {
       });
 
       // Should use options, not env vars from beforeEach
-      expect(mockClient.auth().universalAuth.login).toHaveBeenCalledWith({
+      expect(login).toHaveBeenCalledWith({
         clientId: 'option-client-id',
         clientSecret: 'option-client-secret'
       });
@@ -158,7 +147,7 @@ describe('withInfisical', () => {
         projectId: 'option-project-id'
       });
 
-      expect(mockClient.auth().universalAuth.login).toHaveBeenCalledWith({
+      expect(login).toHaveBeenCalledWith({
         clientId: 'env-client-id',
         clientSecret: 'option-client-secret'
       });
@@ -173,7 +162,7 @@ describe('withInfisical', () => {
         projectId: 'option-project-id'
       });
 
-      expect(mockClient.secrets().listSecretsWithImports).toHaveBeenCalledWith(
+      expect(listSecretsWithImports).toHaveBeenCalledWith(
         expect.objectContaining({
           projectId: 'option-project-id'
         })
@@ -204,9 +193,7 @@ describe('withInfisical', () => {
     });
 
     it('should throw error when API call fails', async () => {
-      mockClient
-        .secrets()
-        .listSecretsWithImports.mockRejectedValue(new Error('API Error'));
+      listSecretsWithImports.mockRejectedValue(new Error('API Error'));
 
       await expect(withInfisical()).rejects.toThrow('API Error');
     });
@@ -217,9 +204,7 @@ describe('withInfisical', () => {
         .mockImplementation(() => {
           // Mock implementation
         });
-      mockClient
-        .secrets()
-        .listSecretsWithImports.mockRejectedValue(new Error('API Error'));
+      listSecretsWithImports.mockRejectedValue(new Error('API Error'));
 
       const result = await withInfisical({ silent: true });
 
@@ -233,7 +218,7 @@ describe('withInfisical', () => {
     it('should fetch secrets with default options', async () => {
       const result = await withInfisical();
 
-      expect(mockClient.secrets().listSecretsWithImports).toHaveBeenCalledWith({
+      expect(listSecretsWithImports).toHaveBeenCalledWith({
         environment: 'development',
         projectId: 'test-project-id',
         attachToProcessEnv: false,
@@ -248,7 +233,7 @@ describe('withInfisical', () => {
     it('should use custom environment', async () => {
       await withInfisical({ environment: 'production' });
 
-      expect(mockClient.secrets().listSecretsWithImports).toHaveBeenCalledWith(
+      expect(listSecretsWithImports).toHaveBeenCalledWith(
         expect.objectContaining({
           environment: 'production'
         })
@@ -264,7 +249,7 @@ describe('withInfisical', () => {
         }
       });
 
-      expect(mockClient.secrets().listSecretsWithImports).toHaveBeenCalledWith(
+      expect(listSecretsWithImports).toHaveBeenCalledWith(
         expect.objectContaining({
           secretPath: '/app/config',
           recursive: true,
@@ -276,7 +261,7 @@ describe('withInfisical', () => {
     it('should inject secrets into process.env when injectEnv is true', async () => {
       await withInfisical({ injectEnv: true });
 
-      expect(mockClient.secrets().listSecretsWithImports).toHaveBeenCalledWith(
+      expect(listSecretsWithImports).toHaveBeenCalledWith(
         expect.objectContaining({
           attachToProcessEnv: true
         })
@@ -297,9 +282,7 @@ describe('withInfisical', () => {
       ];
 
       // Update the folders mock
-      mockClient.folders = vi.fn().mockReturnValue({
-        listFolders: vi.fn().mockResolvedValue(mockFolders)
-      });
+      listFolders.mockResolvedValue(mockFolders);
 
       const mockAppSecrets = [
         {
@@ -318,16 +301,15 @@ describe('withInfisical', () => {
         }
       ];
 
-      mockClient
-        .secrets()
-        .listSecretsWithImports.mockResolvedValueOnce(mockAppSecrets)
+      listSecretsWithImports
+        .mockResolvedValueOnce(mockAppSecrets)
         .mockResolvedValueOnce(mockConfigSecrets);
     });
 
     it('should group secrets by folder when groupByFolder is true', async () => {
       const result = await withInfisical({ groupByFolder: true });
 
-      expect(mockClient.folders().listFolders).toHaveBeenCalledWith({
+      expect(listFolders).toHaveBeenCalledWith({
         environment: 'development',
         projectId: 'test-project-id',
         path: undefined,
@@ -350,9 +332,7 @@ describe('withInfisical', () => {
       await withInfisical({ groupByFolder: true });
 
       // Should call listSecretsWithImports for each folder
-      expect(mockClient.secrets().listSecretsWithImports).toHaveBeenCalledTimes(
-        2
-      );
+      expect(listSecretsWithImports).toHaveBeenCalledTimes(2);
     });
 
     it('should apply path filter when grouping by folder', async () => {
@@ -361,7 +341,7 @@ describe('withInfisical', () => {
         filter: { path: '/tenant1' }
       });
 
-      expect(mockClient.folders().listFolders).toHaveBeenCalledWith(
+      expect(listFolders).toHaveBeenCalledWith(
         expect.objectContaining({
           path: '/tenant1'
         })
@@ -387,12 +367,10 @@ describe('withInfisical', () => {
     });
 
     it('should return correct type for grouped secrets', async () => {
-      mockClient
-        .folders()
-        .listFolders.mockResolvedValue([
-          { name: 'test', recursivePath: 'test', relativePath: '/test' }
-        ]);
-      mockClient.secrets().listSecretsWithImports.mockResolvedValue([]);
+      listFolders.mockResolvedValue([
+        { name: 'test', recursivePath: 'test', relativePath: '/test' }
+      ]);
+      listSecretsWithImports.mockResolvedValue([]);
 
       const result = await withInfisical({ groupByFolder: true });
       expect(Array.isArray(result)).toBe(true);

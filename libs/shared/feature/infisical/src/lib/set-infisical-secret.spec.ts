@@ -1,6 +1,7 @@
 import { InfisicalSDK } from '@infisical/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { fakeInfisical } from './fake-infisical';
 import { setInfisicalSecret } from './set-infisical-secret';
 
 vi.mock('@infisical/sdk');
@@ -21,18 +22,14 @@ describe('setInfisicalSecret', () => {
     delete process.env['INFISICAL_SITE'];
 
     vi.mocked(InfisicalSDK).mockImplementation(function () {
-      return {
-        auth: () => ({
-          universalAuth: { login: vi.fn().mockResolvedValue({}) },
-          getAccessToken: () => 'token-1'
-        }),
-        secrets: () => ({
+      return fakeInfisical({
+        secrets: {
           createSecret,
           updateSecret,
           listSecrets,
           listSecretsWithImports
-        })
-      } as unknown as InfisicalSDK;
+        }
+      });
     });
   });
 
