@@ -126,6 +126,30 @@ describe('phonePrButton', () => {
     expect(at(11 * 60_000)).toBe('Rerun');
   });
 
+  it('does not hold an applied rerun on a failing state the green checks outlived', () => {
+    const s = desk();
+    const later = new Date(NOW.getTime() + 60_000).toISOString();
+    if (s.data.runs)
+      s.data.runs.watches = [
+        {
+          host: 'nuc',
+          at: later,
+          watch: {
+            'COD-3': {
+              ...WATCH['COD-3'],
+              state: 'failing',
+              ci: 'SUCCESS',
+              at: later
+            }
+          }
+        }
+      ];
+    s.data.deskCommands = [command('rerun', 'applied')];
+    expect(
+      phonePrButton(model(s, NOW), s, RERUN, NOW.getTime() + 60_000).label
+    ).toBe('Rerun');
+  });
+
   it('puts the refusal note on a Rerun that can be pressed again', () => {
     const s = desk();
     s.data.deskCommands = [command('rerun', 'refused', 'no failed run')];
@@ -324,6 +348,28 @@ describe('rowButtons', () => {
         press: { kind: 'rerun', ticket: 'COD-4', host: 'nuc', pr: 9 }
       });
       expect(b.emphasis).toBe(true);
+    });
+
+    it('stays Answer when the watch froze failing but the checks are green', () => {
+      const s = rerunDesk();
+      if (s.data.runs)
+        s.data.runs.watches = [
+          {
+            host: 'nuc',
+            at: NOW.toISOString(),
+            watch: {
+              'COD-4': {
+                ...WATCH['COD-3'],
+                pr: 9,
+                state: 'failing',
+                ci: 'SUCCESS'
+              }
+            }
+          }
+        ];
+      const { m, row } = asked(s);
+      expect(row.action.kind).toBe('answer');
+      expect(rowButtons(m, s, row, NOW.getTime()).primary.label).toBe('Answer');
     });
 
     it('stays Answer without desk controls', () => {

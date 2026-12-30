@@ -14,6 +14,7 @@ import type {
 import { NOW, activity, filled, gap, runs, view } from './fixtures';
 import { headline } from './session';
 import {
+  ciFailed,
   copilotView,
   countedRows,
   fixCommand,
@@ -29,6 +30,35 @@ import {
   settledLast,
   waitRows
 } from './waiting';
+
+describe('ciFailed', () => {
+  const watched = (over: Partial<WatchEntry>): WatchEntry => ({
+    pr: 7,
+    state: 'open',
+    unresolved: 0,
+    threads: 0,
+    conflicting: false,
+    draft: false,
+    mergeable: 'MERGEABLE',
+    ci: 'SUCCESS',
+    copilot: 'none',
+    at: null,
+    ...over
+  });
+
+  it('reads a frozen failing state with green checks as not failed', () => {
+    expect(ciFailed(watched({ state: 'failing', ci: 'SUCCESS' }))).toBe(false);
+  });
+
+  it.each(['FAILURE', 'ERROR'] as const)('reads ci %s as failed', (ci) => {
+    expect(ciFailed(watched({ state: 'failing', ci }))).toBe(true);
+    expect(ciFailed(watched({ ci }))).toBe(true);
+  });
+
+  it('lets a conflict beat failed checks', () => {
+    expect(ciFailed(watched({ ci: 'FAILURE', conflicting: true }))).toBe(false);
+  });
+});
 
 describe('waiting card and queue sheets', () => {
   it('list what waits on the viewer, furthest along first', () => {
