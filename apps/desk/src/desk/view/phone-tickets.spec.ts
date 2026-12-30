@@ -163,6 +163,24 @@ describe('phoneTicketRows', () => {
     expect(row?.pr).toEqual({ number: 99, state: 'queued', tone: 'neutral' });
   });
 
+  it("words a tree-only PR Copilot reviewed as the Queue Board's pill does", () => {
+    const s = withRoots([node('COD-23', 'started', { pr: 98 })]);
+    s.data.githubEvents = [
+      {
+        pr: 98,
+        subject: 'x',
+        action: 'pull_request_review:copilot',
+        updated_at: new Date(NOW.getTime() - 6e4).toISOString()
+      } as never
+    ];
+    const row = rowsOf(s).rows.find((r) => r.id === 'COD-23');
+    expect(row?.pr).toEqual({
+      number: 98,
+      state: 'Copilot reviewed — your turn',
+      tone: 'wait'
+    });
+  });
+
   it('words the line under the title: the PR and its state, the parts done, the place in the queue', () => {
     const { rows } = rowsOf(
       withRoots([

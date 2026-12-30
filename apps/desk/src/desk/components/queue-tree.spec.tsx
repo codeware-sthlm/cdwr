@@ -144,6 +144,18 @@ const watching = (state: DeskState, over: Record<string, unknown> = {}) => {
   };
 };
 
+/** Copilot's review of PR 42, four minutes before NOW */
+const copilotReviewed = (state: DeskState) => {
+  state.data.githubEvents = [
+    {
+      pr: 42,
+      subject: 'x',
+      action: 'pull_request_review:copilot',
+      updated_at: new Date(NOW.getTime() - 4 * 6e4).toISOString()
+    } as never
+  ];
+};
+
 const text = (el: Element | null): string => el?.textContent ?? '';
 
 const row = (c: HTMLElement, id: string): HTMLElement =>
@@ -471,16 +483,71 @@ describe('QueueTree', () => {
     expect(text(badges(ended, 'COD-10'))).not.toContain('session');
   });
 
+  it("shows the Queue Board's pill, with the merge blocker as its tooltip", () => {
+    const c = mountWith([node('COD-10', { pr: 42 })], {
+      prepare: (s) => {
+        watching(s, { ci: 'PENDING', copilot: 'reviewed', threads: 4 });
+        copilotReviewed(s);
+      }
+    });
+    const pill = badges(c, 'COD-10').querySelector(
+      '[data-pr-pill] [data-slot="badge"]'
+    );
+    expect(pill?.textContent).toBe('Copilot reviewed — your turn');
+    expect(pill?.className).toContain('text-warn-text');
+    expect(pill?.getAttribute('title')).toMatch(/^merge blocker: checks/);
+    expect(
+      badges(c, 'COD-10').querySelector('[data-pr-pill] time')?.textContent
+    ).toBe('4 m ago');
+  });
+
   it.each([
     ['conflicts', { conflicting: true }, 'conflicts with main'],
     ['failing checks', { ci: 'FAILURE' }, 'checks failure'],
-    ['open threads', { threads: 2 }, '2 unresolved threads'],
-    ['all clear', {}, 'mergeable']
-  ])('shows the PR watch: %s', (_name, over, words) => {
+    ['open threads', { threads: 2 }, '2 unresolved threads']
+  ])(
+    'puts a blocking watch in the tooltip, not a badge: %s',
+    (_name, over, words) => {
+      const c = mountWith([node('COD-10', { pr: 42 })], {
+        prepare: (s) => {
+          watching(s, over);
+          copilotReviewed(s);
+        }
+      });
+      const b = badges(c, 'COD-10');
+      expect(text(b)).not.toContain(words);
+      expect(text(b)).not.toContain('mergeable');
+      expect(
+        b
+          .querySelector('[data-pr-pill] [data-slot="badge"]')
+          ?.getAttribute('title')
+      ).toBe(`merge blocker: ${words}`);
+    }
+  );
+
+  it('shows mergeable when the watch has nothing blocking', () => {
     const c = mountWith([node('COD-10', { pr: 42 })], {
-      prepare: (s) => watching(s, over)
+      prepare: (s) => watching(s)
     });
-    expect(text(badges(c, 'COD-10'))).toContain(words);
+    expect(text(badges(c, 'COD-10'))).toContain('mergeable');
+  });
+
+  it('shows no pill before GitHub reported the PR, and keeps the blocker on its number', () => {
+    const c = mountWith([node('COD-10', { pr: 42 })], {
+      prepare: (s) => watching(s, { conflicting: true })
+    });
+    const b = badges(c, 'COD-10');
+    expect(b.querySelector('[data-pr-pill]')).toBeNull();
+    expect(b.querySelector('[title^="merge blocker"]')?.textContent).toBe(
+      '#42'
+    );
+  });
+
+  it('keeps the blocker as a badge when the row has no PR to carry it', () => {
+    const c = mountWith([node('COD-10')], {
+      prepare: (s) => watching(s, { conflicting: true })
+    });
+    expect(text(badges(c, 'COD-10'))).toContain('conflicts with main');
   });
 
   it('shows no watch for a ticket without one, or for another PR', () => {
