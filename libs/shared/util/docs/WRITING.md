@@ -139,6 +139,11 @@ repo, listed under a section.
 A section with neither `index` nor `intro` gets a page with only the list of links. Prefer
 `intro`: the list stays in step with the manifest by itself.
 
+Production follows main on its own. Within about 10 minutes of a merge that changes the manifest or a
+file it names, the agent queue's scheduler imports cdwr's docs into `cdwr-io`, once production's cms
+has every migration main has ([The docs import](../../../../tools/cdwr/agent-queue/TICK.md#the-docs-import)).
+`cdwr docs sync` stays for preview, development and a run by hand.
+
 ## What the import changes
 
 The import keeps a page as it is written, with a few exceptions:

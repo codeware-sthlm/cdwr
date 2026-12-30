@@ -159,7 +159,7 @@ What rests on the queue's code alone:
 
 - A self-merged change to `run.sh` or `watch.jq` could skip `merge_verdict`.
 - GitHub still asks Håkan's review for a PR that changes a file under a ruleset glob, but not for a rename out of one or a deletion, which `merge_verdict` alone refuses.
-- `apply.sh` (sourced by `run.sh`) applies the Apply list with the queue's credentials.
+- `apply.sh` (sourced by `run.sh`) applies the Apply list with the queue's credentials, and imports cdwr's docs into production ([The docs import](TICK.md#the-docs-import)).
 
 So the soft rules (a newer comment by Håkan, **Ask me before merging**, a secret Apply item), renames and deletions rest on the queue's code alone, a gap Håkan accepted (COD-922). So does every hold glob no ruleset pattern covers: the other workflows and actions, `.mcp.json` and the product-security paths (COD-936).
 
