@@ -38,9 +38,11 @@ import {
   databaseWidget,
   inMotion,
   needsRows,
+  needsRowsOf,
   sentryWidget,
   sitesWidget
 } from './overview';
+import { waitRows } from './waiting';
 
 const tenants = (...rows: Parameters<typeof payload>[0]) =>
   tenantsView(payload(rows), TENANTS_NOW);
@@ -1052,6 +1054,32 @@ describe('needsRows', () => {
           (x) => x.kind === 'review'
         )?.action.kind
       ).toBe(kind);
+    }
+  );
+
+  it.each([
+    ['a step before the merge', { before: ['b'] }, '1 before merge'],
+    ['an open blocker', { blockers: 'COD-2' }, 'after COD-2'],
+    ['a wait', { wait: 'CI · 12 min' }, 'CI · 12 min']
+  ] as const)(
+    'opens a review with %s instead of merging it, the subline saying why',
+    (_, over, sub) => {
+      const s = filled();
+      const plain = waitRows(model(s, NOW), s.details, NOW).map((r) =>
+        r.kind === 'review' ? { ...r, wait: '', before: [], blockers: '' } : r
+      );
+      expect(
+        needsRowsOf(plain).find((x) => x.kind === 'review')?.action.kind
+      ).toBe('merge');
+      const waits = plain.map((r) =>
+        r.kind === 'review'
+          ? { ...r, ...over, before: 'before' in over ? [...over.before] : [] }
+          : r
+      );
+      const row = needsRowsOf(waits).find((x) => x.kind === 'review');
+      expect(row?.action.kind).toBe('open');
+      expect(row?.secondary).toBeNull();
+      expect(row?.sub).toContain(sub);
     }
   );
 

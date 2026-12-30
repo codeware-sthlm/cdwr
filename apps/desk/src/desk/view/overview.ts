@@ -27,7 +27,7 @@ import {
   type WaitGap,
   type WaitRow,
   fixCommand,
-  offersMerge,
+  mergesNow,
   waitRows
 } from './waiting';
 
@@ -663,7 +663,8 @@ const needsAction = (r: WaitRow): NeedsAction => {
   if (r.rerun !== null) return { kind: 'rerun', label: 'Rerun', target: r.id };
   switch (r.kind) {
     case 'review':
-      return offersMerge(r)
+      // Steps before the merge, open blockers or a wait: Open, and the subline says why
+      return mergesNow(r)
         ? { kind: 'merge', label: 'Merge', target: r.id }
         : open;
     case 'plan':
