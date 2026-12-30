@@ -24,6 +24,7 @@ import { collabAdmin } from '../../components/admin/collab/collab-admin';
 import { userOnlyAccess } from '../../security/user-only-access';
 import { userOrApiKeyAccess } from '../../security/user-or-api-key-access';
 import { markMediaExternal } from '../media/hooks/mark-media-external.hook';
+import { removeDeletedReferences } from '../navigation/hooks/remove-deleted-references.hook';
 
 import {
   agentDraftsWhere,
@@ -106,6 +107,7 @@ const posts: CollectionConfig<'posts'> = {
     beforeOperation: [agentDraftOnly, agentOwnCategories],
     beforeChange: [agentNeverPublishes],
     afterChange: [markMediaExternal({ publishedOnly: true })],
+    afterDelete: [removeDeletedReferences],
     afterOperation: [publishSaved]
   },
   lockDocuments: false,
