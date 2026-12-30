@@ -193,7 +193,8 @@ describe('App', () => {
     ['#/guard/cms', 'guard', 'guardArea', 'cms'],
     ['#guard', 'guard', 'guardArea', null],
     ['#/activity/notices/COD-4', 'activity', 'activityTicket', 'COD-4'],
-    ['#notices', 'activity', 'activityTicket', null]
+    ['#notices', 'activity', 'activityTicket', null],
+    ['#/activity/night', 'activity', 'activityTab', 'night']
   ] as const)('opens %s on its page and pane', (hash, view, field, value) => {
     window.history.replaceState(null, '', '/' + hash);
     render(<App />);
