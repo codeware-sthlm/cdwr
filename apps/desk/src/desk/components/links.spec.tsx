@@ -166,4 +166,23 @@ describe('PrPill', () => {
     expect(badge?.className).toContain('text-ok-text');
     expect(container.querySelector('time')?.textContent).toBe('4 m ago');
   });
+
+  it('puts the title on the pill, and none without one', () => {
+    const state = filled();
+    const m = model(state, NOW);
+    const titled = render(
+      <PrPill m={m} details={state.details} x={x} now={NOW} title="why" />
+    );
+    expect(
+      titled.container
+        .querySelector('[data-slot="badge"]')
+        ?.getAttribute('title')
+    ).toBe('why');
+    const bare = render(
+      <PrPill m={m} details={state.details} x={x} now={NOW} />
+    );
+    expect(
+      bare.container.querySelector('[data-slot="badge"]')?.hasAttribute('title')
+    ).toBe(false);
+  });
 });

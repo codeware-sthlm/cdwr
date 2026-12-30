@@ -31,6 +31,7 @@ import {
 } from '../state';
 import type { QueueTreeNode } from '../types';
 import type { Press } from '../view/needs-buttons';
+import { livePr } from '../view/pr';
 import { findingChip } from '../view/review';
 import { whereText } from '../view/session';
 import {
@@ -58,6 +59,7 @@ import {
 import { mergeBlocker } from '../view/waiting';
 
 import { CardChat } from './card-chat';
+import { PrPill } from './links';
 import { Loading, Nothing } from './states';
 import { PrMark, StatusBadge } from './status-badge';
 
@@ -151,8 +153,9 @@ const Badges = ({
   isOpen,
   m,
   details,
+  now,
   findings
-}: Pick<NodeProps, 'm' | 'details' | 'findings'> & {
+}: Pick<NodeProps, 'm' | 'details' | 'now' | 'findings'> & {
   node: QueueTreeNode;
   isOpen: boolean;
 }) => {
@@ -170,6 +173,12 @@ const Badges = ({
   const watched =
     entry && (pr === null || String(entry.pr) === String(pr)) ? entry : null;
   const blocker = watched ? mergeBlocker(watched) : null;
+  const blockerTitle =
+    blocker === null ? undefined : `merge blocker: ${blocker}`;
+  // Without a github event the pill would read `queued`, which a merged ticket is not
+  const reported =
+    pr !== null &&
+    livePr(m, details, { ticket: node.ticket, pr }).live !== undefined;
   const worst = node.children.length && !isOpen ? worstChild(node) : null;
   const progress = node.children.length ? childProgress(node) : null;
   return (
@@ -213,7 +222,24 @@ const Badges = ({
       ) : label ? (
         <Badge variant="outline">{label}</Badge>
       ) : null}
-      {pr !== null ? <PrMark number={pr} tone="neutral" /> : null}
+      {pr !== null ? (
+        <span title={reported ? undefined : blockerTitle}>
+          <PrMark number={pr} tone="neutral" />
+        </span>
+      ) : null}
+      {reported ? (
+        // The Queue Board's pill; the scheduler's first merge blocker is its tooltip
+        <span data-pr-pill="" className="inline-flex items-center gap-1">
+          <PrPill
+            m={m}
+            details={details}
+            x={{ ticket: node.ticket, pr }}
+            now={now}
+            title={blockerTitle}
+            ageClassName="font-mono text-xs text-muted-foreground"
+          />
+        </span>
+      ) : null}
       {plan ? (
         <span className="font-mono text-xs text-muted-foreground">
           {`plan ${plan.done}/${plan.steps}`}
@@ -224,10 +250,12 @@ const Badges = ({
           {where ? `session · ${where}` : 'session'}
         </StatusBadge>
       ) : null}
-      {watched ? (
-        <StatusBadge tone={blocker === null ? 'ok' : 'review'}>
-          {blocker ?? 'mergeable'}
-        </StatusBadge>
+      {watched && blocker === null ? (
+        <StatusBadge tone="ok">mergeable</StatusBadge>
+      ) : null}
+      {/* No PR on the row to carry the tooltip: the blocker stays a badge */}
+      {pr === null && blocker !== null ? (
+        <StatusBadge tone="review">{blocker}</StatusBadge>
       ) : null}
       {progress ? (
         <span className="font-mono text-xs text-muted-foreground">
@@ -333,6 +361,7 @@ const Node = ({ node, ...rest }: NodeProps & { node: QueueTreeNode }) => {
               isOpen={isOpen}
               m={m}
               details={rest.details}
+              now={now}
               findings={rest.findings}
             />
           </div>
