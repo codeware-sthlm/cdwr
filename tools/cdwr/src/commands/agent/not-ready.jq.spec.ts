@@ -270,6 +270,57 @@ describe('card_details', () => {
   });
 });
 
+describe('not_ready changedAt', () => {
+  const hist = (...nodes: Array<Record<string, unknown>>) => ({ nodes });
+  const changedAt = (n: unknown, wide: unknown[] = []) =>
+    notReady([n], wide)[0]?.['changedAt'];
+
+  it('is the time of a description change', () => {
+    const h = hist({
+      createdAt: '2026-12-02T10:00:00Z',
+      updatedDescription: true
+    });
+    expect(changedAt(node('COD-2', { history: h }))).toBe(
+      '2026-12-02T10:00:00Z'
+    );
+  });
+
+  it('is the time of a title change', () => {
+    const h = hist({ createdAt: '2026-12-03T10:00:00Z', fromTitle: 'Old' });
+    expect(changedAt(node('COD-2', { history: h }))).toBe(
+      '2026-12-03T10:00:00Z'
+    );
+  });
+
+  it('takes the newest qualifying entry whatever the list order', () => {
+    const a = { createdAt: '2026-12-02T10:00:00Z', updatedDescription: true };
+    const b = { createdAt: '2026-12-05T10:00:00Z', fromTitle: 'Old' };
+    expect(changedAt(node('COD-2', { history: hist(b, a) }))).toBe(b.createdAt);
+    expect(changedAt(node('COD-2', { history: hist(a, b) }))).toBe(b.createdAt);
+  });
+
+  it('is null for a label change only, or no history', () => {
+    const h = hist({
+      createdAt: '2026-12-06T10:00:00Z',
+      addedLabels: [{ name: 'bug' }],
+      updatedDescription: null,
+      fromTitle: null
+    });
+    expect(changedAt(node('COD-2', { history: h }))).toBeNull();
+    expect(changedAt(node('COD-2'))).toBeNull();
+  });
+
+  it('reads the history of the wide node when the input has none', () => {
+    const h = hist({
+      createdAt: '2026-12-04T10:00:00Z',
+      updatedDescription: true
+    });
+    expect(changedAt(node('COD-2'), [node('COD-2', { history: h })])).toBe(
+      '2026-12-04T10:00:00Z'
+    );
+  });
+});
+
 describe('not_ready details', () => {
   it('prefers the wide node over the row’s own', () => {
     const [row] = notReady(
