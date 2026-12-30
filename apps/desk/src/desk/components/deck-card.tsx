@@ -19,6 +19,16 @@ const ageOf = (iso: string | null, now: Date): string => {
     : shortAge(Math.max(0, (now.getTime() - at) / 60_000));
 };
 
+/** `filed 3d`, and `filed 3d · changed 2h` when the ticket was rewritten and the ages differ */
+const agesOf = (card: NotReadyCard, now: Date): string => {
+  const filed = ageOf(card.createdAt, now);
+  const changed = ageOf(card.changedAt, now);
+  const text = filed === '' ? '' : `filed ${filed}`;
+  return changed === '' || changed === filed
+    ? text
+    : `${text}${text === '' ? '' : ' · '}changed ${changed}`;
+};
+
 /** A Sentry card's verdict as its badge says it; `unread` counts as a bug */
 const verdictOf = (card: NotReadyCard): 'bug' | 'transient' | 'noise' | null =>
   card.verdict === null
@@ -67,8 +77,11 @@ export const DeckCard = ({
             </StatusBadge>
           </span>
         )}
-        <span className="ml-auto flex-none font-mono text-xs text-muted-foreground">
-          {ageOf(card.createdAt, now)}
+        <span
+          className="ml-auto flex-none font-mono text-xs text-muted-foreground"
+          data-age
+        >
+          {agesOf(card, now)}
         </span>
         <CardChat id={card.ticket} threads={threads} onPress={onPress} />
       </div>

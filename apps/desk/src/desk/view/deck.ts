@@ -67,13 +67,15 @@ export const STALE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The buckets of the Not ready deck, first to show first */
-export type Bucket = 1 | 2 | 3 | 4 | 5 | 6;
+export type Bucket = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export type NotReadyCard = {
   ticket: string;
   title: string;
   createdAt: string | null;
   updatedAt: string | null;
+  /** The last title or description change; null when unknown or on an older view */
+  changedAt: string | null;
   parent: NotReadyRow['parent'];
   blockers: string[];
   asks: string | null;
@@ -171,6 +173,11 @@ const byCreated = (a: NotReadyCard, b: NotReadyCard): number => {
   return ticketNumber(a.ticket) - ticketNumber(b.ticket);
 };
 
+/** Newest change first, then by number */
+const byChanged = (a: NotReadyCard, b: NotReadyCard): number =>
+  (time(b.changedAt) ?? 0) - (time(a.changedAt) ?? 0) ||
+  ticketNumber(a.ticket) - ticketNumber(b.ticket);
+
 const dayLabel = (until: string): string => {
   const d = new Date(`${until}T00:00:00`);
   return Number.isNaN(d.getTime())
@@ -196,9 +203,10 @@ const snoozed = (
 
 /**
  * The cards of the Not ready deck in the order they come: an open question, one filed in the last
- * 24 hours, an unblocked ticket, one the daily review or a refinement finding flags, one untouched
- * for STALE_DAYS, then the rest, oldest created first within each. Tickets in the pile are left out; tickets put off are returned apart, so
- * nothing open is hidden.
+ * 24 hours, one whose title or description changed in the last 24 hours (newest change first), an
+ * unblocked ticket, one the daily review or a refinement finding flags, one untouched for STALE_DAYS,
+ * then the rest, oldest created first within each. Tickets in the pile are left out; tickets put off
+ * are returned apart, so nothing open is hidden.
  */
 export const notReadyOrder = (
   rows: readonly NotReadyRow[],
@@ -234,20 +242,27 @@ export const notReadyOrder = (
       updated === null ? 0 : Math.floor((now.getTime() - updated) / DAY_MS);
     const created = time(row.createdAt);
     const fresh = created !== null && now.getTime() - created < DAY_MS;
+    const changed = time(row.changedAt ?? null);
+    const rewritten =
+      changed !== null &&
+      now.getTime() - changed < DAY_MS &&
+      now.getTime() - changed > -DAY_MS;
     const [bucket, whyFirst]: [Bucket, string] =
       row.why === 'question'
         ? [1, 'Open question']
         : fresh
           ? [2, 'Filed in the last day']
-          : row.why === 'unblocked'
-            ? [3, 'Unblocked']
-            : reviewLine !== null
-              ? [4, `Review: ${reviewLine}`]
-              : word !== null
-                ? [4, `Refinement: ${word}`]
-                : days >= STALE_DAYS
-                  ? [5, `Untouched ${days} days`]
-                  : [6, 'Oldest'];
+          : rewritten
+            ? [3, 'Changed in the last day']
+            : row.why === 'unblocked'
+              ? [4, 'Unblocked']
+              : reviewLine !== null
+                ? [5, `Review: ${reviewLine}`]
+                : word !== null
+                  ? [5, `Refinement: ${word}`]
+                  : days >= STALE_DAYS
+                    ? [6, `Untouched ${days} days`]
+                    : [7, 'Oldest'];
     const verdict = row.sentry ? (verdicts.get(row.ticket) ?? null) : null;
     const quiet = verdict === 'noise' || verdict === 'transient';
     cards.push({
@@ -255,6 +270,7 @@ export const notReadyOrder = (
       title,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      changedAt: row.changedAt ?? null,
       parent: row.parent,
       blockers: row.blockers,
       asks: row.asks,
@@ -269,7 +285,11 @@ export const notReadyOrder = (
       reason: quiet ? `Sentry verdict: ${verdict}` : ''
     });
   }
-  cards.sort((a, b) => a.bucket - b.bucket || byCreated(a, b));
+  cards.sort(
+    (a, b) =>
+      a.bucket - b.bucket ||
+      (a.bucket === 3 ? byChanged(a, b) : byCreated(a, b))
+  );
   hidden.sort((a, b) => ticketNumber(a.ticket) - ticketNumber(b.ticket));
   return { cards, later: hidden, piled };
 };

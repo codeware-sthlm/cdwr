@@ -162,10 +162,10 @@ describe('notReadyOrder', () => {
     expect(cards.map((c) => [c.ticket, c.bucket])).toEqual([
       ['COD-14', 1],
       ['COD-13', 1],
-      ['COD-12', 3],
-      ['COD-15', 4],
-      ['COD-11', 5],
-      ['COD-10', 6]
+      ['COD-12', 4],
+      ['COD-15', 5],
+      ['COD-11', 6],
+      ['COD-10', 7]
     ]);
     expect(cards.map((c) => c.whyFirst)).toEqual([
       'Open question',
@@ -196,9 +196,9 @@ describe('notReadyOrder', () => {
       ]
     });
     expect(cards.map((c) => [c.ticket, c.bucket, c.whyFirst])).toEqual([
-      ['COD-1', 4, 'Refinement: no definition of done'],
-      ['COD-3', 4, 'Refinement: obsolete'],
-      ['COD-2', 6, 'Oldest']
+      ['COD-1', 5, 'Refinement: no definition of done'],
+      ['COD-3', 5, 'Refinement: obsolete'],
+      ['COD-2', 7, 'Oldest']
     ]);
   });
 
@@ -221,14 +221,80 @@ describe('notReadyOrder', () => {
       ['COD-2', 2, 'Filed in the last day'],
       ['COD-5', 2, 'Filed in the last day'],
       ['COD-3', 2, 'Filed in the last day'],
-      ['COD-6', 3, 'Unblocked'],
-      ['COD-1', 4, 'Review: Done on main']
+      ['COD-6', 4, 'Unblocked'],
+      ['COD-1', 5, 'Review: Done on main']
     ]);
   });
 
   it('does not file a ticket without a creation date as fresh', () => {
     const { cards } = order([row('COD-1', { createdAt: null })]);
-    expect(cards[0].bucket).toBe(6);
+    expect(cards[0].bucket).toBe(7);
+  });
+
+  describe('a ticket changed in the last day', () => {
+    const at = (ms: number) => new Date(now.getTime() - ms).toISOString();
+    const H = 60 * 60 * 1000;
+
+    it('sits after the fresh ones and before the unblocked, newest change first', () => {
+      const { cards } = order([
+        row('COD-1', { why: 'unblocked' }),
+        row('COD-2', { changedAt: at(5 * H) }),
+        row('COD-3', { createdAt: at(2 * H) }),
+        row('COD-4', { changedAt: at(1 * H) }),
+        row('COD-5', { why: 'question', changedAt: at(1 * H) })
+      ]);
+      expect(cards.map((c) => [c.ticket, c.bucket, c.whyFirst])).toEqual([
+        ['COD-5', 1, 'Open question'],
+        ['COD-3', 2, 'Filed in the last day'],
+        ['COD-4', 3, 'Changed in the last day'],
+        ['COD-2', 3, 'Changed in the last day'],
+        ['COD-1', 4, 'Unblocked']
+      ]);
+    });
+
+    it('keeps a ticket filed today in Filed even when it changed', () => {
+      const { cards } = order([
+        row('COD-1', { createdAt: at(3 * H), changedAt: at(1 * H) })
+      ]);
+      expect(cards[0]).toMatchObject({
+        bucket: 2,
+        whyFirst: 'Filed in the last day',
+        changedAt: at(1 * H)
+      });
+    });
+
+    it('lets a change older than a day fall through to its usual bucket', () => {
+      const { cards } = order([
+        row('COD-1', { changedAt: at(24 * H + 60_000) }),
+        row('COD-2', { why: 'unblocked', changedAt: at(30 * H) })
+      ]);
+      expect(cards.map((c) => [c.ticket, c.bucket])).toEqual([
+        ['COD-2', 4],
+        ['COD-1', 7]
+      ]);
+    });
+
+    it('orders equal changes by ticket number', () => {
+      const same = at(2 * H);
+      const { cards } = order([
+        row('COD-9', { changedAt: same }),
+        row('COD-3', { changedAt: same })
+      ]);
+      expect(cards.map((c) => c.ticket)).toEqual(['COD-3', 'COD-9']);
+    });
+
+    it('behaves as before without changedAt, or with one that does not parse', () => {
+      const { cards } = order([
+        row('COD-1'),
+        row('COD-2', { changedAt: null }),
+        row('COD-3', { changedAt: 'not a date' })
+      ]);
+      expect(cards.map((c) => [c.bucket, c.changedAt])).toEqual([
+        [7, null],
+        [7, null],
+        [7, 'not a date']
+      ]);
+    });
   });
 
   it('drops the pile and sets snoozed tickets apart', () => {
