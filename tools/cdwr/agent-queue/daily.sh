@@ -64,10 +64,11 @@ refine_gate() {
 }
 
 # The daily suggestion: team COD tickets labelled agent-idea still open, minus those the queue
-# has already taken up (any Agent-group label); five left means no new reel.
+# has already taken up (any Agent-group label). The gate counts them per lane against the lane's quota;
+# first: 250 holds the whole backlog of ideas, hasNextPage says when it does not.
 read -r -d '' IDEAS <<'GQL' || true
 query {
-  issues(first: 50, filter: {
+  issues(first: 250, filter: {
     team: { key: { eq: "COD" } }
     state: { type: { nin: ["completed", "canceled", "duplicate"] } }
     labels: { some: { name: { eq: "agent-idea" } } }
@@ -129,15 +130,33 @@ with_deadline() {
   return $rc
 }
 
-# The reel's size: fewer undecided ideas are topped up to it, as many or more skip the day
-SUGGEST_REEL=5
+# suggest_quotas: the four lanes' quotas as desk:5,admin:5,site:5,code:5, a non-number counting as 0.
+suggest_quotas() {
+  local lane q out=""
+  for lane in desk admin site code; do
+    case "$lane" in
+      desk) q="$SUGGEST_DESK" ;;
+      admin) q="$SUGGEST_ADMIN" ;;
+      site) q="$SUGGEST_SITE" ;;
+      code) q="$SUGGEST_CODE" ;;
+    esac
+    [[ "$q" == <-> ]] || q=0
+    out+="${out:+,}$lane:$((10#$q))"
+  done
+  print -r -- "$out"
+}
 
-# suggest_gate_pre: the suggest gate's answers that need no Linear: off, done today or not before HH:00.
-# Prints nothing when Linear must be asked. suggest_gate and suggest_next both start from it.
+# suggest_gate_pre: the suggest gate's answers that need no Linear: off (also with the lanes' quotas summing to 0
+# or SUGGEST_PER_RUN 0),
+# done today or not before HH:00. Prints nothing when Linear must be asked. suggest_gate and
+# suggest_next both start from it.
 suggest_gate_pre() {
   setopt local_options no_err_exit
-  local age hour
+  local age hour q sum=0
   if [[ "$SUGGEST_DAYS" != <-> || "$SUGGEST_DAYS" == 0 ]]; then print off; return 0; fi
+  for q in ${(s:,:)"$(suggest_quotas)"}; do sum=$(( sum + ${q#*:} )); done
+  if (( sum == 0 )); then print off; return 0; fi
+  if [[ "$SUGGEST_PER_RUN" == <-> ]] && (( 10#$SUGGEST_PER_RUN == 0 )); then print off; return 0; fi
   age="$(stamp_age "$HOME_DIR/suggest-ran-on")"
   if [[ -n "$age" ]] && (( age < SUGGEST_DAYS )); then print "done today"; return 0; fi
   hour=$(( 10#$(date +%H) ))
@@ -145,44 +164,74 @@ suggest_gate_pre() {
   return 0
 }
 
-# suggest_gate: prints due (open <n>), done today, not before HH:00, skipped, <n> ideas open
-# (a reel's worth or more undecided), unavailable (Linear did not answer, so nothing runs), or off.
+# suggest_gate: prints due (want <lane:n,...>; open <lane:n,...>), done today, not before HH:00,
+# skipped, every lane full (open <lane:n,...>), unavailable (Linear did not answer, so nothing runs), or off.
+# A lane's open ideas are the undecided agent-idea tickets labelled idea:<lane>; an idea without a lane
+# label counts against none. It wants its quota minus open (0 for a lane with quota 0), and
+# SUGGEST_PER_RUN is shared out emptiest lane first, ties in the order desk, admin, site, code.
 suggest_gate() {
   setopt local_options no_err_exit
-  local open ideas pre
+  local ideas pre lane i k w left per="$SUGGEST_PER_RUN" total=0 wants="" opens=""
+  local -a lanes=(desk admin site code) quotas counts keys
+  local -A want
   pre="$(suggest_gate_pre)"
   if [[ -n "$pre" ]]; then print -r -- "$pre"; return 0; fi
   ideas="$(linear "$IDEAS" 2>/dev/null)" && jq -e '.data.issues.nodes' >/dev/null 2>&1 <<<"$ideas" ||
     { print "unavailable, Linear did not answer"; return 0; }
   # Away from stdout: the gate is read through $(...), which record's detached telemetry would hold open
   page_check suggest "the agent-idea tickets" <<<"$ideas" >/dev/null
-  open="$(jq -r '
+  counts=( ${(f)"$(jq -r '
     [.data.issues.nodes[]
      | select([.labels.nodes[].name | IN("agent:ready","agent:planned","agent:working","agent:needs-input","agent:review")] | any | not)
-     | .identifier] | length' <<<"$ideas" 2>/dev/null)"
-  open="${open:-0}"
-  if (( open >= SUGGEST_REEL )); then print "skipped, $open ideas open"; return 0; fi
-  print "due (open $open)"
+     | [.labels.nodes[].name]] as $open
+    | ("desk","admin","site","code") as $lane
+    | [$open[] | select(index("idea:" + $lane))] | length' <<<"$ideas" 2>/dev/null)"} )
+  quotas=( ${(s:,:)"$(suggest_quotas)"} )
+  [[ "$per" == <-> ]] || per=8
+  for i in 1 2 3 4; do
+    [[ "${counts[i]}" == <-> ]] || counts[i]=0
+    keys+=( $(( counts[i] * 10 + i )) )
+    opens+="${opens:+,}${lanes[i]}:${counts[i]}"
+  done
+  left=$(( 10#$per ))
+  for k in ${(on)keys}; do
+    i=$(( k % 10 ))
+    w=$(( ${quotas[i]#*:} - counts[i] ))
+    (( w < 0 )) && w=0
+    (( w > left )) && w=$left
+    want[${lanes[i]}]=$w
+    left=$(( left - w )); total=$(( total + w ))
+  done
+  for lane in $lanes; do wants+="${wants:+,}$lane:${want[$lane]}"; done
+  if (( total == 0 )); then print "skipped, every lane full (open $opens)"; return 0; fi
+  print "due (want $wants; open $opens)"
 }
 
 # suggest_next: the suggest gate's answer as one JSON object for the desk:
-# {state: off|done|skipped|early|due|unavailable, next: YYYY-MM-DD|null, hour, open, cards, text}.
+# {state: off|done|skipped|early|due|unavailable, next: YYYY-MM-DD|null, hour, open, cards, lanes, text}.
+# open is the open ideas over the four lanes, cards the ideas the next run is told to make (the gate's total
+# want; 0 when skipped), lanes [{lane, open, quota}] in the order desk, admin, site, code, quota from the config.
 # It reads no Linear: the idle tick caches the gate it read in suggest-gate (`YYYY-MM-DD HH:MM · <gate>`;
 # the old `YYYY-MM-DD · <gate>` still parses). The checks that need no Linear are suggest_gate_pre's.
-# The cache gives the open count only from today (early, due) and says whether the stamp's own day skipped
-# (skipped stays until next); an unavailable older than 30 minutes is no read.
+# The cache gives the lanes only from today (early, due) and says whether the stamp's own day skipped
+# (skipped stays until next); an unavailable older than 30 minutes is no read. open, cards and lanes are
+# null without a read.
 # next is the stamp's date plus SUGGEST_DAYS when done or skipped, today when early, due or unavailable, null when off.
 suggest_next() {
   setopt local_options no_err_exit
-  local pre line stamp cdate ctime ctext cepoch text state next="" ran open="" copen="" today fresh=false
+  local pre line stamp cdate ctime ctext cepoch text state next="" ran opens="" copens="" cwants="" wants="" today fresh=false
+  local lanes_re='desk:<->,admin:<->,site:<->,code:<->'
   today="$(date +%F)"
   line="$(cat "$HOME_DIR/suggest-gate" 2>/dev/null)"
   stamp="${line%% · *}"; ctext="${line#* · }"
   cdate="${stamp%% *}"; ctime=""
   [[ "$stamp" == *" "* ]] && ctime="${stamp#* }"
   [[ "$cdate" == <->-<->-<-> ]] || { cdate=""; ctime=""; ctext=""; }
-  [[ "$ctext" == "due (open "* ]] && copen="${ctext//[^0-9]/}"
-  [[ "$copen" == <-> ]] || copen=""
+  if [[ "$ctext" == "due (want "* ]]; then
+    cwants="${${ctext#*want }%%;*}"; copens="${${ctext##*open }%)}"
+    [[ "$cwants" == ${~lanes_re} ]] || cwants=""
+    [[ "$copens" == ${~lanes_re} ]] || copens=""
+  fi
   if [[ "$ctext" == unavailable* && "$ctime" == <->:<-> ]]; then
     cepoch="$(date -j -f '%F %H:%M' "$cdate $ctime" +%s 2>/dev/null || date -d "$cdate $ctime" +%s 2>/dev/null)"
     [[ "$cepoch" == <-> ]] && (( $(date +%s) - cepoch <= 1800 )) && fresh=true
@@ -194,26 +243,31 @@ suggest_next() {
       ran="$(cat "$HOME_DIR/suggest-ran-on" 2>/dev/null)"
       next="$(date -j -v+${SUGGEST_DAYS}d -f %F "$ran" +%F 2>/dev/null || date -d "$ran + $SUGGEST_DAYS days" +%F 2>/dev/null)"
       if [[ "$cdate" == "$ran" && "$ctext" == skipped,* ]]; then
-        state=skipped; text="$ctext"; open="${ctext//[^0-9]/}"
+        state=skipped; text="$ctext"; opens="${${ctext##*open }%)}"
       else
         state=done; text="done today"
       fi ;;
     "not before "*)
       state=early; next="$today"; text="$pre"
-      [[ "$cdate" == "$today" ]] && open="$copen" ;;
+      [[ "$cdate" == "$today" && -n "$copens" && -n "$cwants" ]] && { opens="$copens"; wants="$cwants"; } ;;
     *)
       next="$today"
       if $fresh; then state=unavailable; text="$ctext"
       else
         state=due; text=due
-        [[ "$cdate" == "$today" && -n "$copen" ]] && { text="$ctext"; open="$copen"; }
+        [[ "$cdate" == "$today" && -n "$copens" && -n "$cwants" ]] && { text="$ctext"; opens="$copens"; wants="$cwants"; }
       fi ;;
   esac
-  [[ "$open" == <-> ]] || open=""
-  jq -nc --arg state "$state" --arg next "$next" --arg hour "$SUGGEST_HOUR" --arg open "$open" --arg text "$text" --argjson reel "$SUGGEST_REEL" \
-    '{state: $state, next: ($next | if . == "" then null else . end), hour: ($hour | tonumber? // null),
-      open: ($open | if . == "" then null else tonumber end)}
-     | .cards = (if .open == null then null else ([0, $reel - .open] | max) end) | .text = $text'
+  [[ "$opens" == ${~lanes_re} ]] || opens=""
+  jq -nc --arg state "$state" --arg next "$next" --arg hour "$SUGGEST_HOUR" --arg opens "$opens" --arg wants "$wants" \
+    --arg quotas "$(suggest_quotas)" --arg text "$text" \
+    'def tally: if . == "" then null else split(",") | map(split(":") | {key: .[0], value: (.[1] | tonumber)}) | from_entries end;
+     ($opens | tally) as $o | ($wants | tally) as $w | ($quotas | tally) as $q
+     | {state: $state, next: ($next | if . == "" then null else . end), hour: ($hour | tonumber? // null),
+        open: ($o | if . == null then null else [.[]] | add end),
+        cards: (if $state == "skipped" and $o != null then 0 elif $w == null then null else [$w[]] | add end),
+        lanes: ($o | if . == null then null else ["desk", "admin", "site", "code"] | map({lane: ., open: $o[.], quota: $q[.]}) end),
+        text: $text}'
 }
 
 # review_gate: prints requested (a desk click, which beats the schedule and the hour), due, ran today,
@@ -248,11 +302,12 @@ review_own_line() {
     print unread
 }
 
-# The once-a-day suggest session, a reel of up to five ideas: read-only like the planning run, plus a
+# The once-a-day suggest session, a reel of up to SUGGEST_PER_RUN ideas shared over the lanes: read-only like the planning run, plus a
 # taste file in memory and the reel directory. It ends with `SUGGESTED COD-n <title>`, one per idea,
 # or `nothing today`. The session renders the reel's images itself; they are stored here, after it.
 suggest_run() {
-  local open="$1" log result rc=0 spent="" outcome id title line reel noun count=0 since made made_ok=0 tickets
+  local want="$1" log result rc=0 spent="" outcome id title line reel noun count=0 since made made_ok=0 tickets
+  local cap=0 w
   local -a lines ids
   local -A seen
   local S=mcp__claude_ai_Sentry
@@ -270,7 +325,7 @@ suggest_run() {
   [[ "${AGENT_QUEUE_HOST:-}" == container ]] && reel="$HOME_DIR/reels/${${log:t}%-suggest.log}"
   reel="$(mktemp -d "$reel.XXXXXX")" || { note "warn: suggest: no reel folder"; suggested_line "no reel folder"; return 0; }
   chmod 2770 "$reel"
-  note "suggest: $open ideas open → $log"
+  note "suggest: want $want → $log"
   # Stamped as soon as it starts, so a crash can't run it twice in a day
   date +%F > "$HOME_DIR/suggest-ran-on"
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -283,7 +338,7 @@ suggest_run() {
   # The memory rules start with `//`: one leading slash is project-relative, two anchor at the root.
   # In a subshell: the App token is minted fresh for this run and reaches only this claude
   ( gh_identity_or_note
-  "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/suggest-improvement open=$open reel=$reel memory=${MEMORY_DIR:-none} runs=$RUNS" \
+  "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "/suggest-improvement want=$want reel=$reel memory=${MEMORY_DIR:-none} runs=$RUNS" \
     --model opus "${LINEAR_MCP_ARGS[@]}" \
     --settings '{"disabledMcpjsonServers":["linear","sentry"]}' \
     --disallowedTools mcp__linear mcp__sentry mcp__claude_ai_Supabase mcp__claude_ai_Claude_Docs "Bash(*force-push.sh*)" \
@@ -311,8 +366,9 @@ suggest_run() {
   made="$(linear "$IDEAS_MADE" "$(jq -nc --arg s "$since" '{since: $s}')" 2>/dev/null)" &&
     jq -e '.data.issues.nodes' >/dev/null 2>&1 <<<"$made" && made_ok=1
   if (( made_ok )); then
-    # At most the reel's top-up, oldest first: another run of the app may label one later
-    ids=("${(@f)$(jq -r --argjson n $(( open < 5 ? 5 - open : 0 )) \
+    # At most the lanes' want, oldest first: another run of the app may label one later
+    for w in ${(s:,:)want}; do cap=$(( cap + ${w#*:} )); done
+    ids=("${(@f)$(jq -r --argjson n "$cap" \
       '.data.issues.nodes | sort_by(.createdAt) | .[:$n][] | "\(.identifier) \(.title)"' <<<"$made")}")
   else
     note "warn: suggest: Linear did not list the run's tickets, its own lines are recorded and nothing is stored"
