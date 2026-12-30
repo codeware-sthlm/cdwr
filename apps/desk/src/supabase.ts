@@ -141,8 +141,12 @@ export class SupabaseError extends Error {
 export type ChannelStatus =
   'SUBSCRIBED' | 'CHANNEL_ERROR' | 'TIMED_OUT' | 'CLOSED';
 
-const WINDOW_DAYS = 30;
-const RUNS_LIMIT = 500;
+/** How far back the runs and usage are read */
+export const WINDOW_DAYS = 30;
+/** The newest runs read within the window */
+export const RUNS_LIMIT = 500;
+/** How far back the hourly usage is read */
+export const USAGE_HOURS_DAYS = 8;
 const ACTIVITY_LIMIT = 300;
 export const GITHUB_EVENTS_LIMIT = 200;
 export const DEPLOY_RUNS_LIMIT = 20;
@@ -781,7 +785,9 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
   // Apart from `read`, so a usage_hours failure (a migration not yet applied) leaves the other tiles alone
   const readUsageHours = (): Promise<UsageHourRow[]> =>
     attempt(() => {
-      const since = new Date(Date.now() - 8 * DAY_MS).toISOString();
+      const since = new Date(
+        Date.now() - USAGE_HOURS_DAYS * DAY_MS
+      ).toISOString();
       return readAllPages(async (from, to) =>
         settle(
           await client

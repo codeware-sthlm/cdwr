@@ -1,22 +1,34 @@
-import type { FlowSegmentRow } from '../../supabase';
+import {
+  DEPLOY_RUNS_LIMIT,
+  type DeckLaterRow,
+  type FlowSegmentRow,
+  GITHUB_EVENTS_LIMIT,
+  RUNS_LIMIT,
+  USAGE_HOURS_DAYS,
+  WINDOW_DAYS
+} from '../../supabase';
+import type { TenantsView } from '../../tenants/status';
 import { DAY_MS, HOUR_MS } from '../format';
-import { type Model, agentState } from '../model';
+import { type Model, type PlanKind, agentState } from '../model';
 import { openApply } from '../parsers';
 import type { DeskData, QueueTab, RefineFilter } from '../state';
 
 import { deckFromData } from './deck';
 import { dayStart } from './flow';
+import { ready } from './overview';
 import { refinementView } from './refinement';
 
-// The Overview's In flight and Decide sections: where the tickets stand between ready and done, and
-// what waits for a decision. Pure; the page draws them. A source not loaded gives null, never a zero.
+// The Overview's In flight, Decide, Since you last looked and Coming up sections: where the tickets stand
+// between ready and done, what waits for a decision, what happened since the last visit and what is due.
+// Pure; the page draws them. A source not loaded gives null, never a zero.
 
 /** The pages and Queue tabs a section opens */
 export type FlowTarget =
   | { page: 'queue'; tab: QueueTab }
   | { page: 'activity' }
   | { page: 'cinema' }
-  | { page: 'refinement' };
+  | { page: 'refinement' }
+  | { page: 'agent' };
 
 // ---------- In flight ----------
 
@@ -272,4 +284,255 @@ export const decideCounts = (
     ...DECIDE_TARGET[key],
     ...rows[key]
   }));
+};
+
+// ---------- Since you last looked ----------
+
+/** A count; `atLeast` when its source does not reach back to the mark, so the true figure may be higher */
+export type Tally = { value: number; atLeast: boolean };
+
+export type Digest = {
+  /** The time counted from, in ms: the mark, or 24 hours before now without one */
+  since: number;
+  /** Counted from a mark; false for the last 24 hours */
+  marked: boolean;
+  /** PRs merged; null while the GitHub events are not loaded */
+  merged: Tally | null;
+  /** Green deploy runs of main's pushes; null while the deploy runs are not loaded */
+  deployed: Tally | null;
+  /** Open tickets created, of any kind: the queue's, Not ready and ideas; the closed ones are gone from the sources */
+  filed: Tally;
+  /** Sentry issues first seen in production and still unresolved; null while the tenants are not loaded or none carries the read */
+  sentry: Tally | null;
+  /** Agent runs started, idle ones left out; null while the runs are not loaded */
+  runs: Tally | null;
+  /** What the agent spent, in dollars of the hours the mark falls in and after; null while the usage is not loaded */
+  spend: { usd: number; atLeast: boolean } | null;
+};
+
+/** How far back the tenants' fresh Sentry issues reach */
+const FRESH_SENTRY_MS = DAY_MS;
+
+/** The earliest time a source of newest-first `rows` capped at `limit` covers: all of time while it is not full */
+const cappedReach = (times: readonly number[], limit: number): number =>
+  times.length >= limit ? Math.min(...times) : -Infinity;
+
+const timeMs = (iso: string | null | undefined): number =>
+  Date.parse(iso ?? '');
+
+/**
+ * What happened since `mark` (ms, the last time the Overview was left; null counts the last 24 hours).
+ * Each source reaches back only so far: the GitHub events and deploy runs are the newest rows up to a
+ * cap, the runs a window and a cap, the hourly usage eight days, the fresh Sentry issues a day. A count
+ * whose source starts after the mark says `atLeast`
+ */
+export const digestOf = (
+  mark: number | null,
+  m: Pick<Model, 'all' | 'notReady' | 'ideasPending' | 'runs'>,
+  view: TenantsView,
+  data: Pick<DeskData, 'githubEvents' | 'deployRuns' | 'usageHours'>,
+  now: Date
+): Digest => {
+  const t = now.getTime();
+  const since = mark === null ? t - DAY_MS : Math.min(mark, t);
+  const tally = (value: number, reach: number): Tally => ({
+    value,
+    atLeast: since < reach
+  });
+
+  const events = data.githubEvents;
+  const merged = events
+    ? tally(
+        new Set(
+          events
+            .filter(
+              (e) =>
+                e.action === 'pull_request:merged' &&
+                e.pr !== null &&
+                timeMs(e.updated_at) > since
+            )
+            .map((e) => e.pr)
+        ).size,
+        cappedReach(
+          events.map((e) => timeMs(e.updated_at)),
+          GITHUB_EVENTS_LIMIT
+        )
+      )
+    : null;
+
+  const deploys = data.deployRuns;
+  const deployed = deploys
+    ? tally(
+        new Set(
+          deploys
+            .filter(
+              (r) =>
+                r.branch === 'main' &&
+                r.event === 'push' &&
+                r.conclusion === 'success' &&
+                timeMs(r.updated_at) > since
+            )
+            .map((r) => r.run_id)
+        ).size,
+        cappedReach(
+          deploys.map((r) => timeMs(r.updated_at)),
+          DEPLOY_RUNS_LIMIT
+        )
+      )
+    : null;
+
+  const created = new Map<string, number>();
+  for (const i of [...m.all, ...m.ideasPending])
+    created.set(i.id, timeMs(i.createdAt));
+  for (const r of m.notReady) created.set(r.ticket, timeMs(r.createdAt));
+  const filed: Tally = {
+    value: [...created.values()].filter((at) => at > since).length,
+    atLeast: false
+  };
+
+  const v = ready(view);
+  // A row without the read (an old row, a failed read) says nothing about Sentry
+  const read = (
+    v ? [...v.tenants, ...(v.shared ? [v.shared] : [])] : []
+  ).flatMap((e) => (e.row.sentry?.fresh ? [e.row.sentry.fresh] : []));
+  const sentry =
+    read.length > 0
+      ? tally(
+          new Set(
+            read
+              .flat()
+              .filter((i) => timeMs(i.firstSeen) > since)
+              .map((i) => i.shortId)
+          ).size,
+          t - FRESH_SENTRY_MS
+        )
+      : null;
+
+  const rows = m.runs?.rows ?? null;
+  const windowStart = t - WINDOW_DAYS * DAY_MS;
+  const runs = rows
+    ? tally(
+        rows.filter((r) => timeMs(r.started) > since).length,
+        Math.max(
+          windowStart,
+          cappedReach(
+            rows.map((r) => timeMs(r.started)),
+            RUNS_LIMIT
+          )
+        )
+      )
+    : null;
+
+  // An hour row is the hour that starts at its time, so the mark's own hour counts whole
+  const from = Math.floor(since / HOUR_MS) * HOUR_MS;
+  const spend = data.usageHours
+    ? {
+        usd: data.usageHours
+          .filter((r) => timeMs(r.hour) >= from)
+          .reduce((sum, r) => sum + r.cost_usd, 0),
+        atLeast: since < t - USAGE_HOURS_DAYS * DAY_MS
+      }
+    : null;
+
+  return {
+    since,
+    marked: mark !== null,
+    merged,
+    deployed,
+    filed,
+    sentry,
+    runs,
+    spend
+  };
+};
+
+// ---------- Coming up ----------
+
+export type Coming = {
+  /** When, in ms; never before now */
+  at: number;
+  what: string;
+  link: FlowTarget;
+};
+
+const PLAN_LABEL: Record<PlanKind, string> = {
+  five_hour: 'The five-hour plan limit resets',
+  seven_day: 'The weekly plan limit resets'
+};
+
+/** Local midnight of a `YYYY-MM-DD` day, as the deck reads a put-off's `until`; null when it does not parse */
+const dayMs = (day: string): number | null => {
+  const at = new Date(`${day}T00:00:00`).getTime();
+  return Number.isNaN(at) ? null : at;
+};
+
+/** The next reel's time and what it brings; null while the host reports none, suggestions are off or Linear did not answer */
+const nextReel = (next: Model['suggest']['next'], now: Date): Coming | null => {
+  if (!next || next.state === 'off' || next.state === 'unavailable')
+    return null;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = next.next === null ? null : dayMs(next.next);
+  // A reel due today whose hour has passed waits for the next run, so it is due now
+  const at = Math.max(
+    now.getTime(),
+    new Date(
+      day === null || day < today.getTime() ? today.getTime() : day
+    ).setHours(next.hour, 0, 0, 0)
+  );
+  const quotas = (next.lanes ?? [])
+    .filter((l) => l.quota > 0)
+    .map((l) => ` · ${l.lane} ${l.open}/${l.quota}`)
+    .join('');
+  const room =
+    next.state !== 'skipped' && next.cards !== null && next.cards > 0
+      ? ` · up to ${next.cards} new`
+      : '';
+  return {
+    at,
+    what: `${next.state === 'skipped' ? 'Next reel try' : 'Next reel'}${room}${quotas}`,
+    link: { page: 'cinema' }
+  };
+};
+
+/**
+ * What is due, soonest first: the next reel, the plan limits' resets and the days Later cards come
+ * back. The weekly refinement is left out: nothing says when it runs
+ */
+export const comingUp = (
+  m: Pick<Model, 'suggest' | 'plan' | 'notReady'>,
+  later: readonly DeckLaterRow[] | null,
+  now: Date
+): Coming[] => {
+  const t = now.getTime();
+  const events: Coming[] = [];
+  const reel = nextReel(m.suggest.next, now);
+  if (reel) events.push(reel);
+  for (const w of Object.values(m.plan))
+    if (w && !w.reset && w.resetsAt.getTime() > t)
+      events.push({
+        at: w.resetsAt.getTime(),
+        what: PLAN_LABEL[w.kind],
+        link: { page: 'agent' }
+      });
+  const days = new Map<number, string[]>();
+  for (const row of later ?? []) {
+    const at = row.until === null ? null : dayMs(row.until);
+    if (at === null || at <= t) continue;
+    days.set(at, [...(days.get(at) ?? []), row.ticket]);
+  }
+  for (const [at, tickets] of days) {
+    const title =
+      tickets.length === 1
+        ? m.notReady.find((r) => r.ticket === tickets[0])?.title
+        : null;
+    events.push({
+      at,
+      what:
+        tickets.length === 1
+          ? `${tickets[0]}${title ? ` · ${title}` : ''} comes back to Not ready`
+          : `${tickets.length} Later cards come back to Not ready`,
+      link: { page: 'queue', tab: 'not-ready' }
+    });
+  }
+  return events.sort((a, b) => a.at - b.at);
 };

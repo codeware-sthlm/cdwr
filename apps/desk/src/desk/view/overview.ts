@@ -94,7 +94,8 @@ const unknown = (
   action: null
 });
 
-const ready = (view: TenantsView) =>
+/** The tenants view once it has arrived and is not stale */
+export const ready = (view: TenantsView) =>
   view.kind === 'ready' && !view.stale ? view : null;
 
 // ---------- In motion ----------

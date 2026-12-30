@@ -4,6 +4,8 @@ import {
   clickPr,
   clickSnooze,
   dismissGap,
+  doneItem,
+  dropItem,
   openChatThread,
   openExternal,
   openTicket,
@@ -12,7 +14,7 @@ import {
 } from './actions';
 import type { Press } from './view/needs-buttons';
 
-/** What a Needs you button or menu item does: the PR's merge, the Copilot request, the snooze, the label and an idea's Yes or No go through the desk's commands; Ask and a thread link open the chat */
+/** What a Needs you button or menu item does: the PR's merge, the Copilot request, the snooze, the label and an idea's Yes or No go through the desk's commands; Done and Drop strike a hand-off line; Ask and a thread link open the chat */
 export const press = (p: Press): void => {
   switch (p.kind) {
     case 'merge':
@@ -56,6 +58,12 @@ export const press = (p: Press): void => {
       return;
     case 'chat-thread':
       openChatThread(p.thread);
+      return;
+    case 'done':
+      doneItem(p.ticket, p.item, p.section);
+      return;
+    case 'drop':
+      dropItem(p.ticket, p.item, p.note);
       return;
   }
 };

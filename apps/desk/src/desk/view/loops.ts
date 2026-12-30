@@ -81,12 +81,20 @@ const stuckItems = (
     : open.filter((i) => g.what.includes(`stopped at ${i.spec}:`));
 };
 
-/** The ticket's open hand-offs without the apply items a stopped list holds up */
-const openHandoffs = (
+/** The gaps of a stopped apply list */
+export const stoppedGaps = (m: Pick<Model, 'gaps'>): QueueGap[] =>
+  m.gaps.filter((g) => isRealGap(g) && g.kind === 'apply-stopped');
+
+/** One open line of a ticket's hand-offs: a checklist item, or an item of its apply list */
+export type HandoffLine =
+  { kind: 'handoff'; text: string } | { kind: 'apply'; item: ApplyItem };
+
+/** The ticket's open hand-off lines without the apply items a stopped list holds up */
+export const handoffLines = (
   m: Pick<Model, 'handoffs' | 'apply' | 'watch'>,
   ticket: string,
   stopped: readonly QueueGap[]
-): number => {
+): HandoffLine[] => {
   const items = m.handoffs.find((x) => x.ticket === ticket)?.items ?? [];
   const open = openApply(m.apply.get(ticket) ?? []);
   const stuck = new Set(
@@ -94,8 +102,19 @@ const openHandoffs = (
       .filter((g) => g.ticket === ticket)
       .flatMap((g) => stuckItems(m, g, open))
   );
-  return items.length + open.filter((i) => !stuck.has(i)).length;
+  return [
+    ...items.map((text): HandoffLine => ({ kind: 'handoff', text })),
+    ...open
+      .filter((i) => !stuck.has(i))
+      .map((item): HandoffLine => ({ kind: 'apply', item }))
+  ];
 };
+
+const openHandoffs = (
+  m: Pick<Model, 'handoffs' | 'apply' | 'watch'>,
+  ticket: string,
+  stopped: readonly QueueGap[]
+): number => handoffLines(m, ticket, stopped).length;
 
 /** A host's image deploy, from the phase of its record: a rollback or a stuck deploy is watched for a day, then broken; ok and checking are no loop */
 const imageGroup = (
@@ -193,9 +212,7 @@ export const loopsOf = (
   const broken: Loop[] = [];
   const waiting: Loop[] = [];
   const watching: Loop[] = [];
-  const stopped = m.gaps.filter(
-    (g) => isRealGap(g) && g.kind === 'apply-stopped'
-  );
+  const stopped = stoppedGaps(m);
 
   // The stopped list comes from the gap itself: a ticket another row lists has no gap row
   for (const g of stopped)

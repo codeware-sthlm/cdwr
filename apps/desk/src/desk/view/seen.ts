@@ -71,3 +71,27 @@ export const seenToSend = (
     lastSentAt === null ? 0 : Math.max(0, lastSentAt + SEEN_THROTTLE_MS - now);
   return { at: new Date(newest).toISOString(), waitMs };
 };
+
+/** The localStorage key of the Overview's mark: when this device last left the Overview */
+export const OVERVIEW_SEEN_KEY = 'desk-seen-overview';
+
+/** The Overview mark in ms; null when none is kept, it does not parse, or storage cannot be read. Read when the Overview shows */
+export const readOverviewSeen = (): number | null => {
+  try {
+    return timeOf(globalThis.localStorage?.getItem(OVERVIEW_SEEN_KEY));
+  } catch {
+    return null;
+  }
+};
+
+/** Keeps the mark at `at`; a storage that refuses the write leaves it as it was. Written when the Overview is left, so the digest does not empty while it is looked at */
+export const writeOverviewSeen = (at: number): void => {
+  try {
+    globalThis.localStorage?.setItem(
+      OVERVIEW_SEEN_KEY,
+      new Date(at).toISOString()
+    );
+  } catch {
+    return;
+  }
+};

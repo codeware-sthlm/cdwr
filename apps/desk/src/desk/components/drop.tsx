@@ -15,12 +15,10 @@ import type { Model } from '../model';
 import { type ApplyItem, parseDeploy } from '../parsers';
 import type { DeskState } from '../state';
 import type { DeployState } from '../types';
+import { ITEM_MAX } from '../view/needs-buttons';
 import { NOTE_MAX } from '../view/review';
 
 // Drop strikes an open hand-off or Apply list line of a merged ticket, and Done ticks a hand-off line, in the agent's comment, which Håkan cannot edit
-
-/** The longest line the desk-command function takes as an item */
-export const ITEM_MAX = 500;
 
 /** What the Drop buttons need, built once per pane */
 export type DropCtx = {
