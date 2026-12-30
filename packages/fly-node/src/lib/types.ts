@@ -329,6 +329,9 @@ export type DeployAppOptions = {
    * When enabled and the app already exists on Fly:
    * - Saves the remote configuration locally to `{app-root}/fly.{app-name}.toml`
    * - Uses the remote config for deployment
+   * - When the remote config has no `build` section (left by a deploy with
+   *   `--image`), copies the local one into the saved file, or uses the local
+   *   config file when that section can't be copied
    *
    * When disabled or the app doesn't exist:
    * - Uses the local config file specified in the `config` option
