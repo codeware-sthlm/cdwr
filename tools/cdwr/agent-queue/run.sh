@@ -1149,7 +1149,7 @@ record_queue_state() {
   $check && return 0
   telemetry_on || return 0
   setopt local_options no_err_exit
-  local last attended suggested jl view watch renovate devlog review deploy notify devlog_next suggest_next
+  local last attended suggested jl view watch renovate devlog review deploy nuc_base notify devlog_next suggest_next
   notify="$("$HOME_DIR/notify.sh" --dial 2>/dev/null)"
   last="$(date '+%F %H:%M') · $last_outcome${launch_note:+ · no launch: $launch_note}"
   # attended-published is the cache before attended-line, until a verdict replaces it
@@ -1162,6 +1162,15 @@ record_queue_state() {
   devlog="$(cat "$HOME_DIR/devlog-line" 2>/dev/null)"
   review="$(cat "$HOME_DIR/review-line" 2>/dev/null)"
   deploy="$(cat "$HOME_DIR/deploy.json" 2>/dev/null)"
+  # The host's nuc-apply rides along as `nuc`, for the desk's deploy loops; deploy.json unchanged
+  # when either file can't be read
+  if [[ -r "$HOME_DIR/nuc-apply.json" ]]; then
+    nuc_base="${deploy:-null}"
+    deploy="$(jq -c --slurpfile n "$HOME_DIR/nuc-apply.json" '
+      if ($n[0] | type) == "object" then (. // {}) + {nuc: ($n[0] | {sha, main, at, phase, reason})}
+      else . end' <<<"$nuc_base" 2>/dev/null)" || deploy="$(cat "$HOME_DIR/deploy.json" 2>/dev/null)"
+    [[ "$deploy" == null ]] && deploy=""
+  fi
   devlog_next="$(devlog_next 2>/dev/null)"
   suggest_next="$(suggest_next 2>/dev/null)"
   local -a row=("$last" "$attended" "$suggested" "$jl" "$view" "$watch" "$renovate" "$devlog" "$review" "$deploy" "$notify" "$devlog_next" "$suggest_next")

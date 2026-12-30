@@ -2443,7 +2443,7 @@ describe('run.sh telemetry', () => {
         'queue_job_line() { :; }',
         'devlog_next() { print \'{"state":"off"}\'; }',
         'suggest_next() { print \'{"state":"due"}\'; }',
-        `telemetry_queue_state() { print -r -- "$#|\${11}|\${12}|\${13}" > "${home}/state"; }`,
+        `telemetry_queue_state() { print -r -- "$#|\${11}|\${12}|\${13}" > "${home}/state"; print -r -- "\${10}" > "${home}/deploy"; }`,
         fn ?? '',
         'record_queue_state',
         'sleep 0.5'
@@ -2469,6 +2469,49 @@ describe('run.sh telemetry', () => {
 
     it('passes an empty 11th argument without an executable notify.sh', () => {
       expect(record(null)).toBe('13||{"state":"off"}|{"state":"due"}');
+    });
+
+    describe('the deploy argument', () => {
+      const deploy = () => {
+        record(null);
+        return readFileSync(join(home, 'deploy'), 'utf8').trim();
+      };
+      const desk = { tag: 'abc', phase: 'ok' };
+      const nuc = {
+        sha: 'a'.repeat(40),
+        main: 'b'.repeat(40),
+        at: '2026-12-30T10:00:00Z',
+        phase: 'failed',
+        changed: ['x'],
+        reason: 'boom'
+      };
+
+      it('passes deploy.json as it is without nuc-apply.json', () => {
+        writeFileSync(join(home, 'deploy.json'), JSON.stringify(desk));
+        expect(JSON.parse(deploy())).toEqual(desk);
+      });
+
+      it('folds nuc-apply.json in as nuc, without its changed list', () => {
+        writeFileSync(join(home, 'deploy.json'), JSON.stringify(desk));
+        writeFileSync(join(home, 'nuc-apply.json'), JSON.stringify(nuc));
+        const { changed: _, ...rest } = nuc;
+        expect(JSON.parse(deploy())).toEqual({ ...desk, nuc: rest });
+      });
+
+      it('carries nuc alone without deploy.json', () => {
+        writeFileSync(join(home, 'nuc-apply.json'), JSON.stringify(nuc));
+        expect(JSON.parse(deploy())).toHaveProperty('nuc.phase', 'failed');
+      });
+
+      it('keeps deploy.json when nuc-apply.json is unreadable', () => {
+        writeFileSync(join(home, 'deploy.json'), JSON.stringify(desk));
+        writeFileSync(join(home, 'nuc-apply.json'), 'not json');
+        expect(JSON.parse(deploy())).toEqual(desk);
+      });
+
+      it('passes nothing without either file', () => {
+        expect(deploy()).toBe('');
+      });
     });
   });
 
