@@ -1,9 +1,10 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 
-import { NONE, planWhen, usd } from '../format';
+import { NONE, planWhen, stockholmWhen, usd } from '../format';
 import {
   type Coming,
+  type ComingZone,
   type DecideKey,
   type DecideRow,
   type Digest,
@@ -145,6 +146,12 @@ type ComingProps = {
   onOpen: (target: FlowTarget) => void;
 };
 
+/** How an entry's time reads in its zone */
+const COMING_WHEN = {
+  stockholm: stockholmWhen,
+  local: planWhen
+} as const satisfies Record<ComingZone, (at: Date, now: Date) => string>;
+
 /** What is due, soonest first */
 export const ComingUpCard = ({ rows, now, onOpen }: ComingProps) => (
   <Card className="gap-0 py-0 ring-border" aria-label="Coming up">
@@ -164,7 +171,7 @@ export const ComingUpCard = ({ rows, now, onOpen }: ComingProps) => (
               onClick={() => onOpen(r.link)}
             >
               <time className="w-20 shrink-0 text-left font-mono text-xs text-muted-foreground">
-                {planWhen(new Date(r.at), now)}
+                {COMING_WHEN[r.zone](new Date(r.at), now)}
               </time>
               <span className="min-w-0 flex-1 truncate text-left text-sm">
                 {r.what}

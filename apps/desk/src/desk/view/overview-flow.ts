@@ -300,8 +300,8 @@ export type Digest = {
   merged: Tally | null;
   /** Green deploy runs of main's pushes; null while the deploy runs are not loaded */
   deployed: Tally | null;
-  /** Open tickets created, of any kind: the queue's, Not ready and ideas; the closed ones are gone from the sources */
-  filed: Tally;
+  /** Open tickets created, of any kind: the queue's, Not ready and ideas; the closed ones are gone from the sources; null while the Linear status buckets are not loaded */
+  filed: Tally | null;
   /** Sentry issues first seen in production and still unresolved; null while the tenants are not loaded or none carries the read */
   sentry: Tally | null;
   /** Agent runs started, idle ones left out; null while the runs are not loaded */
@@ -324,13 +324,15 @@ const timeMs = (iso: string | null | undefined): number =>
  * What happened since `mark` (ms, the last time the Overview was left; null counts the last 24 hours).
  * Each source reaches back only so far: the GitHub events and deploy runs are the newest rows up to a
  * cap, the runs a window and a cap, the hourly usage eight days, the fresh Sentry issues a day. A count
- * whose source starts after the mark says `atLeast`
+ * whose source starts after the mark says `atLeast`. `bucketsReady` is whether the Linear status buckets
+ * have loaded
  */
 export const digestOf = (
   mark: number | null,
   m: Pick<Model, 'all' | 'notReady' | 'ideasPending' | 'runs'>,
   view: TenantsView,
   data: Pick<DeskData, 'githubEvents' | 'deployRuns' | 'usageHours'>,
+  bucketsReady: boolean,
   now: Date
 ): Digest => {
   const t = now.getTime();
@@ -385,10 +387,13 @@ export const digestOf = (
   for (const i of [...m.all, ...m.ideasPending])
     created.set(i.id, timeMs(i.createdAt));
   for (const r of m.notReady) created.set(r.ticket, timeMs(r.createdAt));
-  const filed: Tally = {
-    value: [...created.values()].filter((at) => at > since).length,
-    atLeast: false
-  };
+  // The queue's tickets are empty until the status buckets load, which is not a count of none
+  const filed: Tally | null = bucketsReady
+    ? {
+        value: [...created.values()].filter((at) => at > since).length,
+        atLeast: false
+      }
+    : null;
 
   const v = ready(view);
   // A row without the read (an old row, a failed read) says nothing about Sentry
@@ -460,9 +465,14 @@ export const sinceLabel = (
 
 // ---------- Coming up ----------
 
+/** The zone an entry's time is read in: the host's Stockholm clock, or the browser's own */
+export type ComingZone = 'stockholm' | 'local';
+
 export type Coming = {
   /** When, in ms; never before now */
   at: number;
+  /** The zone to show `at` in */
+  zone: ComingZone;
   what: string;
   link: FlowTarget;
 };
@@ -515,6 +525,7 @@ const nextReel = (next: Model['suggest']['next'], now: Date): Coming | null => {
       : '';
   return {
     at,
+    zone: 'stockholm',
     what: `${next.state === 'skipped' ? 'Next reel try' : 'Next reel'}${room}${quotas}`,
     link: { page: 'cinema' }
   };
@@ -537,6 +548,7 @@ export const comingUp = (
     if (w && !w.reset && w.resetsAt.getTime() > t)
       events.push({
         at: w.resetsAt.getTime(),
+        zone: 'local',
         what: PLAN_LABEL[w.kind],
         link: { page: 'agent' }
       });
@@ -553,6 +565,7 @@ export const comingUp = (
         : null;
     events.push({
       at,
+      zone: 'local',
       what:
         tickets.length === 1
           ? `${tickets[0]}${title ? ` · ${title}` : ''} comes back to Not ready`
