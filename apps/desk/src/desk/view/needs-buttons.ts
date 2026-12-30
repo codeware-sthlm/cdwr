@@ -1,10 +1,19 @@
-import { prCommandKey } from '../commands';
+import {
+  type DoneSection,
+  type PrCommandState,
+  doneCommandKey,
+  doneCommandStates,
+  dropCommandKey,
+  dropCommandStates,
+  prCommandKey
+} from '../commands';
 import { CONFIRM_MS, GH_PR } from '../constants';
 import type { Model, WatchRef } from '../model';
 import type { DeskState } from '../state';
-import type { WatchEntry } from '../types';
+import type { QueueGap, WatchEntry } from '../types';
 
 import { isTicketId } from './ids';
+import { type Loop, handoffLines, stoppedGaps } from './loops';
 import type { NeedsAction, NeedsRow } from './overview';
 import type { DiscardWord } from './reel';
 import {
@@ -17,7 +26,7 @@ import {
 
 // What a Needs you row's button and menu say and do, from the wait rows. Pure.
 
-/** What a press does: send the PR's merge, rerun or Copilot request, snooze, wake or label the ticket, accept or decline an idea, open a URL in a new tab, open the ticket's pane, start a chat thread with `text` waiting in the box, or open a chat thread */
+/** What a press does: send the PR's merge, rerun or Copilot request, snooze, wake or label the ticket, accept or decline an idea, open a URL in a new tab, open the ticket's pane, start a chat thread with `text` waiting in the box, or open a chat thread, tick a hand-off line or drop an apply line */
 export type Press =
   | { kind: 'merge'; ticket: string; host: string; pr: number }
   | { kind: 'copilot'; ticket: string; host: string; pr: number }
@@ -36,7 +45,9 @@ export type Press =
   | { kind: 'url'; url: string }
   | { kind: 'ticket'; ticket: string }
   | { kind: 'ask'; text: string }
-  | { kind: 'chat-thread'; thread: string };
+  | { kind: 'chat-thread'; thread: string }
+  | { kind: 'done'; ticket: string; item: string; section: DoneSection }
+  | { kind: 'drop'; ticket: string; item: string; note: string };
 
 export type RowButton = {
   label: string;
@@ -409,3 +420,128 @@ export const rowButtons = (
     note
   };
 };
+
+/** The longest line the desk-command function takes as an item */
+export const ITEM_MAX = 500;
+
+/** What the Done and Drop buttons of every loop row read, built once per render */
+type HandoffCtx = {
+  stopped: readonly QueueGap[];
+  /** The Drop commands by `dropCommandKey` */
+  drops: ReadonlyMap<string, PrCommandState>;
+  /** The Done commands by `doneCommandKey` */
+  ticks: ReadonlyMap<string, PrCommandState>;
+};
+
+const handoffCtx = (m: Model, state: DeskState, now: number): HandoffCtx => {
+  const rows = state.data.deskCommands ?? [];
+  return {
+    stopped: stoppedGaps(m),
+    drops: dropCommandStates(rows, now),
+    ticks: doneCommandStates(rows, now)
+  };
+};
+
+/** The Done or Drop button of a hand-off loop's one open line, in the states of the hand-off line's own `DropControl`; null without desk controls or for a line it does not offer */
+const handoffButton = (
+  m: Model,
+  state: DeskState,
+  ticket: string,
+  ctx: HandoffCtx
+): RowButton | null => {
+  if (m.controls === null || state.controls.target === null) return null;
+  const lines = handoffLines(m, ticket, ctx.stopped);
+  const only = lines.length === 1 ? lines[0] : null;
+  if (!only) return null;
+  const c = state.controls;
+  const item = only.kind === 'apply' ? only.item.text : only.text;
+  if (!item || item.length > ITEM_MAX) return null;
+  const dropKey = dropCommandKey(ticket, item);
+  const doneKey = doneCommandKey(ticket, item, 'handoff');
+  const dropSent = ctx.drops.get(dropKey);
+  const doneSent = ctx.ticks.get(doneKey);
+  const dropBusy = c.dropSending.has(dropKey) || dropSent?.state === 'pending';
+  const doneBusy = c.doneSending.has(doneKey) || doneSent?.state === 'pending';
+  // An apply item only drops once the scheduler has written an outcome for it
+  if (only.kind === 'apply') {
+    if (!only.item.outcome) return null;
+    const press: Press = { kind: 'drop', ticket, item, note: '' };
+    if (dropBusy) return { label: 'Dropping…', press, disabled: true };
+    if (dropSent?.state === 'applied')
+      return { label: 'dropped', press, disabled: true };
+    const note =
+      c.dropNotes.get(dropKey) ??
+      (dropSent?.state === 'refused' ? dropSent.note : '');
+    return {
+      label: 'Drop',
+      press,
+      disabled: doneBusy,
+      ...(note ? { note } : {})
+    };
+  }
+  const press: Press = { kind: 'done', ticket, item, section: 'handoff' };
+  if (dropSent?.state === 'applied')
+    return { label: 'dropped', press, disabled: true };
+  if (doneBusy) return { label: 'Ticking…', press, disabled: true };
+  if (doneSent?.state === 'applied')
+    return { label: 'done', press, disabled: true };
+  const note =
+    c.doneNotes.get(doneKey) ??
+    (doneSent?.state === 'refused' ? doneSent.note : '');
+  return {
+    label: 'Done',
+    press,
+    disabled: dropBusy,
+    ...(note ? { note } : {})
+  };
+};
+
+/** The actions of a loop whose primary button is the Needs you row's own */
+const ROW_ACTIONS: readonly NeedsAction['kind'][] = [
+  'merge',
+  'rerun',
+  'approve',
+  'answer'
+];
+
+/**
+ * The one button of each loop's row, found by a function built once for a render. A hand-off loop
+ * with a single open line gets Done (a hand-off item) or Drop (an apply item); a loop whose action
+ * is a merge, rerun, approve or answer gets the primary button of its Needs you row, found among
+ * `rows` by ticket and action, so merging…, Confirm merge and a refusal carry over. Null for every
+ * other loop: its row opens the ticket
+ */
+export const loopButtonsOf = (
+  m: Model,
+  state: DeskState,
+  rows: readonly NeedsRow[],
+  now: number
+): ((loop: Loop) => RowButton | null) => {
+  const ctx = handoffCtx(m, state, now);
+  return (loop) => {
+    if (loop.ticket === null) return null;
+    if (loop.kind === 'handoff') {
+      const button = handoffButton(m, state, loop.ticket, ctx);
+      if (button) return button;
+    }
+    const { action } = loop;
+    if (action === null || !ROW_ACTIONS.includes(action.kind)) return null;
+    const row = rows.find(
+      (r) =>
+        r.ticket === loop.ticket &&
+        r.action.kind === action.kind &&
+        r.action.label === action.label &&
+        r.action.target === action.target
+    );
+    return row ? rowButtons(m, state, row, now).primary : null;
+  };
+};
+
+/** The button of one loop's row; see `loopButtonsOf` */
+export const loopButton = (
+  m: Model,
+  state: DeskState,
+  loop: Loop,
+  rows: readonly NeedsRow[],
+  now: number
+): RowButton | null => loopButtonsOf(m, state, rows, now)(loop);

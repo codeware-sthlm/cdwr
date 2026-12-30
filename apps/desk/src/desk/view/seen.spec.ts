@@ -1,14 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ActivityPayload } from '../../supabase';
 
 import {
   ACTIVITY_MARK,
+  OVERVIEW_SEEN_KEY,
   SEEN_THROTTLE_MS,
   effectiveMark,
   newestAgentAt,
+  readOverviewSeen,
   seenToSend,
-  unseenAgentRows
+  unseenAgentRows,
+  writeOverviewSeen
 } from './seen';
 
 const at = (when: string): number => Date.parse(when.replace(' ', 'T'));
@@ -118,5 +121,62 @@ describe('seenToSend', () => {
     expect(seenToSend(mixed, null, now - SEEN_THROTTLE_MS, now)?.waitMs).toBe(
       0
     );
+  });
+});
+
+describe('the Overview mark', () => {
+  const store = (kept: Record<string, string> = {}) => {
+    const storage = {
+      getItem: (key: string) => kept[key] ?? null,
+      setItem: (key: string, value: string) => {
+        kept[key] = value;
+      }
+    };
+    vi.stubGlobal('localStorage', storage);
+    return kept;
+  };
+  const refusing = () =>
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('full');
+      }
+    });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads back what was written, in ms', () => {
+    const kept = store();
+    const t = Date.parse('2026-12-29T22:10:00Z');
+    writeOverviewSeen(t);
+    expect(kept[OVERVIEW_SEEN_KEY]).toBe('2026-12-29T22:10:00.000Z');
+    expect(readOverviewSeen()).toBe(t);
+  });
+
+  it('is null without a mark or one that does not parse', () => {
+    store();
+    expect(readOverviewSeen()).toBeNull();
+    store({ [OVERVIEW_SEEN_KEY]: 'not a time' });
+    expect(readOverviewSeen()).toBeNull();
+  });
+
+  it('is null without storage', () => {
+    vi.stubGlobal('localStorage', undefined);
+    expect(readOverviewSeen()).toBeNull();
+    expect(() => writeOverviewSeen(1)).not.toThrow();
+  });
+
+  it('reads null and writes nothing from a storage that throws', () => {
+    refusing();
+    expect(readOverviewSeen()).toBeNull();
+    expect(() => writeOverviewSeen(Date.now())).not.toThrow();
+  });
+
+  it('writes nothing for a time that is not one', () => {
+    const kept = store();
+    expect(() => writeOverviewSeen(Number.NaN)).not.toThrow();
+    expect(kept).toEqual({});
   });
 });

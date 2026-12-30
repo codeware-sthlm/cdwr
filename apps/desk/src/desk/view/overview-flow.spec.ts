@@ -1,14 +1,34 @@
 import { describe, expect, it } from 'vitest';
 
-import type { FlowSegmentRow } from '../../supabase';
-import type { WatchRef } from '../model';
+import {
+  DEPLOY_RUNS_LIMIT,
+  type DeployRunRow,
+  type FlowSegmentRow,
+  GITHUB_EVENTS_LIMIT,
+  RUNS_LIMIT,
+  type UsageHourRow
+} from '../../supabase';
+import {
+  NOW as TENANTS_NOW,
+  freshIssue,
+  payload,
+  sentry,
+  tenant
+} from '../../tenants/fixtures';
+import { tenantsView } from '../../tenants/status';
+import { type WatchRef, planUsage } from '../model';
 import type { ApplyItem } from '../parsers';
 import { QUEUE_TABS } from '../state';
 import type { NotReadyRow, WatchEntry } from '../types';
 
 import {
   NOW as DECIDE_NOW,
+  deployRun,
+  detailsView,
+  githubEvent,
+  hourRow,
   issue,
+  planSample,
   refineDismissals,
   refinement,
   runs,
@@ -21,7 +41,9 @@ import {
   STAGE_LIMIT_H,
   STAGE_TARGET,
   type Stage,
+  comingUp,
   decideCounts,
+  digestOf,
   inFlight
 } from './overview-flow';
 
@@ -522,5 +544,390 @@ describe('decideCounts', () => {
         ).count
       ).toBeNull();
     });
+  });
+});
+
+describe('digestOf', () => {
+  const T = TENANTS_NOW;
+  const ago = (hours: number) => T.getTime() - hours * H;
+  const at = (hours: number) => new Date(ago(hours)).toISOString();
+  const minutes = (hours: number) => hours * 60;
+  type Sources = Parameters<typeof digestOf>[1];
+  type Data = Parameters<typeof digestOf>[3];
+
+  const sources = (over: Partial<Sources> = {}): Sources => ({
+    all: [],
+    notReady: [],
+    ideasPending: [],
+    runs: { ...runs(null), rows: [] },
+    ...over
+  });
+  const loaded = (over: Partial<Data> = {}): Data => ({
+    githubEvents: [],
+    deployRuns: [],
+    usageHours: [],
+    ...over
+  });
+  const quiet = tenantsView(payload([tenant('acme')]), T);
+  const digest = (
+    mark: number | null,
+    over: { m?: Partial<Sources>; data?: Partial<Data> } = {},
+    view = quiet
+  ) => digestOf(mark, sources(over.m), view, loaded(over.data), T);
+  const merged = (pr: number, hours: number) =>
+    githubEvent(`pr/${pr}`, 'pull_request:merged', minutes(hours), T);
+  const green = (id: number, hours: number, over: Partial<DeployRunRow> = {}) =>
+    deployRun(
+      minutes(hours),
+      { run_id: id, conclusion: 'success', ...over },
+      T
+    );
+
+  describe('mark', () => {
+    it('counts from the mark', () => {
+      expect(digest(ago(5))).toMatchObject({ since: ago(5), marked: true });
+    });
+
+    it('counts the last 24 hours without a mark', () => {
+      expect(digest(null)).toMatchObject({ since: ago(24), marked: false });
+    });
+
+    it('never counts from the future', () => {
+      expect(digest(ago(-3)).since).toBe(T.getTime());
+    });
+  });
+
+  describe('merged', () => {
+    it('counts the PRs merged after the mark, each once', () => {
+      const data = {
+        githubEvents: [
+          merged(1, 1),
+          merged(1, 2),
+          merged(2, 4),
+          merged(3, 8),
+          githubEvent('pr/4', 'pull_request:opened', minutes(1), T)
+        ]
+      };
+      expect(digest(ago(5), { data }).merged).toEqual({
+        value: 2,
+        atLeast: false
+      });
+    });
+
+    it('is null while the events are not loaded', () => {
+      expect(
+        digest(ago(5), { data: { githubEvents: null } }).merged
+      ).toBeNull();
+    });
+
+    it('is at least when the newest rows start after the mark', () => {
+      const full = Array.from({ length: GITHUB_EVENTS_LIMIT }, (_, i) =>
+        merged(i + 1, 1 + i / 100)
+      );
+      const data = { githubEvents: full };
+      expect(digest(ago(48), { data }).merged).toMatchObject({
+        value: GITHUB_EVENTS_LIMIT,
+        atLeast: true
+      });
+      expect(digest(ago(1.5), { data }).merged?.atLeast).toBe(false);
+    });
+  });
+
+  describe('deployed', () => {
+    it('counts the green deploy runs of main pushes after the mark', () => {
+      const data = {
+        deployRuns: [
+          green(1, 1),
+          green(1, 2, { run_attempt: 2 }),
+          green(2, 3),
+          green(3, 9),
+          green(4, 1, { branch: 'feat/x' }),
+          green(5, 1, { event: 'pull_request' }),
+          green(6, 1, { conclusion: 'failure' }),
+          deployRun(minutes(1), { run_id: 7 }, T)
+        ]
+      };
+      expect(digest(ago(5), { data }).deployed).toEqual({
+        value: 2,
+        atLeast: false
+      });
+    });
+
+    it('is at least when the 20 newest runs start after the mark', () => {
+      const data = {
+        deployRuns: Array.from({ length: DEPLOY_RUNS_LIMIT }, (_, i) =>
+          green(i + 1, 1 + i / 10)
+        )
+      };
+      expect(digest(ago(24), { data }).deployed).toMatchObject({
+        value: DEPLOY_RUNS_LIMIT,
+        atLeast: true
+      });
+    });
+
+    it('is null while the deploy runs are not loaded', () => {
+      expect(digest(null, { data: { deployRuns: null } }).deployed).toBeNull();
+    });
+  });
+
+  describe('filed', () => {
+    it('counts the open tickets created after the mark, each once', () => {
+      const m = {
+        all: [
+          issue('COD-1', { createdAt: at(1) }),
+          issue('COD-2', { createdAt: at(30) })
+        ],
+        ideasPending: [issue('COD-1', { createdAt: at(1) })],
+        notReady: detailsView().notReady.map((r) => ({
+          ...r,
+          createdAt: at(2)
+        }))
+      };
+      expect(digest(ago(5), { m }).filed).toEqual({
+        value: 1 + detailsView().notReady.length,
+        atLeast: false
+      });
+    });
+  });
+
+  describe('sentry', () => {
+    const withFresh = (...hours: number[]) =>
+      tenantsView(
+        payload([
+          tenant('acme', {
+            sentry: sentry({
+              fresh: hours.map((h, i) =>
+                freshIssue({ shortId: `CMS-${i}`, firstSeen: at(h) })
+              )
+            })
+          })
+        ]),
+        T
+      );
+
+    it('counts the issues first seen after the mark', () => {
+      expect(digest(ago(5), {}, withFresh(1, 2, 8)).sentry).toEqual({
+        value: 2,
+        atLeast: false
+      });
+    });
+
+    it('is at least when the mark is older than the day the read covers', () => {
+      expect(digest(ago(60), {}, withFresh(1)).sentry).toEqual({
+        value: 1,
+        atLeast: true
+      });
+    });
+
+    it('is null without a read or a tenants view', () => {
+      expect(digest(ago(5)).sentry).toBeNull();
+      expect(digest(ago(5), {}, tenantsView(null, T)).sentry).toBeNull();
+    });
+  });
+
+  describe('runs', () => {
+    const rows = (...hours: number[]) => ({
+      ...runs(null),
+      rows: hours.map((h) => ({
+        when: '',
+        outcome: 'planned',
+        ticket: 'COD-1',
+        detail: '',
+        started: at(h),
+        finished: null
+      }))
+    });
+
+    it('counts the runs started after the mark', () => {
+      expect(digest(ago(5), { m: { runs: rows(1, 4, 6) } }).runs).toEqual({
+        value: 2,
+        atLeast: false
+      });
+    });
+
+    it('is at least when the mark is older than the 30 days read', () => {
+      const m = { runs: rows(1) };
+      expect(digest(ago(31 * 24), { m }).runs?.atLeast).toBe(true);
+      expect(digest(ago(29 * 24), { m }).runs?.atLeast).toBe(false);
+    });
+
+    it('is at least when the 500 newest start after the mark', () => {
+      const m = {
+        runs: rows(...Array.from({ length: RUNS_LIMIT }, (_, i) => 1 + i / 100))
+      };
+      expect(digest(ago(24), { m }).runs).toMatchObject({
+        value: RUNS_LIMIT,
+        atLeast: true
+      });
+    });
+
+    it('is null while the runs are not loaded', () => {
+      expect(digest(null, { m: { runs: null } }).runs).toBeNull();
+    });
+  });
+
+  describe('spend', () => {
+    const hourOf = (hours: number, cost: number): UsageHourRow => ({
+      ...hourRow(0, cost),
+      hour: new Date(Math.floor(ago(hours) / H) * H).toISOString()
+    });
+
+    it('sums the hours from the one the mark falls in', () => {
+      const usageHours = [
+        hourOf(0, 1),
+        hourOf(3, 2),
+        hourOf(4.5, 4),
+        hourOf(7, 8)
+      ];
+      expect(digest(ago(5), { data: { usageHours } }).spend).toEqual({
+        usd: 7,
+        atLeast: false
+      });
+    });
+
+    it('is at least when the mark is older than the 8 days read', () => {
+      const data = { usageHours: [hourOf(1, 1)] };
+      expect(digest(ago(9 * 24), { data }).spend?.atLeast).toBe(true);
+      expect(digest(ago(7 * 24), { data }).spend?.atLeast).toBe(false);
+    });
+
+    it('is null while the usage is not loaded', () => {
+      expect(digest(null, { data: { usageHours: null } }).spend).toBeNull();
+    });
+  });
+});
+
+describe('comingUp', () => {
+  const N = DECIDE_NOW;
+  const HOURS = (h: number) => N.getTime() + h * H;
+  const laterRow = (ticket: string, until: string | null) => ({
+    ticket,
+    until,
+    seen_updated_at: '2026-10-01T00:00:00Z',
+    at: '2026-10-01T00:00:00Z',
+    actor: 'desk'
+  });
+  const sources = (
+    next: ReturnType<typeof runs>['suggest']['next'] = null
+  ) => ({
+    suggest: { next },
+    plan: planUsage([], N),
+    notReady: detailsView().notReady
+  });
+  const reel = (
+    over: Partial<NonNullable<ReturnType<typeof runs>['suggest']['next']>> = {}
+  ) => ({
+    state: 'done' as const,
+    next: '2026-10-30',
+    hour: 9,
+    open: null,
+    cards: null,
+    lanes: null,
+    text: '',
+    ...over
+  });
+
+  it('is empty with nothing dated', () => {
+    expect(comingUp(sources(), null, N)).toEqual([]);
+  });
+
+  it('names the next reel with its lane quotas, at its day and hour', () => {
+    const next = reel({
+      state: 'early',
+      cards: 3,
+      lanes: [
+        { lane: 'desk', open: 1, quota: 2 },
+        { lane: 'site', open: 0, quota: 0 }
+      ]
+    });
+    expect(comingUp(sources(next), null, N)).toEqual([
+      {
+        at: new Date(2026, 9, 30, 9).getTime(),
+        what: 'Next reel · up to 3 new · desk 1/2',
+        link: { page: 'cinema' }
+      }
+    ]);
+  });
+
+  it('calls a skipped reel its next try', () => {
+    const [first] = comingUp(sources(reel({ state: 'skipped' })), null, N);
+    expect(first.what).toBe('Next reel try');
+  });
+
+  it('is due now for a reel whose hour has passed today', () => {
+    const [first] = comingUp(
+      sources(reel({ state: 'due', next: null, hour: 8 })),
+      null,
+      N
+    );
+    expect(first.at).toBe(N.getTime());
+  });
+
+  it.each(['off', 'unavailable'] as const)(
+    'leaves out a reel that is %s',
+    (state) => {
+      expect(comingUp(sources(reel({ state })), null, N)).toEqual([]);
+    }
+  );
+
+  it('names the plan windows that reset ahead', () => {
+    const m = {
+      ...sources(),
+      plan: planUsage(
+        [planSample('five_hour', 2, 38), planSample('seven_day', 100, 61)],
+        N
+      )
+    };
+    expect(comingUp(m, null, N)).toEqual([
+      {
+        at: HOURS(2),
+        what: 'The five-hour plan limit resets',
+        link: { page: 'agent' }
+      },
+      {
+        at: HOURS(100),
+        what: 'The weekly plan limit resets',
+        link: { page: 'agent' }
+      }
+    ]);
+  });
+
+  it('names a Later card by its title, and several of a day by their count', () => {
+    const later = [
+      laterRow('COD-20', '2026-11-02'),
+      laterRow('COD-21', '2026-11-05'),
+      laterRow('COD-22', '2026-11-05')
+    ];
+    expect(comingUp(sources(), later, N)).toEqual([
+      {
+        at: new Date('2026-11-02T00:00:00').getTime(),
+        what: 'COD-20 · Fix the thing comes back to Not ready',
+        link: { page: 'queue', tab: 'not-ready' }
+      },
+      {
+        at: new Date('2026-11-05T00:00:00').getTime(),
+        what: '2 Later cards come back to Not ready',
+        link: { page: 'queue', tab: 'not-ready' }
+      }
+    ]);
+  });
+
+  it('leaves out a Later card without a day or one already back', () => {
+    const later = [laterRow('COD-20', null), laterRow('COD-21', '2026-10-29')];
+    expect(comingUp(sources(), later, N)).toEqual([]);
+  });
+
+  it('puts the soonest first', () => {
+    const m = {
+      ...sources(reel()),
+      plan: planUsage([planSample('five_hour', 2, 38)], N)
+    };
+    const later = [laterRow('COD-20', '2026-10-29')];
+    const found = comingUp(m, later, N);
+    expect(found.map((c) => c.what)).toEqual([
+      'The five-hour plan limit resets',
+      'Next reel'
+    ]);
+    expect(found[0].at).toBeLessThan(found[1].at);
   });
 });

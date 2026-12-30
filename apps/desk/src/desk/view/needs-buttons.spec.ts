@@ -2,10 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import { CONFIRM_MS, GH_PR } from '../constants';
 import { model } from '../model';
+import { parseApplyList } from '../parsers';
 import type { DeskState } from '../state';
 
 import { NOW, activity, filled, runs, view } from './fixtures';
-import { phonePrButton, rowButtons } from './needs-buttons';
+import { type Loop, loopsOf } from './loops';
+import {
+  ITEM_MAX,
+  loopButton,
+  loopButtonsOf,
+  phonePrButton,
+  rowButtons
+} from './needs-buttons';
 import { type NeedsRow, needsRows } from './overview';
 
 const WATCH = {
@@ -556,5 +564,320 @@ describe('rowButtons', () => {
     expect(labels({ ...row, ticket: 'COD-4', pr: null })).toEqual([
       'Open ticket'
     ]);
+  });
+});
+
+describe('loopButtonsOf', () => {
+  it('gives each loop the button loopButton gives it', () => {
+    const s = desk();
+    const m = model(s, NOW);
+    const rows = needsRows(m, s.details, NOW);
+    const of = loopButtonsOf(m, s, rows, NOW.getTime());
+    const all = loopsOf(m, s.details, NOW);
+    expect(all.length).toBeGreaterThan(0);
+    for (const l of all)
+      expect(of(l)).toEqual(loopButton(m, s, l, rows, NOW.getTime()));
+  });
+});
+
+describe('loopButton', () => {
+  const applyList = (...lines: string[]) =>
+    parseApplyList([
+      {
+        body: ['**Agent: PR ready**', '', 'Apply list:', ...lines].join('\n'),
+        createdAt: '1'
+      }
+    ]);
+  const command = (kind: string, status: string, args: object, note = '') => ({
+    id: 1,
+    at: NOW.toISOString(),
+    host: 'nuc',
+    kind,
+    args,
+    actor: 'desk',
+    status,
+    applied_at: status === 'pending' ? null : NOW.toISOString(),
+    note: note || null
+  });
+
+  /** The filled desk's COD-5 holds one hand-off line; `lines` are what its apply list adds, `items` replaces the hand-offs */
+  const handoff = (
+    options: { items?: string[]; lines?: string[]; controls?: boolean } = {}
+  ): DeskState => {
+    const s = desk(true, options.controls ?? true);
+    if (s.data.runs)
+      s.data.runs = {
+        ...s.data.runs,
+        qv: view({
+          table: {
+            before: [],
+            label: [],
+            after: [
+              {
+                ticket: 'COD-5',
+                kind: 'handoffs',
+                items: options.items ?? ['check it']
+              }
+            ]
+          }
+        })
+      };
+    if (options.lines) s.liveApply.set('COD-5', applyList(...options.lines));
+    return s;
+  };
+
+  const press = (s: DeskState, id: string) => {
+    const m = model(s, NOW);
+    const loop = loopsOf(m, s.details, NOW).find((l) => l.id === id);
+    if (!loop) throw new Error(`no loop ${id}`);
+    return loopButton(m, s, loop, needsRows(m, s.details, NOW), NOW.getTime());
+  };
+  const ticket = (s: DeskState) => press(s, 'handoff:COD-5');
+
+  describe('the Needs you row buttons', () => {
+    it('is the primary button of the loop row, merge states included', () => {
+      const s = desk();
+      const m = model(s, NOW);
+      const row = needsRows(m, s.details, NOW).find(
+        (r) => r.ticket === 'COD-3'
+      );
+      if (!row) throw new Error('no row');
+      const expected = rowButtons(m, s, row, NOW.getTime()).primary;
+      expect(expected.label).toBe('Merge');
+      expect(press(s, 'review:COD-3')).toEqual(expected);
+      s.controls.mergeConfirm.set('COD-3', NOW.getTime() - 100);
+      expect(press(s, 'review:COD-3')?.label).toBe('Confirm merge');
+      s.controls.prSending.add('COD-3 7 merge');
+      expect(press(s, 'review:COD-3')).toMatchObject({
+        label: 'merging…',
+        disabled: true
+      });
+    });
+
+    it('carries a refused merge as the row does', () => {
+      const s = desk();
+      s.data.deskCommands = [
+        command(
+          'merge',
+          'refused',
+          { ticket: 'COD-3', pr: 7 },
+          'checks failing'
+        )
+      ];
+      const m = model(s, NOW);
+      const row = needsRows(m, s.details, NOW).find(
+        (r) => r.ticket === 'COD-3'
+      );
+      if (!row) throw new Error('no row');
+      expect(press(s, 'review:COD-3')).toEqual(
+        rowButtons(m, s, row, NOW.getTime()).primary
+      );
+    });
+
+    it('is Approve for a plan, a link to the ticket', () => {
+      expect(press(desk(), 'plan:COD-4')).toMatchObject({
+        label: 'Approve',
+        press: { kind: 'url' },
+        disabled: false
+      });
+    });
+
+    it('is null for a label action, which the row opens the ticket for', () => {
+      expect(press(desk(), 'label:COD-6')).toBeNull();
+    });
+
+    it('is null for a loop without an action', () => {
+      const s = desk();
+      const m = model(s, NOW);
+      const loop: Loop = {
+        id: 'apply-stopped:COD-5',
+        kind: 'apply-stopped',
+        group: 'broken',
+        ticket: 'COD-5',
+        since: null,
+        why: 'stopped',
+        action: null
+      };
+      expect(loopButton(m, s, loop, [], NOW.getTime())).toBeNull();
+      expect(
+        loopButton(
+          m,
+          s,
+          {
+            ...loop,
+            id: 'command-refused:x',
+            kind: 'command-refused',
+            ticket: null
+          },
+          [],
+          NOW.getTime()
+        )
+      ).toBeNull();
+    });
+
+    it('is null when no row carries the loop action', () => {
+      const s = desk();
+      const m = model(s, NOW);
+      const loop = loopsOf(m, s.details, NOW).find(
+        (l) => l.id === 'review:COD-3'
+      );
+      if (!loop) throw new Error('no loop');
+      expect(loopButton(m, s, loop, [], NOW.getTime())).toBeNull();
+    });
+  });
+
+  describe('Done', () => {
+    const DONE = {
+      kind: 'done',
+      ticket: 'COD-5',
+      item: 'check it',
+      section: 'handoff'
+    } as const;
+
+    it('ticks the one open hand-off line', () => {
+      expect(ticket(handoff())).toEqual({
+        label: 'Done',
+        press: DONE,
+        disabled: false
+      });
+    });
+
+    it('is null with two open lines, or a hand-off line and an apply item', () => {
+      expect(ticket(handoff({ items: ['a', 'b'] }))).toBeNull();
+      expect(
+        ticket(handoff({ lines: ['- [ ] secret-set X · ok'] }))
+      ).toBeNull();
+    });
+
+    it('is null without desk controls or a control token', () => {
+      expect(ticket(handoff({ controls: false }))).toBeNull();
+      const s = handoff();
+      s.controls.target = null;
+      expect(ticket(s)).toBeNull();
+    });
+
+    it('says ticking while it is sent or pending, and done once applied', () => {
+      const s = handoff();
+      const args = { ticket: 'COD-5', item: 'check it', section: 'handoff' };
+      s.controls.doneSending.add('done handoff COD-5 check it');
+      expect(ticket(s)).toMatchObject({ label: 'Ticking…', disabled: true });
+      s.controls.doneSending.clear();
+      s.data.deskCommands = [command('done', 'pending', args)];
+      expect(ticket(s)).toMatchObject({ label: 'Ticking…', disabled: true });
+      s.data.deskCommands = [command('done', 'applied', args)];
+      expect(ticket(s)).toMatchObject({ label: 'done', disabled: true });
+    });
+
+    it('is null for a line longer than the desk-command function takes', () => {
+      expect(ticket(handoff({ items: ['x'.repeat(ITEM_MAX + 1)] }))).toBeNull();
+      expect(ticket(handoff({ items: ['x'.repeat(ITEM_MAX)] }))).not.toBeNull();
+    });
+
+    it('is off once the line is dropped or a drop is on its way', () => {
+      const s = handoff();
+      const args = { ticket: 'COD-5', item: 'check it', note: null };
+      s.data.deskCommands = [command('drop', 'applied', args)];
+      expect(ticket(s)).toMatchObject({ label: 'dropped', disabled: true });
+      s.data.deskCommands = [];
+      s.controls.dropSending.add('COD-5 check it');
+      expect(ticket(s)).toMatchObject({ label: 'Done', disabled: true });
+      s.controls.dropSending.clear();
+      s.data.deskCommands = [command('drop', 'pending', args)];
+      expect(ticket(s)).toMatchObject({ label: 'Done', disabled: true });
+    });
+
+    it('carries why the last press failed or was refused as a note', () => {
+      const s = handoff();
+      s.controls.doneNotes.set('done handoff COD-5 check it', 'network error');
+      expect(ticket(s)).toMatchObject({
+        label: 'Done',
+        disabled: false,
+        note: 'network error'
+      });
+      s.controls.doneNotes.clear();
+      s.data.deskCommands = [
+        command(
+          'done',
+          'refused',
+          { ticket: 'COD-5', item: 'check it', section: 'handoff' },
+          'not in the comment'
+        )
+      ];
+      expect(ticket(s)).toMatchObject({ note: 'not in the comment' });
+    });
+  });
+
+  describe('Drop', () => {
+    const LINE = '- [ ] secret-set X · applied';
+    const DROP = {
+      kind: 'drop',
+      ticket: 'COD-5',
+      item: 'secret-set X · applied',
+      note: ''
+    } as const;
+    const apply = (s: DeskState) => s.liveApply.get('COD-5')?.[0]?.text;
+
+    it('drops the one open apply item that has an outcome, with no note', () => {
+      const s = handoff({ items: [], lines: [LINE] });
+      expect(apply(s)).toBe('secret-set X · applied');
+      expect(ticket(s)).toEqual({
+        label: 'Drop',
+        press: DROP,
+        disabled: false
+      });
+    });
+
+    it('is null for an apply item the scheduler has not reported on', () => {
+      expect(
+        ticket(handoff({ items: [], lines: ['- [ ] secret-set X'] }))
+      ).toBeNull();
+    });
+
+    it('is null with a second line, or without controls', () => {
+      expect(ticket(handoff({ items: ['a'], lines: [LINE] }))).toBeNull();
+      expect(
+        ticket(
+          handoff({ items: [], lines: [LINE, '- [ ] secret-set Y · applied'] })
+        )
+      ).toBeNull();
+      expect(
+        ticket(handoff({ items: [], lines: [LINE], controls: false }))
+      ).toBeNull();
+    });
+
+    it('says dropping while it is sent or pending, and dropped once applied', () => {
+      const s = handoff({ items: [], lines: [LINE] });
+      const args = {
+        ticket: 'COD-5',
+        item: 'secret-set X · applied',
+        note: null
+      };
+      s.controls.dropSending.add('COD-5 secret-set X · applied');
+      expect(ticket(s)).toMatchObject({ label: 'Dropping…', disabled: true });
+      s.controls.dropSending.clear();
+      s.data.deskCommands = [command('drop', 'pending', args)];
+      expect(ticket(s)).toMatchObject({ label: 'Dropping…', disabled: true });
+      s.data.deskCommands = [command('drop', 'applied', args)];
+      expect(ticket(s)).toMatchObject({ label: 'dropped', disabled: true });
+    });
+
+    it('is off while a Done for the same line is on its way', () => {
+      const s = handoff({ items: [], lines: [LINE] });
+      s.controls.doneSending.add('done handoff COD-5 secret-set X · applied');
+      expect(ticket(s)).toMatchObject({ label: 'Drop', disabled: true });
+    });
+
+    it('carries a refusal as a note', () => {
+      const s = handoff({ items: [], lines: [LINE] });
+      s.data.deskCommands = [
+        command(
+          'drop',
+          'refused',
+          { ticket: 'COD-5', item: 'secret-set X · applied', note: null },
+          'not open'
+        )
+      ];
+      expect(ticket(s)).toMatchObject({ label: 'Drop', note: 'not open' });
+    });
   });
 });
