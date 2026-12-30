@@ -135,24 +135,6 @@ describe('App', () => {
     expect(container.querySelector('main#sites')).not.toBeNull();
   });
 
-  it('opens the Needs you page on its sidebar row, on the Queue page and its Needs you tab', () => {
-    const { container } = render(<App />);
-    act(() => {
-      fireEvent.click(
-        container.querySelector('[data-view="needs"]') as HTMLElement
-      );
-    });
-    expect(store.state.ui.view).toBe('needs');
-    expect(store.state.ui.queueTab).toBe('needs');
-    expect(window.location.hash).toBe('#/needs');
-    expect(container.querySelector('main#queue')).not.toBeNull();
-    expect(
-      container
-        .querySelector('[data-view][aria-current="page"]')
-        ?.getAttribute('data-view')
-    ).toBe('needs');
-  });
-
   it('opens the Activity page from its sidebar row', () => {
     const { container } = render(<App />);
     const row = container.querySelector(
@@ -420,7 +402,6 @@ describe('App', () => {
       ['#/tickets', 'tickets', 'main#tickets'],
       ['#/database', 'database', 'main#database'],
       ['#/guard', 'guard', 'main#guard'],
-      ['#/needs', 'needs', 'main#queue'],
       ['#/activity', 'activity', 'main#activity'],
       ['#/sentry', 'sentry', 'main#sentry'],
       ['#/agent', 'agent', 'main#agent']
@@ -442,10 +423,19 @@ describe('App', () => {
     ['#/queue/next', 'queue', 'table', null, '#/queue/table'],
     ['#/queue/board', 'queue', 'board', null, '#/queue/board'],
     ['#/queue/board/COD-3', 'queue', 'board', 'COD-3', '#/queue/board/COD-3'],
-    ['#/queue/needs', 'needs', 'needs', null, '#/needs'],
+    ['#/queue/loops', 'queue', 'loops', null, '#/queue/loops'],
+    ['#/queue/handoffs', 'queue', 'loops', null, '#/queue/loops'],
+    ['#handoffs', 'queue', 'loops', null, '#/queue/loops'],
+    [
+      '#/queue/handoffs/COD-3',
+      'queue',
+      'loops',
+      'COD-3',
+      '#/queue/loops/COD-3'
+    ],
     ['#/queue/prs/COD-3', 'queue', 'prs', 'COD-3', '#/queue/prs/COD-3'],
     ['#/queue/flight/COD-3', 'queue', 'prs', 'COD-3', '#/queue/prs/COD-3'],
-    ['#/queue/needs/COD-3', 'needs', 'needs', 'COD-3', '#/queue/needs/COD-3'],
+    ['#/queue/needs/COD-3', 'queue', 'loops', 'COD-3', '#/queue/loops/COD-3'],
     ['#ticket/COD-1', 'queue', 'all', 'COD-1', '#/queue/all/COD-1'],
     ['#ticket/cod-12', 'queue', 'all', 'COD-12', '#/queue/all/COD-12']
   ] as const)(
@@ -459,6 +449,17 @@ describe('App', () => {
       expect(store.state.ui.queueTicket).toBe(ticket);
       expect(window.location.hash).toBe(written);
       expect(container.querySelector('main#queue')).not.toBeNull();
+    }
+  );
+
+  it.each(['#/needs', '#/queue/needs'])(
+    'opens the Overview for the older Needs you link %s',
+    (hash) => {
+      window.history.replaceState(null, '', '/' + hash);
+      const { container } = render(<App />);
+      act(() => openStartHash());
+      expect(store.state.ui.view).toBe('overview');
+      expect(container.querySelector('main#overview')).not.toBeNull();
     }
   );
 
@@ -483,7 +484,7 @@ describe('App', () => {
     window.history.replaceState(null, '', '/#before');
     render(<App />);
     act(() => openStartHash());
-    expect(store.state.ui.view).toBe('needs');
+    expect(store.state.ui.view).toBe('overview');
     window.history.replaceState(null, '', '/#health');
     act(() => openStartHash());
     expect(store.state.ui.view).toBe('agent');
@@ -667,7 +668,7 @@ describe('App', () => {
   });
 
   it.each([
-    ['before', 'needs', 'main#queue', '#/needs'],
+    ['before', 'overview', 'main#overview', ''],
     ['limit', 'queue', 'main#queue', '#/queue/prs'],
     ['session', 'agent', 'main#agent', '#/agent'],
     ['effort', 'agent', 'main#agent', '#/agent/effort'],
@@ -772,11 +773,11 @@ describe('App pages per device', () => {
     expect(container.querySelector('main#overview')).not.toBeNull();
   });
 
-  it('opens Waiting on me from a #/needs start hash on a phone', () => {
+  it('opens Home from a #/needs start hash on a phone, which has no Overview', () => {
     stubDom(true);
     const { container } = open('#/needs');
-    expect(store.state.ui.view).toBe('waiting');
-    expect(container.querySelector('main#waiting')).not.toBeNull();
+    expect(store.state.ui.view).toBe('home');
+    expect(container.querySelector('main#home')).not.toBeNull();
   });
 
   it('writes the item a Home row opens into the hash, and reopens Waiting on me at it', () => {
@@ -876,9 +877,9 @@ describe('App pages per device', () => {
     expect(window.location.hash).toBe('#/not-ready/COD-6');
   });
 
-  it('opens the Needs you page from a #/waiting start hash on the desktop', () => {
+  it('opens the Overview from a #/waiting start hash on the desktop', () => {
     open('#/waiting');
-    expect(store.state.ui.view).toBe('needs');
+    expect(store.state.ui.view).toBe('overview');
   });
 
   it('opens a ticket from a Queue hash in the Tickets pane on a phone', () => {
@@ -1371,14 +1372,14 @@ describe('App Queue page', () => {
     ).toBe('true');
   });
 
-  it('keeps Needs you highlighted on its tab and Queue on the others', () => {
+  it('keeps Queue highlighted on every tab, the Loops tab included', () => {
     const { container } = render(<App />);
     const current = () =>
       container
         .querySelector('[data-view][aria-current="page"]')
         ?.getAttribute('data-view');
-    act(() => showQueue('needs', null, false));
-    expect(current()).toBe('needs');
+    act(() => showQueue('loops', null, false));
+    expect(current()).toBe('queue');
     fireEvent.mouseDown(screen.getByRole('tab', { name: /On the table/ }), {
       button: 0
     });

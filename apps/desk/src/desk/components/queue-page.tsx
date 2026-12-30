@@ -105,16 +105,15 @@ type Props = {
 const ANY = 'any';
 
 const EMPTY_TEXT: Record<TableTab, string> = {
-  needs: 'Nothing waits on you',
   table: 'Nothing on the table',
   prs: 'No open PR',
-  handoffs: 'No hand-off left',
+  loops: 'No hand-off left',
   all: 'No open ticket'
 };
 
 /** The tabs whose rows come from the queue view, which has not loaded until the scheduler has published it */
 const needsView = (tab: TableTab): boolean =>
-  tab === 'needs' || tab === 'table' || tab === 'prs' || tab === 'handoffs';
+  tab === 'table' || tab === 'prs' || tab === 'loops';
 
 const Filters = ({
   filter,
@@ -444,7 +443,8 @@ const TabTable = ({
   const rows = queueRows(tab, m, state.details, now, waits);
   const shown = filterRows(rows, filter);
   const loading = needsView(tab) ? !m.runs : !bucketsLoaded(state.data);
-  const actions = tab === 'needs';
+  // The Needs you tab is gone; the actions branch below goes with the NeedsYou components
+  const actions = false;
   const table = tab === 'table';
   const columns = queueColumns({
     m,

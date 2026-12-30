@@ -9,7 +9,7 @@ import { type NeedsKind, type NeedsRow, needsRowsOf } from './overview';
 import { parkedPlain } from './parked';
 import { type PrTone, livePr, prPillData, prTone } from './pr';
 import { isLiveState } from './tree';
-import { type WaitRow, countedRows } from './waiting';
+import type { WaitRow } from './waiting';
 
 // The Queue page's tables: one row per ticket for each tab, from the model the sheets read, in the agent's order. Pure.
 
@@ -169,18 +169,6 @@ export const NEEDS_KIND_TEXT: Record<NeedsKind, string> = {
   cleanup: 'Cleanup'
 };
 
-const NEEDS_TONE: Record<NeedsKind, StatusTone> = {
-  review: 'review',
-  plan: 'info',
-  question: 'warn',
-  request: 'warn',
-  'hand-offs': 'warn',
-  label: 'muted',
-  approved: 'muted',
-  gap: 'muted',
-  cleanup: 'muted'
-};
-
 const PR_STATUS_TONE: Record<PrTone, StatusTone> = {
   wait: 'warn',
   ok: 'ok',
@@ -261,19 +249,6 @@ const base = (
         : { number: n, tone: live ? prTone(live.state) : 'neutral' },
     host: m.watch.get(ticket)?.host ?? null,
     ageMs: ageOf(i.updatedAt, now)
-  };
-};
-
-/** A Needs you row: its wait is the status, and it keeps the row for the button it offers */
-const needsRowOf = (ctx: Ctx, r: NeedsRow): QueueRow => {
-  const b = base(ctx, r.ticket, r);
-  return {
-    ...b,
-    title: r.title || b.title,
-    status: { label: NEEDS_KIND_TEXT[r.kind], tone: NEEDS_TONE[r.kind] },
-    ageMs: r.ageMs ?? b.ageMs,
-    kind: r.kind,
-    needs: r
   };
 };
 
@@ -366,12 +341,6 @@ export const queueRows = (
 ): QueueRow[] => {
   const ctx: Ctx = { m, details, now };
   switch (tab) {
-    case 'needs':
-      return m.runs
-        ? needsRowsOf(waits)
-            .filter((r) => !r.snoozed)
-            .map((r) => needsRowOf(ctx, r))
-        : [];
     case 'table':
       return tableItems(m, waits).map((x): QueueRow => {
         const b = base(ctx, x.ticket, { pr: x.pr });
@@ -403,7 +372,7 @@ export const queueRows = (
           kind: 'parked'
         };
       });
-    case 'handoffs':
+    case 'loops':
       return m.handoffs.map((x): QueueRow => {
         const i = m.get(x.ticket);
         return {
@@ -464,15 +433,14 @@ export const statusOptions = (rows: readonly QueueRow[]): string[] =>
 export const hostOptions = (rows: readonly QueueRow[]): string[] =>
   distinct(rows.map((r) => r.host));
 
-/** The tab strip's counts. Needs you leaves out an approved plan, which only waits on a blocker. Not ready counts the deck, which the page holds */
+/** The tab strip's counts. Not ready counts the deck, which the page holds */
 export const queueCounts = (
   m: Model,
   waits: readonly WaitRow[]
 ): Record<Exclude<QueueTab, 'not-ready'>, number | null> => ({
-  needs: m.runs ? countedRows(needsRowsOf(waits)).length : 0,
   table: tableItems(m, waits).length,
   board: m.all.filter((i) => boardColumnOf(m, i) !== null).length,
   prs: prItems(m).length,
-  handoffs: m.handoffs.length,
+  loops: m.handoffs.length,
   all: m.all.length
 });

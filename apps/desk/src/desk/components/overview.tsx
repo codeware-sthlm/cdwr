@@ -133,7 +133,7 @@ export const Overview = ({
             onPress={actions.onPress}
             onTicket={actions.onTicket}
             onSites={actions.onSites}
-            onAll={() => go('needs')}
+            onAll={() => actions.onQueue('loops')}
           />
         </div>
         <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">

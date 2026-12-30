@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Model, model } from '../model';
 import type { DeskState, QueueTab } from '../state';
 import type { QueueTreeNode } from '../types';
-import { NOW, filled, gap, runs, view, waitsOf } from '../view/fixtures';
+import { NOW, filled, waitsOf } from '../view/fixtures';
 
 import { stubDom } from './dom-stubs';
 import { HIDE_BELOW } from './hide-below';
@@ -85,90 +85,6 @@ const mount = (
   return { ...utils, ...on };
 };
 
-describe('QueuePage gap rows', () => {
-  const audit = () => {
-    const s = desk('needs');
-    s.data.runs = runs(
-      view({
-        audit: [
-          gap('COD-898', 'stale-claim', {
-            fix: 'Start `cdwr agent attend COD-898`'
-          }),
-          gap('COD-801', 'label-on-closed'),
-          gap('COD-802', 'label-on-closed')
-        ]
-      })
-    );
-    return s;
-  };
-
-  it('copies the fix command without selecting the row', () => {
-    const { container, onCopy, onSelect } = mount(audit());
-    const row = rowOf(container, 'COD-898') as HTMLElement;
-    const code = row.querySelector('[data-command]');
-    fireEvent.click(within(row).getByRole('button', { name: /^Copy cdwr/ }));
-    expect(onCopy).toHaveBeenCalledWith('cdwr agent attend COD-898', code);
-    expect(onSelect).not.toHaveBeenCalled();
-  });
-
-  it('lists the closed tickets of the cleanup row, each opening its pane', () => {
-    const { container, onSelect } = mount(audit());
-    const row = rowOf(container, 'cleanup') as HTMLElement;
-    const list = row.querySelector('[data-gap-tickets]') as HTMLElement;
-    expect(within(list).getAllByRole('button')).toHaveLength(2);
-    fireEvent.click(within(list).getByRole('button', { name: 'COD-802' }));
-    expect(onSelect).toHaveBeenCalledTimes(1);
-    expect(onSelect).toHaveBeenCalledWith('COD-802');
-  });
-});
-
-describe('QueuePage dismissed gaps', () => {
-  const dismissed = () => {
-    const s = desk('needs');
-    s.data.runs = runs(
-      view({
-        audit: [
-          gap('COD-898', 'stale-claim', { id: 'COD-898:stale-claim' }),
-          gap('COD-899', 'two-labels', { id: 'COD-899:two-labels' })
-        ]
-      })
-    );
-    s.data.gapDismissals = [
-      {
-        gap_id: 'COD-898:stale-claim',
-        at: NOW.toISOString(),
-        actor: 'desk',
-        note: 'known'
-      }
-    ];
-    return s;
-  };
-
-  it('drops the dismissed gap from the Needs tab and folds it under Dismissed', () => {
-    const { container, onPress } = mount(dismissed());
-    expect(rowOf(container, 'COD-898')).toBeNull();
-    expect(rowOf(container, 'COD-899')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Dismissed \(1\)/ }));
-    const item = container.querySelector(
-      '[data-dismissed-gap="COD-898:stale-claim"]'
-    );
-    expect(item?.textContent).toContain('known');
-    const restore = container.querySelector<HTMLElement>(
-      '[data-restore-gap="COD-898:stale-claim"]'
-    );
-    if (restore) fireEvent.click(restore);
-    expect(onPress).toHaveBeenCalledWith({
-      kind: 'gap-restore',
-      gap: 'COD-898:stale-claim'
-    });
-  });
-
-  it('shows no fold without a dismissed gap', () => {
-    mount(desk('needs'));
-    expect(screen.queryByRole('button', { name: /Dismissed/ })).toBeNull();
-  });
-});
-
 const rowOf = (c: HTMLElement, ticket: string) =>
   c.querySelector<HTMLElement>(`tr[data-ticket="${ticket}"]`);
 
@@ -187,11 +103,10 @@ describe('QueuePage tabs', () => {
     mount(desk('table'));
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((t) => t.getAttribute('data-tab'))).toEqual([
-      'needs',
       'table',
       'board',
       'prs',
-      'handoffs',
+      'loops',
       'not-ready',
       'all'
     ]);
@@ -335,10 +250,9 @@ describe('QueuePage table', () => {
   });
 
   it.each([
-    ['needs', 'Nothing waits on you'],
     ['table', 'Nothing on the table'],
     ['prs', 'No open PR'],
-    ['handoffs', 'No hand-off left']
+    ['loops', 'No hand-off left']
   ] as const)('says so on the %s tab with nothing in it', (tab, text) => {
     const s = desk(tab);
     s.data.runs = s.data.runs && {
@@ -455,74 +369,6 @@ describe('QueuePage On the table', () => {
           )
         ).toBeNull();
     });
-  });
-});
-
-describe('QueuePage Needs you', () => {
-  it('shows each row’s button and its menu, and presses them without selecting the row', () => {
-    const { container, onPress, onSelect } = mount(desk('needs'));
-    const row = rowOf(container, 'COD-3') as HTMLElement;
-    expect(row.textContent).toContain('Review');
-    fireEvent.click(within(row).getByRole('button', { name: 'Merge' }));
-    expect(onPress).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'merge', ticket: 'COD-3', pr: 7 })
-    );
-    expect(onSelect).not.toHaveBeenCalled();
-    expect(
-      within(row).getByRole('button', { name: 'More actions for COD-3' })
-    ).not.toBeNull();
-  });
-
-  it('keeps a menu slot in every row, the ⋯ or an empty one, so the buttons line up', () => {
-    const { container } = mount(desk('needs'));
-    // Only a row with buttons has an actions cell
-    const all = [...container.querySelectorAll<HTMLElement>('tbody tr')].filter(
-      (r) => r.querySelector('[data-press]')
-    );
-    expect(all.length).toBeGreaterThan(0);
-    for (const row of all) {
-      const more = row.querySelectorAll('[data-more]').length;
-      const slots = [...row.querySelectorAll('[data-menu-slot]')];
-      expect(more + slots.length).toBe(1);
-      for (const slot of slots)
-        expect(slot.getAttribute('aria-hidden')).toBe('true');
-    }
-  });
-
-  it('has an actions column only on this tab', () => {
-    const { container } = mount(desk('needs'));
-    expect(container.querySelectorAll('thead th')).toHaveLength(7);
-  });
-
-  it('shows the focus deck instead of the table, and asks for a mode from the toggle', () => {
-    const s = desk('needs');
-    s.ui.needsMode = 'focus';
-    const { container, onNeedsMode } = mount(s);
-    expect(container.querySelector('[data-needs-focus]')).not.toBeNull();
-    expect(screen.getByLabelText('Needs you item')).not.toBeNull();
-    expect(container.querySelector('table')).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: 'List' }));
-    expect(onNeedsMode).toHaveBeenLastCalledWith('list');
-  });
-
-  it('gives way to the table empty state when the filter hides every row in focus', () => {
-    const s = desk('needs');
-    s.ui.needsMode = 'focus';
-    const { container } = mount(s);
-    fireEvent.change(screen.getByLabelText('Filter by title or id'), {
-      target: { value: 'no such ticket anywhere' }
-    });
-    expect(container.querySelector('[data-needs-focus]')).toBeNull();
-    expect(screen.getByText('No ticket matches the filter')).not.toBeNull();
-  });
-
-  it('asks for the focus deck from the list, and keeps the view on the active item', () => {
-    const { container, onNeedsMode } = mount(desk('needs'));
-    expect(container.querySelector('[data-needs-focus]')).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: 'List' }));
-    expect(onNeedsMode).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('radio', { name: 'Focus' }));
-    expect(onNeedsMode).toHaveBeenLastCalledWith('focus');
   });
 });
 

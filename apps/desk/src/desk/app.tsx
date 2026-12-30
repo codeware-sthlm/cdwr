@@ -906,7 +906,7 @@ export const App = () => {
                 onFlight={() => showQueue('prs')}
                 actions={healthActions}
                 flow={{
-                  onNeeds: () => showPage('needs'),
+                  onNeeds: () => showPage('overview'),
                   onTicket: (id) => openTicket(id),
                   onDismiss: dismissFinding
                 }}

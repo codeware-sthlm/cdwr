@@ -392,8 +392,8 @@ describe('inFlight', () => {
       ['working', 'table'],
       ['review', 'prs'],
       ['merging', 'prs'],
-      ['applying', 'handoffs'],
-      ['verifying', 'handoffs']
+      ['applying', 'loops'],
+      ['verifying', 'loops']
     ] as const)('sends %s to the %s tab', (stage, tab) => {
       expect(STAGE_TARGET[stage].link).toEqual({ page: 'queue', tab });
       expect(stageOf(inFlight(queue(), [], NOW), stage).link).toEqual({

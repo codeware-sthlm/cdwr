@@ -13,7 +13,7 @@ const COUNTS: Partial<Record<Page, NavCount>> = {
   waiting: { text: '3', tone: 'warn' },
   'not-ready': { text: '5', tone: 'muted' },
   tickets: { text: '7', tone: 'muted' },
-  needs: { text: '2', tone: 'warn' },
+  overview: { text: '2', tone: 'warn' },
   queue: { text: '11', tone: 'muted' },
   sites: { text: '4', tone: 'muted' },
   agent: { text: '1', tone: 'bad' }
@@ -56,13 +56,13 @@ describe('BottomBar', () => {
     expect(document.querySelector('[data-count="queue"]')).toBeNull();
   });
 
-  it('counts the tablet tabs, Queue and Sites among them', () => {
+  it('counts the tablet tabs, Overview, Queue, Tickets and Sites among them', () => {
     stubDom(false, { width: 700 });
     mount();
-    expect(countOf('needs')).toBe('2');
+    expect(countOf('overview')).toBe('2');
     expect(countOf('queue')).toBe('11');
+    expect(countOf('tickets')).toBe('7');
     expect(countOf('sites')).toBe('4');
-    expect(document.querySelector('[data-count="tickets"]')).toBeNull();
   });
 
   it('keeps the warn look on the needs tab of each bar', () => {

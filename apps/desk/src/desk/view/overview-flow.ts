@@ -54,8 +54,8 @@ export const STAGE_TARGET = {
   working: { title: 'Working', link: { page: 'queue', tab: 'table' } },
   review: { title: 'Review', link: { page: 'queue', tab: 'prs' } },
   merging: { title: 'Merging', link: { page: 'queue', tab: 'prs' } },
-  applying: { title: 'Applying', link: { page: 'queue', tab: 'handoffs' } },
-  verifying: { title: 'Verifying', link: { page: 'queue', tab: 'handoffs' } },
+  applying: { title: 'Applying', link: { page: 'queue', tab: 'loops' } },
+  verifying: { title: 'Verifying', link: { page: 'queue', tab: 'loops' } },
   'done-today': { title: 'Done today', link: { page: 'activity' } }
 } as const satisfies Record<Stage, { title: string; link: FlowTarget }>;
 
