@@ -6,10 +6,35 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import {
   arbitraryIn,
+  classConstantsIn,
   isArbitrary,
   scaleVerdict,
   scanScale
 } from './tailwind-scale';
+
+describe('the class constants', () => {
+  it('takes an UPPER_CASE object holding a string of classes for one', () => {
+    const src = [
+      "const HIDE = { host: '@max-4xl:hidden', pr: '@max-xl:hidden' };",
+      "export const PANE = { list: 'flex flex-col gap-2', note: 'No rows' } as const;",
+      "const MAP = { sm: '@max-sm:hidden' } satisfies Record<string, string>;"
+    ].join('\n');
+    expect(classConstantsIn(src)).toEqual(['1: HIDE', '2: PANE', '3: MAP']);
+  });
+
+  it('leaves tone maps, lowerCamel maps and .ts files alone', () => {
+    const src = [
+      "const STATE_TONE = { ok: 'ok', bad: 'bad', running: 'running' };",
+      "const COPY = { empty: 'no data yet', soon: 'pending: the next tick' };",
+      "const mailTone = { ok: 'text-ok', bad: 'text-bad' };",
+      'const COUNTS = { a: 1, b: 2 };'
+    ].join('\n');
+    expect(classConstantsIn(src)).toEqual([]);
+    expect(
+      classConstantsIn("const HIDE = { sm: '@max-sm:hidden' };", 'x.ts')
+    ).toEqual([]);
+  });
+});
 
 describe('the Tailwind scale exceptions', () => {
   const root = mkdtempSync(join(tmpdir(), 'tailwind-scale-'));

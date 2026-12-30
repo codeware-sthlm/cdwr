@@ -43,13 +43,17 @@ describe('the class constants', () => {
       "const PENDING = 'pending: the next tick';",
       "const PHONE = '(max-width: 600px)';",
       "const row = 'flex items-start gap-4';",
-      "const X = cn('flex gap-2');"
+      "const X = cn('flex gap-2');",
+      "const HIDE = { host: '@max-4xl:hidden', pr: '@max-xl:hidden' } as const;",
+      "const STATE_TONE = { ok: 'ok', bad: 'bad' };",
+      "const hide = { host: '@max-4xl:hidden' };"
     ].join('\n');
     expect(classConstantsIn(src)).toEqual([
       '1: ROW',
       '2: GAP',
       '3: LIST',
-      '4: FLEX'
+      '4: FLEX',
+      '14: HIDE'
     ]);
     expect(classConstantsIn(src, 'x.ts')).toEqual([]);
   });
