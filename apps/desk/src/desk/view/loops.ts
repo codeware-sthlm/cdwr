@@ -267,7 +267,7 @@ export const loopsOf = (
       kind: 'after-merge',
       group: 'watching',
       ticket: x.ticket,
-      since: m.watch.get(x.ticket)?.entry.at ?? null,
+      since: m.watch.get(x.ticket)?.entry.mergedAt ?? null,
       why:
         left > 0
           ? `${plural(left, 'check', 'checks')} after the merge`

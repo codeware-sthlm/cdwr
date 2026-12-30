@@ -310,10 +310,15 @@ describe('after-merge', () => {
     { ticket: 'COD-5', reason: 'merge checks', detail }
   ];
 
-  it('is a watching loop for a merged ticket with checks left', () => {
+  it('is a watching loop for a merged ticket with checks left, since the merge', () => {
     const s = world({
       view: bare({ next: next('2 left') }),
-      watch: { 'COD-5': merged({ at: '2026-12-29T09:00:00Z' }) }
+      watch: {
+        'COD-5': merged({
+          mergedAt: '2026-12-29T09:00:00Z',
+          at: '2026-12-29T11:40:00Z'
+        })
+      }
     });
     expect(loops(s)).toEqual([
       {
