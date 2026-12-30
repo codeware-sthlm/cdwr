@@ -153,8 +153,8 @@ const Dismiss = ({
   );
 };
 
-/** What each move does, always shown under the moves */
-const Legend = () => (
+/** What each move does, always shown under the moves; `browse` adds the line on the phone's Previous, Next and swipe */
+const Legend = ({ browse }: { browse: boolean }) => (
   <div
     className="grid gap-1 rounded-md bg-muted p-3 text-xs"
     data-testid="deck-legend"
@@ -178,9 +178,11 @@ const Legend = () => (
       description; <span className="font-semibold">Ask</span> starts a question
       about it.
     </p>
-    <p className="mt-1 text-muted-foreground">
-      Previous, Next and a swipe only change the card on show.
-    </p>
+    {browse ? (
+      <p className="mt-1 text-muted-foreground">
+        Previous, Next and a swipe only change the card on show.
+      </p>
+    ) : null}
   </div>
 );
 
@@ -197,8 +199,8 @@ const MOVE_KINDS = ['ready', 'later', 'pile'] as const;
 const isSending = (sending: ReadonlySet<string>, ticket: string): boolean =>
   MOVE_KINDS.some((kind) => sending.has(`${kind} ${ticket}`));
 
-/** The moves of a card; its own state, so a new card starts closed */
-const Moves = ({
+/** The moves of a card; its own state, so a new card starts closed. The phone's deck and the desktop's Queue › Not ready pane share them */
+export const DeckMoves = ({
   card,
   now,
   can,
@@ -206,7 +208,8 @@ const Moves = ({
   readyState,
   notes,
   actions,
-  onMoved
+  onMoved,
+  browse = true
 }: {
   card: NotReadyCard;
   now: Date;
@@ -216,6 +219,8 @@ const Moves = ({
   notes: ReadonlyMap<string, string>;
   actions: NotReadyActions;
   onMoved: (ticket: string) => void;
+  /** The deck browses with Previous, Next and a swipe, which the legend then names */
+  browse?: boolean;
 }) => {
   const [open, setOpen] = useState<'later' | 'dismiss' | null>(null);
   const { ticket } = card;
@@ -329,10 +334,58 @@ const Moves = ({
           {note}
         </p>
       )}
-      <Legend />
+      <Legend browse={browse} />
     </>
   );
 };
+
+/** The tickets put off, folded, each with Clear to bring it back */
+export const LaterFold = ({
+  later,
+  can,
+  sending,
+  onClear
+}: {
+  later: NotReadyOrder['later'];
+  can: boolean;
+  sending: ReadonlySet<string>;
+  onClear: (ticket: string) => void;
+}) =>
+  later.length === 0 ? null : (
+    <details className="rounded-md border px-3 py-2" data-testid="later-list">
+      <summary className="cursor-pointer text-sm font-semibold">
+        Later{' '}
+        <span className="font-mono text-xs text-muted-foreground">
+          {later.length}
+        </span>
+      </summary>
+      <ul className="mt-2 grid gap-2">
+        {later.map((l) => (
+          <li
+            key={l.ticket}
+            className="flex min-w-0 items-center gap-2"
+            data-later={l.ticket}
+          >
+            <span className="grid min-w-0 flex-1">
+              <span className="truncate text-sm">
+                <span className="font-mono text-xs">{l.ticket}</span> {l.title}
+              </span>
+              <span className="text-xs text-muted-foreground">{l.label}</span>
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!can || sending.has(`later ${l.ticket}`)}
+              onClick={() => onClear(l.ticket)}
+            >
+              Clear
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
 
 /** The Not ready page: one card at a time, and the put-off tickets folded below */
 export const NotReadyPage = ({
@@ -500,7 +553,7 @@ export const NotReadyPage = ({
               threads={threads}
               onPress={onPress}
               moves={
-                <Moves
+                <DeckMoves
                   card={card}
                   now={now}
                   can={can}
@@ -515,47 +568,12 @@ export const NotReadyPage = ({
           </div>
         </>
       )}
-      {deck.later.length === 0 ? null : (
-        <details
-          className="rounded-md border px-3 py-2"
-          data-testid="later-list"
-        >
-          <summary className="cursor-pointer text-sm font-semibold">
-            Later{' '}
-            <span className="font-mono text-xs text-muted-foreground">
-              {deck.later.length}
-            </span>
-          </summary>
-          <ul className="mt-2 grid gap-2">
-            {deck.later.map((l) => (
-              <li
-                key={l.ticket}
-                className="flex min-w-0 items-center gap-2"
-                data-later={l.ticket}
-              >
-                <span className="grid min-w-0 flex-1">
-                  <span className="truncate text-sm">
-                    <span className="font-mono text-xs">{l.ticket}</span>{' '}
-                    {l.title}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {l.label}
-                  </span>
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={!can || sending.has(`later ${l.ticket}`)}
-                  onClick={() => void actions.clearLater(l.ticket)}
-                >
-                  Clear
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <LaterFold
+        later={deck.later}
+        can={can}
+        sending={sending}
+        onClear={(t) => void actions.clearLater(t)}
+      />
     </div>
   );
 };

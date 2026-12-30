@@ -7,6 +7,7 @@ import type { DeskState } from '../state';
 import { NOW, filled, issue, runs, view } from '../view/fixtures';
 
 import { stubDom } from './dom-stubs';
+import { notReadyProps } from './not-ready-fixtures';
 import { QueuePage } from './queue-page';
 
 beforeEach(() => stubDom());
@@ -41,6 +42,8 @@ const mount = (s: DeskState) => {
       {...on}
       waits={[]}
       pane={null}
+      notReady={notReadyProps()}
+      onClose={vi.fn()}
     />
   );
   return { ...utils, ...on };

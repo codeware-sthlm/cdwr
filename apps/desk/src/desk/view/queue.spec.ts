@@ -61,7 +61,9 @@ describe('queueRows', () => {
   });
 
   it('gives every row a status, and a ticket stub one too', () => {
-    for (const tab of QUEUE_TABS.filter((t) => t !== 'board'))
+    for (const tab of QUEUE_TABS.filter(
+      (t): t is TableTab => t !== 'board' && t !== 'not-ready'
+    ))
       for (const r of rowsOf(tab)) expect(r.status.label).not.toBe('');
     expect(rowsOf('handoffs')[0]?.status).toEqual({
       label: 'Merged',
@@ -179,7 +181,7 @@ describe('queueRows', () => {
       const s = withTree(TREE);
       const m = model(s, NOW);
       for (const tab of QUEUE_TABS)
-        if (tab !== 'table' && tab !== 'board')
+        if (tab !== 'table' && tab !== 'board' && tab !== 'not-ready')
           for (const r of queueRows(tab, m, s.details, NOW, waitsOf(s)))
             expect(r).not.toHaveProperty('parents');
     });

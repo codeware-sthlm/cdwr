@@ -95,7 +95,10 @@ import { DeployRunPane } from './components/deploy-run-pane';
 import { PageColumn, panePage } from './components/detail-pane';
 import { GuardAreaPane, GuardPage } from './components/guard';
 import { HomePage } from './components/home-page';
-import { NotReadyPage } from './components/not-ready-page';
+import {
+  type NotReadyActions,
+  NotReadyPage
+} from './components/not-ready-page';
 import { Overview } from './components/overview';
 import { PhoneTickets } from './components/phone-tickets';
 import { PilePage } from './components/pile-page';
@@ -301,8 +304,15 @@ export const App = () => {
     now: now.getTime()
   });
   const surface = PAGE_TARGET[view].surface;
-  // The Not ready deck, for its page and the Home tile's count
+  // The Not ready deck, for its page, the Queue's Not ready tab and the Home tile's count
   const deck = deckFromData(m, state.data, state.ui.refineFilter, now);
+  const notReadyActions: NotReadyActions = {
+    ready: sendReady,
+    later: sendLater,
+    clearLater,
+    pile: pileAdd,
+    ask: (item, text) => askAbout(item, text)
+  };
   const motions = inMotion(
     m,
     state.data.githubEvents,
@@ -543,13 +553,7 @@ export const App = () => {
                 readyStates={readyStates}
                 sending={state.controls.deckSending}
                 notes={state.controls.deckNotes}
-                actions={{
-                  ready: sendReady,
-                  later: sendLater,
-                  clearLater,
-                  pile: pileAdd,
-                  ask: (item, text) => askAbout(item, text)
-                }}
+                actions={notReadyActions}
                 threads={state.data.chatThreads ?? []}
                 onPress={press}
               />
@@ -872,6 +876,17 @@ export const App = () => {
                 onNeedsMode={setNeedsMode}
                 waits={waits}
                 pane={ticketPane(state.ui.queueTicket)}
+                notReady={{
+                  deck,
+                  deckLoaded: state.data.deck !== null,
+                  can: m.controls !== null,
+                  readyStates,
+                  sending: state.controls.deckSending,
+                  notes: state.controls.deckNotes,
+                  actions: notReadyActions,
+                  threads: state.data.chatThreads ?? []
+                }}
+                onClose={closePane}
               />
             </PageColumn>
           ) : (

@@ -297,13 +297,14 @@ export const QUEUE_TABS = [
   'board',
   'prs',
   'handoffs',
+  'not-ready',
   'all'
 ] as const;
 
 export type QueueTab = (typeof QUEUE_TABS)[number];
 
-/** The tabs that list rows in a table; the Board draws cards */
-export type TableTab = Exclude<QueueTab, 'board'>;
+/** The tabs that list queue rows in a table; the Board draws cards, and Not ready lists the deck's cards */
+export type TableTab = Exclude<QueueTab, 'board' | 'not-ready'>;
 
 export const QUEUE_TAB_TITLE: Record<QueueTab, string> = {
   needs: 'Needs you',
@@ -311,6 +312,7 @@ export const QUEUE_TAB_TITLE: Record<QueueTab, string> = {
   board: 'Board',
   prs: 'Open PRs',
   handoffs: 'Hand-offs',
+  'not-ready': 'Not ready',
   all: 'All open'
 };
 
@@ -676,11 +678,30 @@ const targetOfHash = (
 };
 
 /**
+ * The Not ready deck on the device that shows it the other way: the phone's Not ready page and
+ * the desktop's Queue › Not ready tab stand in for each other, the card or pane they name kept
+ */
+const notReadyFor = (hash: string, device: Device): string | null => {
+  const card = notReadyOf(hash);
+  if (card !== undefined && !showsPage('not-ready', device))
+    return showsPage('queue', device)
+      ? hashOfQueue({ tab: 'not-ready', ticket: card })
+      : null;
+  const queue = queueOf(hash);
+  if (queue?.tab === 'not-ready' && !showsPage('queue', device))
+    return showsPage('not-ready', device) ? hashOfNotReady(queue.ticket) : null;
+  return null;
+};
+
+/**
  * A start hash for the device: unchanged when the device shows its page, or when it names no
- * page. A hash for a page the device doesn't show goes to that ticket's pane on Tickets when it
- * names a ticket, else to the page's counterpart, else to the device's landing page.
+ * page. The Not ready deck goes to the device's own form of it. A hash for another page the
+ * device doesn't show goes to that ticket's pane on Tickets when it names a ticket, else to the
+ * page's counterpart, else to the device's landing page.
  */
 export const hashForDevice = (hash: string, device: Device): string => {
+  const deck = notReadyFor(hash, device);
+  if (deck !== null) return deck;
   const { page, ticket } = targetOfHash(hash);
   if (page === null || showsPage(page, device)) return hash;
   if (ticket && showsPage('tickets', device)) return hashOfTickets(ticket);
