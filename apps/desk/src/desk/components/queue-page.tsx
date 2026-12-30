@@ -57,6 +57,12 @@ import { PaneList, PaneRow } from './detail-pane';
 import { DismissedGaps } from './gaps';
 import { NeedsFocus } from './needs-focus';
 import { SnoozedFold } from './needs-you';
+import {
+  NotReadyPane,
+  type NotReadyTabProps,
+  NotReadyTable,
+  cardsLeft
+} from './not-ready-tab';
 import { QueueBoard } from './queue-board';
 import { PressButton, RowMenu } from './row-actions';
 import { Loading, Nothing } from './states';
@@ -83,6 +89,10 @@ type Props = {
   waits: readonly WaitRow[];
   /** The pane of the selected ticket; drawn beside the table, or instead of it on a narrow screen */
   pane: ReactNode | null;
+  /** The Not ready tab's deck and its moves */
+  notReady: NotReadyTabProps;
+  /** Closes the pane */
+  onClose: () => void;
 };
 
 /** The Select value for no filter; Radix has no empty item value */
@@ -581,11 +591,45 @@ export const QueuePage = ({
   onSnoozedOpen,
   onNeedsMode,
   waits,
-  pane
+  pane,
+  notReady,
+  onClose
 }: Props) => {
   const tab = state.ui.queueTab;
-  const counts = queueCounts(m, waits);
-  const selected = state.ui.queueTicket !== null && pane !== null;
+  // The deck's cards moved this visit, which the scheduler has yet to take off the deck
+  const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
+  const cards = cardsLeft(notReady.deck, moved);
+  const counts = {
+    ...queueCounts(m, waits),
+    'not-ready': m.runs ? cards.length : null
+  };
+  const ticket = state.ui.queueTicket;
+  // A ticket on the deck opens the card and its moves; any other, the ticket's own pane
+  const card =
+    tab === 'not-ready'
+      ? (cards.find((c) => c.ticket === ticket) ?? null)
+      : null;
+  const onMoved = (done: string) => {
+    const after = new Set(moved).add(done);
+    setMoved(after);
+    const at = cards.findIndex((c) => c.ticket === done);
+    const next = cards.slice(at + 1)[0] ?? cards.slice(0, at).at(-1) ?? null;
+    if (next) onSelect(next.ticket);
+    else onClose();
+  };
+  const shownPane = card ? (
+    <NotReadyPane
+      card={card}
+      now={now}
+      props={notReady}
+      onPress={onPress}
+      onMoved={onMoved}
+      onClose={onClose}
+    />
+  ) : (
+    pane
+  );
+  const selected = ticket !== null && shownPane !== null;
   return (
     <PaneRow>
       <PaneList
@@ -629,6 +673,18 @@ export const QueuePage = ({
                 threads={state.data.chatThreads ?? []}
                 onPress={onPress}
               />
+            ) : tab === 'not-ready' ? (
+              <NotReadyTable
+                cards={cards}
+                later={notReady.deck.later}
+                loaded={m.runs !== null}
+                now={now}
+                selected={ticket}
+                can={notReady.can}
+                sending={notReady.sending}
+                onSelect={onSelect}
+                onClear={(t) => void notReady.actions.clearLater(t)}
+              />
             ) : (
               <TabTable
                 key={tab}
@@ -648,7 +704,7 @@ export const QueuePage = ({
           </TabPanel>
         </Tabs>
       </PaneList>
-      {selected ? pane : null}
+      {selected ? shownPane : null}
     </PaneRow>
   );
 };

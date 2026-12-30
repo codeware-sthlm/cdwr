@@ -182,6 +182,8 @@ describe('queueOf', () => {
     ['/queue/table', 'table', null],
     ['/queue/board', 'board', null],
     ['/queue/board/COD-3', 'board', 'COD-3'],
+    ['/queue/not-ready', 'not-ready', null],
+    ['/queue/not-ready/COD-5', 'not-ready', 'COD-5'],
     ['/queue/prs', 'prs', null],
     ['/queue/next', 'table', null],
     ['/queue/flight', 'prs', null],
@@ -224,6 +226,9 @@ describe('hashOfQueue', () => {
     expect(hashOfQueue({ tab: 'table', ticket: null })).toBe('/queue/table');
     expect(hashOfQueue({ tab: 'prs', ticket: 'COD-4' })).toBe(
       '/queue/prs/COD-4'
+    );
+    expect(hashOfQueue({ tab: 'not-ready', ticket: 'COD-5' })).toBe(
+      '/queue/not-ready/COD-5'
     );
   });
 
@@ -702,13 +707,25 @@ describe('hashForDevice', () => {
     expect(hashForDevice('/waiting', 'phone')).toBe('/waiting');
   });
 
-  it.each(['/not-ready', '/pile', '/progress', '/progress?item=COD-1'])(
+  it.each(['/pile', '/progress', '/progress?item=COD-1'])(
     'sends %s to the landing page on the desktop',
     (hash) => {
       expect(hashForDevice(hash, 'desktop')).toBe('');
       expect(hashForDevice(hash, 'phone')).toBe(hash);
     }
   );
+
+  it('swaps Not ready and the Queue tab of it between the devices', () => {
+    expect(hashForDevice('/not-ready', 'desktop')).toBe('/queue/not-ready');
+    expect(hashForDevice('/not-ready', 'phone')).toBe('/not-ready');
+    expect(hashForDevice('/queue/not-ready', 'phone')).toBe('/not-ready');
+    expect(hashForDevice('/queue/not-ready', 'desktop')).toBe(
+      '/queue/not-ready'
+    );
+    expect(hashForDevice('/queue/not-ready/COD-5', 'phone')).toBe(
+      '/not-ready/COD-5'
+    );
+  });
 
   it('swaps Platform and Sites between the devices', () => {
     expect(hashForDevice('/sites', 'phone')).toBe('/platform');
@@ -767,9 +784,11 @@ describe('notReadyOf and hashOfNotReady', () => {
     expect(notReadyOf(value)).toBeUndefined();
   });
 
-  it('opens the ticket on Tickets on the desktop, and stays on the phone', () => {
+  it('opens the ticket on the Queue Not ready tab on the desktop, and stays on the phone', () => {
     expect(hashForDevice('/not-ready/COD-5', 'phone')).toBe('/not-ready/COD-5');
-    expect(hashForDevice('/not-ready/COD-5', 'desktop')).toBe('/tickets/COD-5');
+    expect(hashForDevice('/not-ready/COD-5', 'desktop')).toBe(
+      '/queue/not-ready/COD-5'
+    );
   });
 });
 

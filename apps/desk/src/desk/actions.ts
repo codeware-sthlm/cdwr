@@ -249,6 +249,20 @@ export function showPage(
   panes: Panes = {}
 ): void {
   const device = deviceNow();
+  // The Not ready deck: the phone's page and the desktop's Queue tab stand in for each other
+  if (view === 'not-ready' && !showsPage(view, device)) {
+    if (showsPage('queue', device)) {
+      showQueue('not-ready', panes.notReady ?? null, focus);
+      return;
+    }
+  } else if (
+    queue?.tab === 'not-ready' &&
+    !showsPage(view, device) &&
+    showsPage('not-ready', device)
+  ) {
+    showNotReady(queue.ticket, focus);
+    return;
+  }
   if (!showsPage(view, device)) {
     // A page this device doesn't show: a ticket's pane opens on Tickets, else its counterpart
     const ticket =

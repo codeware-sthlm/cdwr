@@ -19,6 +19,7 @@ import {
 } from '../../desk/src/desk/state';
 import type { QueueTreeNode } from '../../desk/src/desk/types';
 import {
+  detailsView,
   issue,
   refineDismissals,
   refinement,
@@ -109,6 +110,8 @@ const filledDesk = (): DeskState => {
       ]
     })
   );
+  // Two tickets on the Not ready deck: COD-20 and a Sentry one
+  if (state.data.runs?.qv) state.data.runs.qv.notReady = detailsView().notReady;
   state.data.buckets.set('unstarted', [
     ...(state.data.buckets.get('unstarted') ?? []),
     ...Array.from({ length: 60 }, (_, i) => issue(`COD-${100 + i}`))

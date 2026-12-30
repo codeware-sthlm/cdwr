@@ -464,11 +464,11 @@ export const statusOptions = (rows: readonly QueueRow[]): string[] =>
 export const hostOptions = (rows: readonly QueueRow[]): string[] =>
   distinct(rows.map((r) => r.host));
 
-/** The tab strip's counts. Needs you leaves out an approved plan, which only waits on a blocker */
+/** The tab strip's counts. Needs you leaves out an approved plan, which only waits on a blocker. Not ready counts the deck, which the page holds */
 export const queueCounts = (
   m: Model,
   waits: readonly WaitRow[]
-): Record<QueueTab, number | null> => ({
+): Record<Exclude<QueueTab, 'not-ready'>, number | null> => ({
   needs: m.runs ? countedRows(needsRowsOf(waits)).length : 0,
   table: tableItems(m, waits).length,
   board: m.all.filter((i) => boardColumnOf(m, i) !== null).length,

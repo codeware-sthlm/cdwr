@@ -18,6 +18,7 @@ import { needsRows } from '../view/overview';
 import { CLEANUP_TICKETS } from './copy-command';
 import { stubDom } from './dom-stubs';
 import { NeedsYou } from './needs-you';
+import { notReadyProps } from './not-ready-fixtures';
 import { QueuePage } from './queue-page';
 
 beforeEach(() => stubDom());
@@ -69,6 +70,8 @@ const mount = (s: DeskState) => {
       waits={waitsOf(s)}
       tree={null}
       pane={null}
+      notReady={notReadyProps()}
+      onClose={vi.fn()}
     />
   );
   return { ...utils, ...on };

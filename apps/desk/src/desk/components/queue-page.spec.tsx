@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,8 @@ import { NOW, filled, gap, runs, view, waitsOf } from '../view/fixtures';
 
 import { stubDom } from './dom-stubs';
 import { HIDE_BELOW } from './hide-below';
+import { notReadyCard, notReadyProps } from './not-ready-fixtures';
+import type { NotReadyTabProps } from './not-ready-tab';
 import { QueuePage, queueColumns } from './queue-page';
 
 beforeEach(() => stubDom());
@@ -53,7 +56,11 @@ const desk = (tab: QueueTab = 'all', ticket: string | null = null) => {
   return s;
 };
 
-const mount = (s: DeskState, pane: boolean | null = null) => {
+const mount = (
+  s: DeskState,
+  pane: boolean | null = null,
+  notReady: NotReadyTabProps = notReadyProps()
+) => {
   const on = {
     onTab: vi.fn(),
     onSelect: vi.fn(),
@@ -61,7 +68,8 @@ const mount = (s: DeskState, pane: boolean | null = null) => {
     onPress: vi.fn(),
     onCopy: vi.fn(),
     onSnoozedOpen: vi.fn(),
-    onNeedsMode: vi.fn()
+    onNeedsMode: vi.fn(),
+    onClose: vi.fn()
   };
   const utils = render(
     <QueuePage
@@ -71,6 +79,7 @@ const mount = (s: DeskState, pane: boolean | null = null) => {
       {...on}
       waits={waitsOf(s)}
       pane={pane ? <aside aria-label="Pane">pane</aside> : null}
+      notReady={notReady}
     />
   );
   return { ...utils, ...on };
@@ -183,6 +192,7 @@ describe('QueuePage tabs', () => {
       'board',
       'prs',
       'handoffs',
+      'not-ready',
       'all'
     ]);
     expect(
@@ -537,5 +547,103 @@ describe('QueuePage pane', () => {
   it('draws no pane without a selection', () => {
     mount(desk('all', null), true);
     expect(screen.queryByLabelText('Pane')).toBeNull();
+  });
+});
+
+describe('QueuePage Not ready', () => {
+  const two = () =>
+    notReadyProps([
+      notReadyCard('COD-7', { whyFirst: 'Oldest' }),
+      notReadyCard('COD-2', { whyFirst: 'Blocks COD-9' })
+    ]);
+
+  it('has a Not ready tab with the deck count', () => {
+    mount(desk('not-ready'), null, two());
+    expect(screen.getByRole('tab', { name: /Not ready/ }).textContent).toBe(
+      'Not ready2'
+    );
+  });
+
+  it('lists the cards in deck order with why each comes first', () => {
+    const { container } = mount(desk('not-ready'), null, two());
+    const rows = [...container.querySelectorAll('tr[data-ticket]')];
+    expect(rows.map((r) => r.getAttribute('data-ticket'))).toEqual([
+      'COD-7',
+      'COD-2'
+    ]);
+    expect(rows[1]?.textContent).toContain('Blocks COD-9');
+    expect(rows[1]?.textContent).toContain('Title COD-2');
+    expect(rowOf(container, 'COD-7')?.id).toBe('queue-row-COD-7');
+  });
+
+  it('selects a card on a click', () => {
+    const { container, onSelect } = mount(desk('not-ready'), null, two());
+    const row = rowOf(container, 'COD-2');
+    if (!row) throw new Error('no row');
+    fireEvent.click(row);
+    expect(onSelect).toHaveBeenCalledWith('COD-2');
+  });
+
+  it('says so with no card on the deck', () => {
+    mount(desk('not-ready'));
+    expect(screen.getByText('No ticket waits for a decision')).not.toBeNull();
+  });
+
+  it('opens the card with its moves, without the phone’s browse legend', () => {
+    mount(desk('not-ready', 'COD-2'), null, two());
+    const pane = screen.getByLabelText('Not ready COD-2');
+    expect(within(pane).getByText('Title COD-2')).not.toBeNull();
+    expect(within(pane).getByRole('button', { name: 'Ready' })).not.toBeNull();
+    expect(pane.textContent).not.toContain('Previous, Next and a swipe');
+  });
+
+  it('sends Ready and opens the next card when it took', async () => {
+    const props = two();
+    const { onSelect, onClose } = mount(
+      desk('not-ready', 'COD-7'),
+      null,
+      props
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ready' }));
+    expect(props.actions.ready).toHaveBeenCalledWith('COD-7');
+    await waitFor(() => expect(onSelect).toHaveBeenCalledWith('COD-2'));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('closes the pane when the last card is moved', async () => {
+    const props = notReadyProps([notReadyCard('COD-7')]);
+    const { onSelect, onClose } = mount(
+      desk('not-ready', 'COD-7'),
+      null,
+      props
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ready' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('draws the pane prop for a ticket that is not on the deck', () => {
+    mount(desk('not-ready', 'COD-1'), true, two());
+    expect(screen.getByLabelText('Pane')).not.toBeNull();
+    expect(screen.queryByLabelText('Not ready COD-1')).toBeNull();
+  });
+
+  it('folds the put-off tickets below, and clears one', () => {
+    const props = notReadyProps(
+      [notReadyCard('COD-7')],
+      [
+        {
+          ticket: 'COD-9',
+          title: 'Nine',
+          until: '2027-01-03',
+          label: 'until 3 Jan'
+        }
+      ]
+    );
+    mount(desk('not-ready'), null, props);
+    const fold = screen.getByTestId('later-list');
+    expect(fold.textContent).toContain('COD-9');
+    fireEvent.click(within(fold).getByRole('button', { name: 'Clear' }));
+    expect(props.actions.clearLater).toHaveBeenCalledWith('COD-9');
   });
 });

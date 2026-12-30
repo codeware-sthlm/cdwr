@@ -20,7 +20,10 @@ const ageOf = (iso: string | null, now: Date): string => {
 };
 
 /** `filed 3d`, and `filed 3d · changed 2h` when the ticket was rewritten and the ages differ */
-const agesOf = (card: NotReadyCard, now: Date): string => {
+export const agesOf = (
+  card: Pick<NotReadyCard, 'createdAt' | 'changedAt'>,
+  now: Date
+): string => {
   const filed = ageOf(card.createdAt, now);
   const changed = ageOf(card.changedAt, now);
   const text = filed === '' ? '' : `filed ${filed}`;
@@ -46,7 +49,8 @@ export const DeckCard = ({
   now,
   threads,
   onPress,
-  moves
+  moves,
+  heading = true
 }: {
   card: NotReadyCard;
   now: Date;
@@ -54,6 +58,8 @@ export const DeckCard = ({
   onPress: (press: Press) => void;
   /** The buttons along the bottom */
   moves: ReactNode;
+  /** Draws the title; a pane that titles the card itself leaves it out */
+  heading?: boolean;
 }) => {
   const verdict = verdictOf(card);
   return (
@@ -85,9 +91,11 @@ export const DeckCard = ({
         </span>
         <CardChat id={card.ticket} threads={threads} onPress={onPress} />
       </div>
-      <h2 className="text-base leading-snug font-semibold wrap-anywhere">
-        {card.title}
-      </h2>
+      {heading ? (
+        <h2 className="text-base leading-snug font-semibold wrap-anywhere">
+          {card.title}
+        </h2>
+      ) : null}
       {card.parent === null ? null : (
         <p className="text-xs wrap-anywhere text-muted-foreground" data-parent>
           Under <span className="font-mono">{card.parent.ticket}</span>
