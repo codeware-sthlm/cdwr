@@ -447,6 +447,8 @@ export type NotReadyRow = {
   title: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  /** The last title or description change; older views have none */
+  changedAt?: string | null;
   parent: { ticket: string; title: string | null } | null;
   /** The open blockers */
   blockers: string[];

@@ -27,12 +27,13 @@ const card = (
   title: `Title ${ticket}`,
   createdAt: '2026-12-01T00:00:00Z',
   updatedAt: '2026-12-20T00:00:00Z',
+  changedAt: null,
   parent: null,
   blockers: [],
   asks: null,
   details: null,
   pr: null,
-  bucket: 6,
+  bucket: 7,
   whyFirst: 'Oldest',
   reviewLine: null,
   sentry: false,
@@ -145,6 +146,20 @@ describe('NotReadyPage', () => {
     expect(
       screen.getByTestId('deck-card').querySelector('[data-card-chat]')
     ).toBeNull();
+  });
+
+  it('shows when a card was filed, and when it changed if that differs', () => {
+    mount(orderOf([card('COD-1')]));
+    const age = () =>
+      screen.getByTestId('deck-card').querySelector('[data-age]')?.textContent;
+    expect(age()).toBe('filed 25 d');
+    cleanup();
+    mount(orderOf([card('COD-1', { changedAt: '2026-12-26T08:00:00Z' })]));
+    expect(age()).toBe('filed 25 d · changed 2 h');
+    cleanup();
+    // Changed as long ago as it was filed: one age is enough
+    mount(orderOf([card('COD-1', { changedAt: '2026-12-01T00:00:00Z' })]));
+    expect(age()).toBe('filed 25 d');
   });
 
   it('draws the first card with why it comes first, and how many are left', () => {
