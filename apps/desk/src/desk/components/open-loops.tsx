@@ -129,7 +129,7 @@ const LoopRow = ({
       {/* The row's link covers the whole row; the command button sits above it */}
       <button
         type="button"
-        className="min-w-0 flex-1 truncate text-left text-sm after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+        className="min-w-0 flex-1 truncate rounded-sm text-left text-sm after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         onClick={onOpen}
       >
         {loop.ticket ? (
