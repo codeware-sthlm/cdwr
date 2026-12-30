@@ -2319,11 +2319,19 @@ def card_details:
       updatedAt: (.updatedAt // null) };
 
 # --- Not ready deck (COD-1258): the desk's cards for every open ticket nobody has made ready ---
+# The newest history entry that changed the title or description, null when none
+def content_changed_at:
+  [ (.history.nodes // [])[]
+    | select((.createdAt | type) == "string"
+             and (.updatedDescription == true or ((.fromTitle // "") != "")))
+    | .createdAt ] | sort | last;
+
 # Input is the issue nodes; $wide the tree query's wider read, as for `tree`. A row is an open COD
 # ticket of this repo with no agent label and no `later` label (Linear Backlog included, `sentry`
 # tickets too). `why` is "question" when the report asks first or the newest comment is the agent's
 # open question, "unblocked" when it had blockers and none is open now, else null; `asks` is that
-# question's first line. The desk does the order (deck.ts `notReadyOrder`): it holds the review.
+# question's first line; `changedAt` is when the title or description last changed (issue history,
+# never `updatedAt`). The desk does the order (deck.ts `notReadyOrder`): it holds the review.
 def not_ready($now; $wide):
   def cut: if length > 200 then .[:199] + "…" else . end;
   . as $input
@@ -2340,6 +2348,7 @@ def not_ready($now; $wide):
       | blockers as $b
       | { ticket: .identifier, title: (.title // null),
           createdAt: (.createdAt // null), updatedAt: (.updatedAt // null),
+          changedAt: (. as $n | ([ $w[] | select(.identifier == $n.identifier) ] | first // $n) | content_changed_at),
           parent: (if .parent == null then null else { ticket: .parent.identifier, title: (.parent.title // null) } end),
           blockers: [ open_blockers[] | .identifier // "unknown" ],
           why: (if $asked or $ask != null then "question"

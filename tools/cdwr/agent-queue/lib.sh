@@ -495,6 +495,8 @@ query($after: String) {
       state { type }
       labels(first: 20) { nodes { name } }
       comments(first: 25, orderBy: createdAt) { nodes { body createdAt user { id app } } }
+      # A title or description change moves a ticket up the Not ready deck (watch.jq `not_ready`)
+      history(first: 20) { nodes { createdAt updatedDescription fromTitle } }
       inverseRelations(first: 20) {
         nodes {
           type
