@@ -975,7 +975,7 @@ def promote_list:
 # The `gate:<kind>` tag of a gate comment body, right after its `**Agent needs input**` marker on
 # the first line, else null
 def gate_tag:
-  first((split("\n")[0] // "" | trim | capture("^\\*\\*Agent needs input\\*\\*\\s*`gate:(?<k>[a-z]+)`") | .k), null);
+  first((trim | split("\n")[0] // "" | trim | capture("^\\*\\*Agent needs input\\*\\*\\s*`gate:(?<k>[a-z]+)`") | .k), null);
 
 # True when the newest comment is not the agent's, or is the scheduler's `**Agent: reran on the
 # desk**` reply after a `gate:rerun` gate: a desk Rerun is Håkan's answer 1 (run.sh rerun_answer_pass)
@@ -987,6 +987,15 @@ def answered:
          or ($c | agent_kind("**Agent: reran on the desk**")
              and (([ $cs[] | select(agent_kind("**Agent needs input**")) ] | last) as $g
                   | $g != null and ($g.body | gate_tag) == "rerun")));
+
+# The comment a desk Rerun's answer replies to (run.sh rerun_answer_pass): for an open
+# agent:needs-input ticket whose newest gate is the agent's `gate:rerun` and is not answered yet, the
+# id of that gate's thread (its parent when the gate is itself a reply), else null
+def rerun_answer_parent:
+  if agent_label == "agent:needs-input" and is_open and (answered | not) then
+    ([ (.comments.nodes // [])[] | select(agent_kind("**Agent needs input**")) ] | sort_by(.createdAt) | last) as $g
+    | if $g != null and ($g.body | gate_tag) == "rerun" then ($g.parent.id // $g.id) else null end
+  else null end;
 
 # The line a gate comment body says on its own: the text after its `**Agent …**` marker on the same
 # line, else its first line after the marker line, without markdown, at most 140 characters

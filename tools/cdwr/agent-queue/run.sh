@@ -686,6 +686,9 @@ triage_request() {
 # A pending desk command older than this is refused as expired, never replayed: the desk-command
 # function's STALE_MS, so a host back from a long silence fires no old run, pause or cap
 DESK_STALE_SECS=7200
+# Desk reruns that started, one {ticket, pr, actor, told} a line, for rerun_answer_pass to answer
+# after the watch. Above apply_commands, which writes it.
+RERUN_ANSWERS="$HOME_DIR/rerun-answers"
 # This host's pending desk commands (the desk-command function stores them; abandon it applies
 # itself), applied in id order before the pause is read, so the last one wins and a resume lifts
 # the pause this tick. Each row is acked first, a PATCH on status=eq.pending, and its file changed
@@ -821,6 +824,10 @@ apply_commands() {
         supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
       elif [[ -n "$why" ]]; then
         supabase_patch desk_commands "id=eq.$id&status=eq.applied" "$(jq -nc --arg n "$why" '{note: $n}')" >/dev/null
+        # A rerun that started answers a gate:rerun gate, once the watch has read the ticket
+        [[ "$kind" == rerun && "$ticket" == COD-<-> ]] &&
+          jq -nc --arg t "$ticket" --arg p "$pr" --arg a "$actor" --arg told "$why" \
+            '{ticket: $t, pr: $p, actor: $a, told: $told}' >> "$RERUN_ANSWERS"
       fi
     fi
     # And a triage whose request could not be left
@@ -2130,6 +2137,7 @@ watch_prs() {
   print -r -- "$state" > "$file.tmp" && mv "$file.tmp" "$file"
   # After the state is saved, which drop_write reads for the deploy hold
   drop_pass "$nodes"
+  rerun_answer_pass "$nodes"
 }
 
 read -r -d '' COMMENT_READ <<'GQL' || true
@@ -2358,6 +2366,42 @@ drop_pass() {
   if [[ -s "$DROP_HANDLED" ]]; then
     tail -n 500 "$DROP_HANDLED" > "$DROP_HANDLED.tmp" && mv "$DROP_HANDLED.tmp" "$DROP_HANDLED"
   fi
+  return 0
+}
+
+# rerun_answer_pass <nodes json>: a desk Rerun that started (apply_commands, RERUN_ANSWERS) answers
+# the ticket's gate when it is an unanswered `gate:rerun` (watch.jq rerun_answer_parent): a reply in
+# the gate's thread as the app, which watch.jq answered reads as Håkan's answer 1. Any other gate, an
+# answered one or a ticket no longer waiting gets nothing. A reply Linear refuses stays for the next tick.
+rerun_answer_pass() {
+  setopt local_options no_err_exit
+  local nodes=$1 line ticket node parent body vars
+  local -a left=()
+  local -A answered=()
+  [[ -s "$RERUN_ANSWERS" ]] || return 0
+  for line in ${(f)"$(<"$RERUN_ANSWERS")"}; do
+    ticket="$(jq -r '.ticket // ""' <<<"$line" 2>/dev/null)"
+    [[ "$ticket" == COD-<-> ]] || continue
+    # The nodes were read before the pass: a second rerun of the ticket this tick is answered already
+    [[ -n "${answered[$ticket]:-}" ]] && continue
+    node="$(jq -c --arg t "$ticket" '.[] | select(.identifier == $t)' <<<"$nodes")"
+    parent=""
+    [[ -n "$node" ]] && parent="$(watch -r 'include "watch"; include "guard"; rerun_answer_parent // empty' <<<"$node")"
+    if [[ -z "$parent" ]]; then
+      note "rerun answer: $ticket has no unanswered gate:rerun, nothing posted"
+      continue
+    fi
+    body="$(jq -r '"**Agent: reran on the desk** \(.actor) reran the failed checks on PR \(.pr) from the desk: \(.told). This answers the gate with 1."' <<<"$line")"
+    vars="$(jq -nc --arg id "$(jq -r '.id' <<<"$node")" --arg p "$parent" --arg b "$body" '{id: $id, parent: $p, body: $b}')"
+    if drop_answer "$vars"; then
+      answered[$ticket]=1
+      note "rerun answer: $ticket gate:rerun answered"
+    else
+      left+=("$line")
+      note "warn: rerun answer: $ticket: the reply was not posted, tried again next tick"
+    fi
+  done
+  if (( ${#left} )); then print -rl -- "${left[@]}" > "$RERUN_ANSWERS"; else rm -f "$RERUN_ANSWERS"; fi
   return 0
 }
 
