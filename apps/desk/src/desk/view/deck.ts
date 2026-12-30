@@ -324,7 +324,7 @@ let lastRefined: {
 
 /** The refinement's rows; the index is parsed once for as long as the data is the same */
 const refinedRows = (
-  data: DeskData,
+  data: Pick<DeskData, 'refinement' | 'dismissals'>,
   filter: RefineFilter,
   now: Date
 ): readonly RefineRow[] => {
@@ -345,8 +345,8 @@ const refinedRows = (
 
 /** The Not ready deck as the desk's data gives it */
 export const deckFromData = (
-  m: Model,
-  data: DeskData,
+  m: Pick<Model, 'notReady' | 'watch' | 'sentry'>,
+  data: Pick<DeskData, 'reviews' | 'refinement' | 'dismissals' | 'deck'>,
   filter: RefineFilter,
   now: Date
 ): NotReadyOrder =>
