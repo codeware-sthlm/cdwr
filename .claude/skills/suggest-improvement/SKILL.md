@@ -1,6 +1,6 @@
 ---
 name: suggest-improvement
-description: Write the day's reel of improvement ideas for the cdwr platform, as `agent-idea` tickets with a before/after mockup or a diff sketch each, topping the undecided ones up to five, or say "nothing today". Run by the agent-queue scheduler once a day; also usable by hand with `/suggest-improvement open=<n> reel=<dir>`.
+description: Write the day's reel of improvement ideas for the cdwr platform, as `agent-idea` tickets with a before/after mockup or a diff sketch each, as many per lane (desk, admin, site, code) as the scheduler asks, or say "nothing today". Run by the agent-queue scheduler once a day; also usable by hand with `/suggest-improvement want=desk:2,admin:0,site:1,code:2 reel=<dir>`.
 ---
 
 # The daily reel
@@ -13,8 +13,10 @@ a click; a missed one costs more.
 
 ## Arguments
 
-- `open=<n>`: how many `agent-idea` tickets already wait on Håkan. Write
-  `5 - n` cards, never more. Without the argument, count them yourself (step 3
+- `want=desk:<n>,admin:<n>,site:<n>,code:<n>`: how many cards each lane gets
+  today, never more; a lane at 0 gets none. The scheduler has already topped each
+  lane up to its quota and capped the run. Without the argument, write at most two
+  cards per lane, and none in a lane that already holds five open ideas (step 3
   under **Read**).
 - `reel=<dir>`: the reel folder. You write `reel.json` and the mockup files there
   and nowhere else. Without it, write tickets only and say in your answer that no
@@ -26,32 +28,46 @@ a click; a missed one costs more.
 - `runs=<file>`: the scheduler's run history, `runs.jsonl`. Without it, skip
   that source.
 
-## The two lenses
+## The four lanes
 
-Every card is seen through one of them.
+Every card belongs to one lane, which says where Håkan decides on it and what it
+is judged on. Each lane keeps its own queue of decisions, so a card stays in the
+lane it is written for.
 
-- **Code**: type safety (derived types, `satisfies`, exhaustive records, no
-  casts), feature libs that mix concerns, raw Payload calls where the shared
-  data-access functions exist, duplicated logic that drifted, dead code and
-  tests that protect nothing. Memory: `feedback_type_safety_guiding_star.md`,
-  `feedback_feature_lib_soc.md`, `feedback_shared_data_access_functions.md`.
-- **UI/UX**: the desk (`apps/desk`) and the cms admin. A hand-rolled control
-  where shadcn has one, Tailwind classes in a string constant, arbitrary values
-  such as `text-[12px]`, a table where a widget and pane fit, lag where a live
-  read would do. Memory: `feedback_shadcn_over_custom_ui.md`,
-  `feedback_no_tailwind_string_constants.md`,
-  `feedback_no_arbitrary_tailwind_values.md`,
-  `feedback_admin_widget_pattern.md`, `feedback_desk_ui_direction.md`,
+- **desk**: the Agent Desk's UI (`apps/desk`). A table where a widget and pane
+  fit, lag where a live read would do, a page that hides what waits on Håkan.
+  Evidence: `apps/desk/src`, `tools/cdwr/agent-queue/DESK.md`, the run history.
+  Memory: `feedback_desk_ui_direction.md`, `feedback_desk_guides_handoffs.md`,
   `feedback_instant_experience.md`.
+- **admin**: the cms admin's UI, the `(payload)` route group
+  (`apps/cms/src/app/(payload)`, `libs/app-cms/ui`): the lists, fields and
+  overviews an editor or a system admin uses. Evidence: those paths, cms Sentry
+  issues. Memory: `feedback_admin_widget_pattern.md`.
+- **site**: what a tenant's visitors see: the cms `(site)` route group
+  (`apps/cms/src/app/(site)`, `libs/app-cms/ui/web`), the headless client
+  (`apps/headless`, `libs/app-headless`) and the blocks both render. Evidence:
+  those paths, cms and headless Sentry issues.
+- **code**: a code card anywhere in the repo: type safety (derived types,
+  `satisfies`, exhaustive records, no casts), feature libs that mix concerns,
+  raw Payload calls where the shared data-access functions exist, duplicated
+  logic that drifted, dead code and tests that protect nothing. Memory:
+  `feedback_type_safety_guiding_star.md`, `feedback_feature_lib_soc.md`,
+  `feedback_shared_data_access_functions.md`.
+
+The desk, admin and site lanes take UI cards, with the same rules: no
+hand-rolled control where shadcn has one, no Tailwind classes in a string
+constant, no arbitrary values such as `text-[12px]`. Memory:
+`feedback_shadcn_over_custom_ui.md`, `feedback_no_tailwind_string_constants.md`,
+`feedback_no_arbitrary_tailwind_values.md`.
 
 ## The reel's mix
 
-- At least one **UI card** and at least one **code card** when you write two or
-  more.
-- At least one **wild** card: an idea that goes further than the evidence asks,
-  such as a new way to show the queue, a pattern replaced across the repo, or a
-  page that doesn't exist yet. A wild card needs a one-line reason, not an
-  evidence count.
+- Each lane gets the cards `want=` gives it, or fewer when its evidence runs
+  out. Never move one lane's share to another.
+- At least one **wild** card per run: an idea that goes further than the
+  evidence asks, such as a new way to show the queue, a pattern replaced across
+  the repo, or a page that doesn't exist yet. A wild card needs a one-line
+  reason, not an evidence count.
 - Every other card keeps the evidence rule: a concrete finding with its source
   (a path, a count, a PR number, a Sentry id, a date). Never two cards on the
   same change.
@@ -70,8 +86,10 @@ Every card is seen through one of them.
    "wrong direction" or "already decided" does, for that direction. "later"
    means not before a month has passed.
 3. **Open ideas**: `agent-idea` tickets not Done, Canceled or Duplicate and
-   without an `Agent` label. Never write a card that repeats one of them.
-4. **The repo** as checked out: `CLAUDE.md`, then the areas of the lens. Use
+   without an `Agent` label. Never write a card that repeats one of them. Its
+   `idea:<lane>` label says which lane it fills.
+4. **The repo** as checked out: `CLAUDE.md`, then the paths of each lane you
+   write for. Use
    `Grep` and `Glob`. For churn, run exactly these two commands, without `-C`,
    pipes or other flags, and count the paths by reading the output:
    `git log --since=30.days --name-only --format=` and
@@ -94,7 +112,7 @@ words of its title). Then write each survivor's Use case (the card's section of
 that name, below) and drop the ones whose Use case can't be written without
 guessing what Håkan wants: that is a product decision, not an improvement, and
 a card can't ask it, since Yes on the desk means "build it".
-Fewer good cards beat five forced ones. No card left: end with `nothing today`.
+Fewer good cards beat forced ones. No card left: end with `nothing today`.
 
 ## Write each card
 
@@ -102,8 +120,10 @@ Fewer good cards beat five forced ones. No card left: end with `nothing today`.
 
 One `CreateIssue` per card, in team Codeware, status Backlog, no priority, no
 assignee. The title is the improvement as one sentence: what changes. Labels:
-`agent-idea`, `codeware` when it is about this repo, and one obvious Type label
-(`improvement`, `chore`, `refactor`, `docs`, `test`, `bug`, `devops`). Never an
+`agent-idea`, the card's lane (`idea:desk`, `idea:admin`, `idea:site` or
+`idea:code`; the scheduler counts a lane by it), `codeware` when it is about this
+repo, and one obvious Type label (`improvement`, `chore`, `refactor`, `docs`,
+`test`, `bug`, `devops`). Never an
 `Agent` label: accepting is Håkan's move. The description, under 300 words:
 
 ```md
@@ -140,8 +160,9 @@ the file's **default export**, showing the screen after the change.
 - Build it from `@codeware/shared/ui/shadcn/components/<name>` and the theme's
   token classes (`bg-card`, `text-muted-foreground`, `border-border`). Read the
   component you change and copy its structure and classes; the harness mounts
-  the file inside the desk's or the cms admin's stylesheet, so the tokens
-  resolve as they do in the app.
+  the file inside the lane's stylesheet (the desk's, the cms admin's, or the
+  tenant site's with its default theme), so the tokens resolve as they do in
+  the app.
 - Use inline mock data: realistic ticket ids, titles and counts, never lorem
   ipsum. No fetches, no imports from `apps/` (they pull in stores and env), no
   `window` state.
@@ -174,7 +195,7 @@ card shows what the change lets Håkan do:
     {
       "ticket": "COD-1234",
       "kind": "ui",
-      "area": "desk",
+      "lane": "desk",
       "wild": false,
       "title": "<the ticket title>",
       "why": "<Use case: who does what, before → after>",
@@ -185,7 +206,7 @@ card shows what the change lets Håkan do:
     {
       "ticket": "COD-1235",
       "kind": "code",
-      "area": "shared",
+      "lane": "code",
       "wild": true,
       "title": "<the ticket title>",
       "why": "<Use case: what the diff makes easier or safer>",
@@ -195,7 +216,8 @@ card shows what the change lets Håkan do:
 }
 ```
 
-`on` is today's date. `area` is `desk`, `cms`, `headless` or `shared`. A card
+`on` is today's date. `lane` is `desk`, `admin`, `site` or `code`, the same lane
+as the ticket's `idea:` label. A card
 that is in the reel has a ticket, and every ticket you wrote is in the reel.
 
 ### Render the reel
