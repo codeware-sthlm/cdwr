@@ -755,6 +755,7 @@ const notReadyEntry = z.object({
   title: nullable(z.string()),
   createdAt: nullable(z.string()),
   updatedAt: nullable(z.string()),
+  changedAt: nullableText,
   parent: z
     .object({ ticket: z.string(), title: nullable(z.string()) })
     .nullish()

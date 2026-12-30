@@ -981,6 +981,23 @@ describe('validateQueueView: card details', () => {
     expect(v?.details).toEqual({ 'COD-5': details });
   });
 
+  it('keeps the change date of a not ready row, null when absent or malformed', () => {
+    const v = validateQueueView({
+      limit,
+      table: {},
+      notReady: [
+        { ...row, changedAt: '2026-12-30T16:00:00Z' },
+        { ticket: 'COD-6' },
+        { ticket: 'COD-7', changedAt: 5 }
+      ]
+    });
+    expect(v?.notReady.map((r) => r.changedAt)).toEqual([
+      '2026-12-30T16:00:00Z',
+      null,
+      null
+    ]);
+  });
+
   it('leaves them out of an older view, with the row and the view intact', () => {
     const v = validateQueueView({ limit, table: {}, notReady: [row] });
     expect(v?.notReady).toHaveLength(1);
