@@ -97,13 +97,21 @@ export const useActivitySeen = (
   }, [shown, visible, activity, mark, send]);
 };
 
-/** The Overview mark in ms, read once when the Overview shows; the mark moves to now when it is left, or the page is closed or hidden */
+/** The Overview mark in ms, read when the Overview shows; the mark moves to now when it is left, or the page is closed or hidden, and a hidden tab that comes back counts from the mark it wrote */
 export const useOverviewSeen = (): number | null => {
-  const [mark] = useState(readOverviewSeen);
+  const [mark, setMark] = useState(readOverviewSeen);
   useEffect(() => {
+    // The mark written when the tab turned hidden, taken up when it shows again
+    let hiddenAt: number | null = null;
     const write = () => writeOverviewSeen(Date.now());
     const onHide = () => {
-      if (document.visibilityState === 'hidden') write();
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        writeOverviewSeen(hiddenAt);
+      } else if (hiddenAt !== null) {
+        setMark(hiddenAt);
+        hiddenAt = null;
+      }
     };
     window.addEventListener('pagehide', write);
     document.addEventListener('visibilitychange', onHide);

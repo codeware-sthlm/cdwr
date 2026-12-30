@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useOverviewSeen } from './seen';
@@ -65,6 +65,20 @@ describe('useOverviewSeen', () => {
     visibility = 'hidden';
     document.dispatchEvent(new Event('visibilitychange'));
     expect(stored()).toBe(new Date(T0).toISOString());
+  });
+
+  it('counts from the mark it wrote when a hidden tab comes back', () => {
+    kept[OVERVIEW_SEEN_KEY] = '2026-12-29T22:10:00.000Z';
+    const { result } = renderHook(() => useOverviewSeen());
+    visibility = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(result.current).toBe(Date.parse('2026-12-29T22:10:00Z'));
+    vi.setSystemTime(T0 + 60_000);
+    visibility = 'visible';
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(result.current).toBe(T0);
   });
 
   it('stops listening once the Overview is left', () => {
