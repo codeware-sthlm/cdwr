@@ -10444,6 +10444,87 @@ describe('desk.sh chat_edit_pass', () => {
     expect(b.writes[0].vars['input']).toEqual({ description: 'Body more ' });
   });
 
+  describe('a description read through the chat', () => {
+    const url = 'https://linear.app/codeware/issue/COD-7/slug';
+    const link = `[COD-7](${url})`;
+    const tag = `<issue id="77694187-aaaa" label="COD-7" href="${url}" />`;
+    const description = (before: string, after: string, stored: string) =>
+      run({
+        body: edit({ field: 'description', before, after }),
+        issue: issue({ description: stored })
+      });
+
+    it('turns a ticket mention tag into the markdown link Linear stores', () => {
+      const r = description(`See ${tag}`, `See ${tag} now`, `See ${link}`);
+      expect(desk(r)[0].body).toMatchObject({ status: 'applied' });
+      expect(r.writes[0].vars['input']).toEqual({
+        description: `See ${link} now`
+      });
+      expect(JSON.stringify(r.writes)).not.toContain('<issue');
+    });
+
+    it('reads attributes in any order and unescapes their values', () => {
+      const swapped = `<issue href="${url}?a=1&amp;b=2" label="COD&amp;7"/>`;
+      const stored = `[COD&7](${url}?a=1&b=2)`;
+      const r = description(
+        `See ${swapped}`,
+        `See ${swapped}!`,
+        `See ${stored}`
+      );
+      expect(desk(r)[0].body).toMatchObject({ status: 'applied' });
+      expect(r.writes[0].vars['input']).toEqual({
+        description: `See ${stored}!`
+      });
+    });
+
+    it('turns an escaped tilde into a tilde', () => {
+      const r = description('About \\~5 min', 'About \\~6 min', 'About ~5 min');
+      expect(desk(r)[0].body).toMatchObject({ status: 'applied' });
+      expect(r.writes[0].vars['input']).toEqual({
+        description: 'About ~6 min'
+      });
+    });
+
+    it('refuses an unmapped mention tag before reading Linear', () => {
+      const r = description(
+        'Ask <user id="u-1" name="Hakan" />',
+        'Ask nobody',
+        'Ask Hakan'
+      );
+      expect(r.reads).toEqual([]);
+      refused(r, 'unknown mention user');
+    });
+
+    it('refuses an issue tag it cannot turn into a link', () => {
+      const r = description('See <issue id="x" />', 'See none', 'See x');
+      expect(r.reads).toEqual([]);
+      refused(r, 'unknown mention issue');
+    });
+
+    it('leaves a plain < and other tags alone', () => {
+      const r = description('a < b <ul>', 'a < b <ul> and c', 'a < b <ul>');
+      expect(desk(r)[0].body).toMatchObject({ status: 'applied' });
+      expect(r.writes[0].vars['input']).toEqual({
+        description: 'a < b <ul> and c'
+      });
+    });
+
+    it('reads a placeholder without attributes as plain text', () => {
+      const text = 'ssh <user>@host, attend <issue-id>, <u>x</u>';
+      const r = description(text, `${text}.`, text);
+      expect(desk(r)[0].body).toMatchObject({ status: 'applied' });
+      expect(r.writes[0].vars['input']).toEqual({ description: `${text}.` });
+    });
+
+    it('does not convert a title', () => {
+      const r = run({
+        body: edit({ field: 'title', before: `T ${tag}`, after: 'T' }),
+        issue: issue({ title: `T ${link}` })
+      });
+      refused(r, 'changed since');
+    });
+  });
+
   it('writes a priority as Linear’s number', () => {
     const r = run({
       body: edit({ field: 'priority', before: 'Medium', after: 'Urgent' })
