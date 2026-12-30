@@ -465,6 +465,49 @@ describe('phoneItems: a review', () => {
     }
   );
 
+  it.each([
+    ['a step before the merge', { before: ['create the Idea label group'] }],
+    [
+      'a wait',
+      {
+        parked: [
+          {
+            ticket: 'COD-3',
+            wait: 'copilot',
+            pr: 7,
+            since: '2026-10-29T11:50:00',
+            resolved: false,
+            copilot: 'none',
+            copilotAsked: null
+          } as QueueParked
+        ]
+      }
+    ],
+    ['an open blocker', {}]
+  ])(
+    'offers no Merge on either device with %s',
+    (name, extra: { before?: string[]; parked?: QueueParked[] }) => {
+      const state = offered(null, false, {}, true, extra);
+      if (name === 'an open blocker')
+        state.details.set('COD-3', {
+          steps: 0,
+          done: 0,
+          next: '',
+          idea: null,
+          sentry: null,
+          blockedBy: ['COD-2'],
+          pr: 7,
+          prAt: null
+        });
+      const m = model(state, NOW);
+      const rows = waitRows(m, state.details, NOW);
+      const desktop = needsRowsOf(rows).find((x) => x.ticket === 'COD-3');
+      const phone = phoneItems(m, rows, LOADING).find((i) => i.id === 'COD-3');
+      expect(desktop?.action.kind).toBe('open');
+      expect(phone?.action.kind).not.toBe('merge');
+    }
+  );
+
   it('sits under Blocks other tickets when another ticket is blocked by its ticket', () => {
     const state = desk();
     state.details.set('COD-4', {

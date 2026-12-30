@@ -27,6 +27,7 @@ import {
   heldText,
   isRulesetHeld,
   mergeBlocker,
+  mergesNow,
   offersMerge,
   reviewPathsText
 } from './waiting';
@@ -34,7 +35,7 @@ import {
 // The phone desk's data: the Home screen and the full Waiting on me page, read from the same
 // wait rows the desktop cards use. The desk commands sent from these pages are Ready on a Ready
 // to label item, the deck's `ready` command, a stuck PR's Rerun or Merge, and Merge on a review
-// the desk offers Merge for (`offersMerge`) unless a review is still wanted; the rest are links.
+// the desk offers Merge for (`mergesNow`) unless a review is still wanted; the rest are links.
 // Pure.
 
 /** The groups of the Waiting on me page, most urgent first */
@@ -49,7 +50,7 @@ export const PHONE_GROUPS = [
 
 export type PhoneGroup = (typeof PHONE_GROUPS)[number]['id'];
 
-/** What the card's one action does: open a link, open a page of the desk, label it ready, send the PR's rerun or merge command (a stuck PR's, or a review's Merge where `offersMerge` holds), or nothing the phone can do */
+/** What the card's one action does: open a link, open a page of the desk, label it ready, send the PR's rerun or merge command (a stuck PR's, or a review's Merge where `mergesNow` holds), or nothing the phone can do */
 export type PhoneAction =
   | { kind: 'approve'; label: string; href: string }
   | { kind: 'open'; label: string; href: string }
@@ -304,7 +305,8 @@ const itemOf = (
       // Merge where the watch holds a live PR and the desk has controls; otherwise the PR's page
       const canMerge = m.controls !== null && watched !== null;
       const mergeOrOpen = (): PhoneAction => {
-        if (!merges || r.pr === null) return open('Open in Linear');
+        // The same rule as the desktop's Needs you row
+        if (!mergesNow(r) || r.pr === null) return open('Open in Linear');
         return m.controls !== null && watched !== null
           ? {
               kind: 'merge',
@@ -321,7 +323,7 @@ const itemOf = (
       // Steps due before the merge and open blockers come first: Merge is not offered over them
       if (merges && (approvedHeld || readyToMerge)) {
         const steps = r.before.length > 0;
-        if (steps || r.blockers !== '')
+        if (!mergesNow(r))
           return {
             ...base,
             group,
