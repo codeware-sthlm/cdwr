@@ -165,10 +165,45 @@ const isClassList = (text: string): boolean => {
   );
 };
 
+/** The text of a string or template literal, its substitutions left out; null for anything else */
+const literalText = (node: ts.Node): string | null =>
+  ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
+    ? node.text
+    : ts.isTemplateExpression(node)
+      ? [node.head.text, ...node.templateSpans.map((t) => t.literal.text)].join(
+          ' '
+        )
+      : null;
+
+/** An expression without its `as`, `satisfies` and parentheses */
+const unwrap = (node: ts.Expression): ts.Expression =>
+  ts.isAsExpression(node) ||
+  ts.isSatisfiesExpression(node) ||
+  ts.isParenthesizedExpression(node)
+    ? unwrap(node.expression)
+    : node;
+
 /**
- * The top-level UPPER_CASE constants of a `.tsx` file whose value is a string of classes, as
- * `line: NAME`. Classes belong in a small component named for what it draws, or in the one element
- * that uses them, never in a constant. A constant of copy, a selector or a key is no finding.
+ * Whether a constant's value is classes: a string of them, or an object literal with a string of them
+ * among its values, as a map of breakpoint classes is. A map of tone words is none.
+ */
+const holdsClasses = (init: ts.Expression): boolean => {
+  const value = unwrap(init);
+  if (ts.isObjectLiteralExpression(value))
+    return value.properties.some((p) => {
+      if (!ts.isPropertyAssignment(p)) return false;
+      const text = literalText(unwrap(p.initializer));
+      return text !== null && isClassList(text);
+    });
+  const text = literalText(value);
+  return text !== null && isClassList(text);
+};
+
+/**
+ * The top-level UPPER_CASE constants of a `.tsx` file whose value is a string of classes, or an object
+ * holding one, as `line: NAME`. Classes belong in a small component named for what it draws, or in the
+ * one element that uses them, never in a constant. A constant of copy, a selector or a key is no
+ * finding. The desk's breakpoint map lives in a `.ts` file, out of reach by its extension.
  */
 export const classConstantsIn = (text: string, file = 'x.tsx'): string[] => {
   if (!file.endsWith('.tsx')) return [];
@@ -178,18 +213,7 @@ export const classConstantsIn = (text: string, file = 'x.tsx'): string[] => {
       ? s.declarationList.declarations.flatMap((d) => {
           const name = nameOf(d.name);
           const init = d.initializer;
-          const value = !init
-            ? null
-            : ts.isStringLiteral(init) ||
-                ts.isNoSubstitutionTemplateLiteral(init)
-              ? init.text
-              : ts.isTemplateExpression(init)
-                ? [
-                    init.head.text,
-                    ...init.templateSpans.map((t) => t.literal.text)
-                  ].join(' ')
-                : null;
-          return UPPER_CASE.test(name) && value !== null && isClassList(value)
+          return UPPER_CASE.test(name) && init && holdsClasses(init)
             ? [
                 `${sf.getLineAndCharacterOfPosition(d.getStart(sf)).line + 1}: ${name}`
               ]

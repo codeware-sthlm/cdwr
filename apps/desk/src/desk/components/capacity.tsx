@@ -26,7 +26,7 @@ const fill = (share: number): number =>
   Number((Math.max(0, Math.min(1, share)) * 100).toFixed(1));
 
 /** The progress indicator's colour: the first child of the track */
-const FILL: Record<Tone, string> = {
+const fillTone: Record<Tone, string> = {
   neutral: '*:bg-primary',
   ok: '*:bg-ok',
   warn: '*:bg-warn',
@@ -34,7 +34,7 @@ const FILL: Record<Tone, string> = {
 };
 
 /** A meter's value takes the amber or red of its tone */
-const VALUE: Record<Tone, string> = {
+const valueTone: Record<Tone, string> = {
   neutral: '',
   ok: '',
   warn: 'text-warn-text',
@@ -75,7 +75,7 @@ const Bar = ({
   <Progress
     value={fill(share)}
     aria-label={label}
-    className={cn('h-1.5', FILL[tone])}
+    className={cn('h-1.5', fillTone[tone])}
   />
 );
 
@@ -99,7 +99,7 @@ export const PrsMeter = ({ m, onOpen }: { m: Model; onOpen: () => void }) => {
     >
       <span className="flex items-baseline justify-between gap-3 text-sm">
         <span>Agent PRs in flight</span>
-        <MeterValue className={VALUE[tone]}>
+        <MeterValue className={valueTone[tone]}>
           {loaded ? `${used} / ${max}` : NONE}
         </MeterValue>
       </span>
@@ -126,7 +126,7 @@ export const EffortMeter = ({ m }: { m: Model }) => {
     <div className="flex min-w-0 flex-col gap-1.5" data-tone={tone}>
       <span className="flex items-baseline justify-between gap-3 text-sm">
         <span>Agent effort today</span>
-        <MeterValue className={VALUE[tone]}>
+        <MeterValue className={valueTone[tone]}>
           {e ? percent(e.share) : NONE}
         </MeterValue>
       </span>
