@@ -12747,6 +12747,117 @@ describe('deploy after a self-merge', () => {
     });
   });
 
+  describe('apply-stopped gap', () => {
+    // COD-1309's migration, refused by the database
+    const MIG =
+      'supabase-migration tools/cdwr/agent-queue/supabase/migrations/20261229120000_suggest_lanes.sql';
+    const WHY = 'ERROR: must be owner of table suggest_lanes';
+    const node = (applyLines: string[]) => ({
+      identifier: 'COD-1',
+      title: 'Title COD-1',
+      priority: 3,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: iso(DAY),
+      state: { type: 'completed' },
+      completedAt: iso(DAY),
+      labels: { nodes: [{ name: 'agent:review' }] },
+      description: null as string | null,
+      comments: {
+        nodes: [
+          {
+            body: `**Agent: PR ready**: ${PR}/1\n\nApply list:\n${applyLines.join('\n')}`,
+            createdAt: '2026-10-01T00:00:00Z',
+            user: { id: APP_ID, app: true }
+          }
+        ]
+      },
+      inverseRelations: { nodes: [] as unknown[] },
+      parent: null as unknown
+    });
+    const gaps = (apply: Record<string, unknown>, applyLines: string[]) =>
+      (
+        run(
+          `audit(${NOW}; ${JSON.stringify({ 'COD-1': { pr: 1, state: 'merged', mergedAt: iso(HOUR), apply: { commentId: 'c1', done: true, invalid: null, ...apply } } })}; null; [])`,
+          [node(applyLines)]
+        ) as Array<{ kind: string; what: string; fix: string; since: string }>
+      ).filter((g) => g.kind === 'apply-stopped');
+    const refused = {
+      items: [
+        { spec: 'restart cdwr-cms', status: 'applied', outcome: 'x' },
+        { spec: MIG, status: 'refused', outcome: `refused: ${WHY}` }
+      ],
+      stoppedAt: '2026-12-29T13:00:00Z'
+    };
+    const ticked = `- [x] restart cdwr-cms · x`;
+
+    it('flags the stopped migration while its line is open', () => {
+      const g = gaps(refused, [ticked, `- [ ] ${MIG} · refused: ${WHY}`]);
+      expect(g).toHaveLength(1);
+      expect(g[0].what).toBe(`COD-1's apply list stopped at ${MIG}: ${WHY}`);
+      expect(g[0].fix).toContain('drop the item');
+      expect(g[0].since).toBe('2026-12-29T13:00:00Z');
+    });
+
+    it('closes once the item is dropped', () => {
+      expect(
+        gaps(refused, [
+          ticked,
+          `- [ ] ~~${MIG} · refused: ${WHY}~~ dropped: applied by hand`
+        ])
+      ).toEqual([]);
+    });
+
+    it('closes once a retry applied it', () => {
+      expect(
+        gaps(
+          {
+            ...refused,
+            items: [
+              refused.items[0],
+              { ...refused.items[1], status: 'applied' }
+            ]
+          },
+          [ticked, `- [x] ${MIG} · applied`]
+        )
+      ).toEqual([]);
+    });
+
+    it('ages from the merge for an entry written before stoppedAt', () => {
+      const { stoppedAt: _, ...old } = refused;
+      expect(
+        gaps(old, [ticked, `- [ ] ${MIG} · refused: ${WHY}`])[0].since
+      ).toBe(iso(HOUR));
+    });
+
+    it('flags an invalid list while any item is open', () => {
+      const bad = 'restart cdwr-cms;rm: not in the vocabulary';
+      const items = [{ spec: 'restart cdwr-cms;rm', status: 'pending' }];
+      const g = gaps({ invalid: bad, items }, ['- [ ] restart cdwr-cms;rm']);
+      expect(g.map((x) => x.what)).toEqual([
+        `COD-1's apply list was not applied: ${bad}`
+      ]);
+      expect(
+        gaps({ invalid: bad, items }, [
+          '- [ ] ~~restart cdwr-cms;rm~~ dropped: typo'
+        ])
+      ).toEqual([]);
+    });
+
+    it('is no gap while the list is still running or applied whole', () => {
+      const pending = `- [ ] ${MIG}`;
+      expect(
+        gaps({ done: false, items: [{ spec: MIG, status: 'pending' }] }, [
+          pending
+        ])
+      ).toEqual([]);
+      expect(
+        gaps({ items: [{ spec: MIG, status: 'applied' }] }, [
+          `- [x] ${MIG} · applied`
+        ])
+      ).toEqual([]);
+    });
+  });
+
   describe('self-merge-deploy gap', () => {
     const agentComment = (body: string) => ({
       body,
