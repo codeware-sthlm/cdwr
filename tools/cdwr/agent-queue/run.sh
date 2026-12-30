@@ -826,8 +826,8 @@ apply_commands() {
         supabase_patch desk_commands "id=eq.$id&status=eq.applied" "$(jq -nc --arg n "$why" '{note: $n}')" >/dev/null
         # A rerun that started answers a gate:rerun gate, once the watch has read the ticket
         [[ "$kind" == rerun && "$ticket" == COD-<-> ]] &&
-          jq -nc --arg t "$ticket" --arg p "$pr" --arg a "$actor" --arg told "$why" \
-            '{ticket: $t, pr: $p, actor: $a, told: $told}' >> "$RERUN_ANSWERS"
+          jq -nc --arg t "$ticket" --arg p "$pr" --arg a "$actor" --arg told "$why" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{ticket: $t, pr: $p, actor: $a, told: $told, at: $at}' >> "$RERUN_ANSWERS"
       fi
     fi
     # And a triage whose request could not be left
@@ -2382,19 +2382,22 @@ rerun_answer_pass() {
   for line in ${(f)"$(<"$RERUN_ANSWERS")"}; do
     ticket="$(jq -r '.ticket // ""' <<<"$line" 2>/dev/null)"
     [[ "$ticket" == COD-<-> ]] || continue
-    # The nodes were read before the pass: a second rerun of the ticket this tick is answered already
+    # The nodes were read before the pass: a second rerun of the ticket this tick was answered, or
+    # tried, already (a refused try keeps its own line for the next tick)
     [[ -n "${answered[$ticket]:-}" ]] && continue
     node="$(jq -c --arg t "$ticket" '.[] | select(.identifier == $t)' <<<"$nodes")"
     parent=""
-    [[ -n "$node" ]] && parent="$(watch -r 'include "watch"; include "guard"; rerun_answer_parent // empty' <<<"$node")"
+    # Only a gate older than the Rerun is the one it answered
+    [[ -n "$node" ]] && parent="$(watch -r --arg at "$(jq -r '.at // ""' <<<"$line")" \
+      'include "watch"; include "guard"; rerun_answer_parent(if $at == "" then null else $at end) // empty' <<<"$node")"
     if [[ -z "$parent" ]]; then
       note "rerun answer: $ticket has no unanswered gate:rerun, nothing posted"
       continue
     fi
     body="$(jq -r '"**Agent: reran on the desk** \(.actor) reran the failed checks on PR \(.pr) from the desk: \(.told). This answers the gate with 1."' <<<"$line")"
     vars="$(jq -nc --arg id "$(jq -r '.id' <<<"$node")" --arg p "$parent" --arg b "$body" '{id: $id, parent: $p, body: $b}')"
+    answered[$ticket]=1
     if drop_answer "$vars"; then
-      answered[$ticket]=1
       note "rerun answer: $ticket gate:rerun answered"
     else
       left+=("$line")
