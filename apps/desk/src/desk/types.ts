@@ -63,9 +63,18 @@ export type DevlogNext = {
   text: string;
 };
 
+/** The reel's lanes in the order the scheduler lists them; a copy of `LANES` in tools/cdwr's reel schema */
+export const LANES = ['desk', 'admin', 'site', 'code'] as const;
+
+export type Lane = (typeof LANES)[number];
+
+/** One lane's undecided ideas against its quota */
+export type LaneFill = { lane: Lane; open: number; quota: number };
+
 /**
  * The suggest gate's answer as the scheduler stores it in `queue_state.suggest_next`; `open` is the
- * undecided ideas of its newest read of Linear and `cards` the reel's room left (null without a read)
+ * undecided ideas of its newest read of Linear, `cards` the reel's room left and `lanes` each lane's
+ * share of both (all null without a read)
  */
 export type SuggestNext = {
   state: 'off' | 'done' | 'skipped' | 'early' | 'due' | 'unavailable';
@@ -73,6 +82,7 @@ export type SuggestNext = {
   hour: number;
   open: number | null;
   cards: number | null;
+  lanes: LaneFill[] | null;
   text: string;
 };
 

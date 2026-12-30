@@ -27,7 +27,8 @@ const card = (ticket: string, over: Partial<ReelCard> = {}): ReelCard => ({
   title: `Title of ${ticket}`,
   url: `https://linear.app/codeware/issue/${ticket}`,
   kind: 'ui',
-  area: 'desk',
+  lane: 'desk',
+  area: null,
   wild: false,
   why: 'Because',
   before: `https://x/${ticket}-before.png`,
@@ -120,6 +121,70 @@ describe('SuggestionReel', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'No 1' }));
     expect(panel.querySelectorAll('[data-ticket]')).toHaveLength(1);
     expect(panel.textContent).toContain('ui · no · later');
+  });
+
+  it('filters the screenings by lane along with the status', () => {
+    const reel: Reel = {
+      today: [
+        card('COD-50', { lane: 'admin' }),
+        card('COD-52', { lane: 'desk', kind: 'code' }),
+        card('COD-53', { lane: null, area: 'cms' })
+      ],
+      earlier: []
+    };
+    mount(null, reel);
+    const panel = screen.getByRole('complementary', { name: 'Screenings' });
+    expect(panel.querySelectorAll('[data-ticket]')).toHaveLength(3);
+    expect(
+      screen
+        .getByRole('radio', { name: 'All lanes' })
+        .getAttribute('aria-checked')
+    ).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: 'admin' }));
+    expect(panel.querySelectorAll('[data-ticket]')).toHaveLength(1);
+    expect(
+      screen
+        .getByRole('radio', { name: 'All lanes' })
+        .getAttribute('aria-checked')
+    ).toBe('false');
+    expect(panel.querySelector('[data-ticket="COD-50"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'No 0' }));
+    expect(panel.querySelectorAll('[data-ticket]')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('radio', { name: 'All' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'admin' }));
+    expect(panel.querySelectorAll('[data-ticket]')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('radio', { name: 'desk' }));
+    expect(panel.querySelectorAll('[data-ticket]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('radio', { name: 'All lanes' }));
+    expect(panel.querySelectorAll('[data-ticket]')).toHaveLength(3);
+    expect(
+      screen
+        .getByRole('radio', { name: 'All lanes' })
+        .getAttribute('aria-checked')
+    ).toBe('true');
+  });
+
+  it('shows the lane of the card on the stage as a badge, else the old area', () => {
+    mount('COD-50', {
+      today: [
+        card('COD-50', { lane: 'admin' }),
+        card('COD-52', { lane: null, area: 'cms' })
+      ],
+      earlier: []
+    });
+    const stage = document.querySelector('[data-stage="COD-50"]');
+    expect(stage?.textContent).toContain('admin');
+    cleanup();
+    mount('COD-52', {
+      today: [
+        card('COD-50', { lane: 'admin' }),
+        card('COD-52', { lane: null, area: 'cms' })
+      ],
+      earlier: []
+    });
+    expect(
+      document.querySelector('[data-stage="COD-52"]')?.textContent
+    ).toContain('cms');
   });
 
   it('keeps the overview open or shut per viewer, and offers earlier cards while shut', () => {

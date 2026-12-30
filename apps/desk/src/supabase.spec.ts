@@ -554,9 +554,15 @@ describe('toRuns', () => {
       state: 'skipped',
       next: '2026-10-29',
       hour: 6,
-      open: 5,
+      open: 20,
       cards: 0,
-      text: 'skipped, 5 ideas open'
+      lanes: [
+        { lane: 'desk', open: 5, quota: 5 },
+        { lane: 'admin', open: 5, quota: 5 },
+        { lane: 'site', open: 5, quota: 5 },
+        { lane: 'code', open: 5, quota: 5 }
+      ],
+      text: 'skipped, every lane full (open desk:5,admin:5,site:5,code:5)'
     };
     expect(toRuns([state({ suggest_next: next })], [])?.suggest).toEqual({
       next

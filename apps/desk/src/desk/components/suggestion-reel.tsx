@@ -40,6 +40,7 @@ import { type PointerEvent, useEffect, useRef, useState } from 'react';
 
 import { localDay } from '../../supabase';
 import { dayTime } from '../format';
+import { LANES } from '../types';
 import type { Press } from '../view/needs-buttons';
 import {
   DISCARD_WORDS,
@@ -48,6 +49,7 @@ import {
   type ReelState,
   SCREENING_FILTERS,
   type ScreeningFilter,
+  type ScreeningLane,
   filmstrip,
   reelBusy,
   reelOrder,
@@ -238,6 +240,7 @@ const Overview = ({
   onCollapse: () => void;
 }) => {
   const [filter, setFilter] = useState<ScreeningFilter>('all');
+  const [lane, setLane] = useState<ScreeningLane>(null);
   // Days the viewer or the stage opened or folded, over the default
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   // A card put on the stage opens its day, so its highlighted row shows
@@ -247,7 +250,7 @@ const Overview = ({
     const day = reelOrder(reel).find((c) => c.ticket === current)?.day;
     if (day) setOpened((o) => ({ ...o, [day]: true }));
   }
-  const view = screenings(reel, filter, today);
+  const view = screenings(reel, filter, today, lane);
   const names: Record<ScreeningFilter, string> = {
     all: 'All',
     open: `Open ${view.counts.open}`,
@@ -290,6 +293,25 @@ const Overview = ({
         {SCREENING_FILTERS.map((f) => (
           <ToggleGroupItem key={f} value={f} className="flex-1">
             {names[f]}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        spacing={0}
+        aria-label="Filter screenings by lane"
+        className="w-full"
+        value={lane ?? 'all'}
+        onValueChange={(v) => setLane(LANES.find((l) => l === v) ?? null)}
+      >
+        <ToggleGroupItem value="all" className="flex-1">
+          All lanes
+        </ToggleGroupItem>
+        {LANES.map((l) => (
+          <ToggleGroupItem key={l} value={l} className="flex-1">
+            {l}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -830,7 +852,9 @@ const Stage = ({
         <Badge variant="outline" className="font-mono">
           {card.ticket}
         </Badge>
-        {card.area ? <Badge variant="secondary">{card.area}</Badge> : null}
+        {(card.lane ?? card.area) ? (
+          <Badge variant="secondary">{card.lane ?? card.area}</Badge>
+        ) : null}
         <Badge variant="secondary">{card.kind}</Badge>
         {card.wild ? <StatusBadge tone="review">wild</StatusBadge> : null}
         <StatusBadge tone={STATE_TONE[card.state.kind]}>
