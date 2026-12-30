@@ -457,12 +457,12 @@ export type FlowRow = {
   last: number;
 };
 
-/** Tickets with a segment in the window, the newest activity first */
+/** Tickets with a segment in the window, the last 7 days unless given one, the newest activity first */
 export const timelineRows = (
   segments: readonly FlowSegmentRow[],
-  now: Date
+  now: Date,
+  w: Span = lastDays(now)
 ): FlowRow[] => {
-  const w = lastDays(now);
   const rows: FlowRow[] = [];
   for (const [ticket, own] of byTicket(stays(segments, now.getTime()))) {
     const bars = own
@@ -507,12 +507,23 @@ export const sessionLanes = (
   return { nuc: lane('implement'), attended: lane('attended') };
 };
 
+/** The Stockholm days from the one before the window's first to the one holding its end, as the instant each starts and its date */
+export const daysIn = (
+  w: Span
+): { start: number; y: number; m: number; d: number }[] => {
+  const first = wall(dayStart(w.start, 1) + 12 * HOUR_MS);
+  const days: { start: number; y: number; m: number; d: number }[] = [];
+  for (let k = 0; ; k++) {
+    const start = at(first.y, first.m, first.d + k, 0);
+    if (start > w.end) break;
+    days.push({ start, y: first.y, m: first.m, d: first.d + k });
+  }
+  return days;
+};
+
 /** The nights, 22:00 to 07:00 Stockholm time, inside the window, clipped, in order */
-export const nightBands = (now: Date): Span[] => {
-  const w = lastDays(now);
-  const bands: Span[] = [];
-  for (let back = 8; back >= 0; back--) {
-    const day = wall(dayStart(now.getTime(), back) + 12 * HOUR_MS);
+export const nightBandsIn = (w: Span): Span[] =>
+  daysIn(w).flatMap((day) => {
     const c = clip(
       {
         start: at(day.y, day.m, day.d, DAY_END_HOUR),
@@ -520,9 +531,21 @@ export const nightBands = (now: Date): Span[] => {
       },
       w
     );
-    if (c) bands.push(c);
-  }
-  return bands;
+    return c ? [c] : [];
+  });
+
+/** The nights of the last 7 days */
+export const nightBands = (now: Date): Span[] => nightBandsIn(lastDays(now));
+
+/** The instant a Stockholm wall clock reads `hour:00` on a date, or null when the clock skips that hour */
+export const stockholmAt = (
+  y: number,
+  m: number,
+  d: number,
+  hour: number
+): number | null => {
+  const t = at(y, m, d, hour);
+  return wall(t).h === hour ? t : null;
 };
 
 // What the numbers ask of you
