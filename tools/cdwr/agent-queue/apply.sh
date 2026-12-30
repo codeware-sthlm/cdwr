@@ -369,25 +369,30 @@ DOCS_SYNC_TENANT=cdwr-io
 DOCS_SYNC_EVERY=600
 DOCS_SYNC_RETRY=3600
 
-# docs_sync_files: what the import's output follows, one per line, from the checkout: the import code
-# (the docs library and the cms script), docs.manifest.json and every file it names
+# DOCS_SYNC_CODE: the import code (the docs library, the importer, the cms script and the command),
+# docs.manifest.json last
+DOCS_SYNC_CODE=(libs/shared/util/docs libs/app-cms/feature/docs-import apps/cms/src/utils/docs-sync.ts tools/cdwr/src/commands/docs docs.manifest.json)
+
+# docs_sync_files: what the import's output follows, one per line, from the checkout: DOCS_SYNC_CODE
+# and every file docs.manifest.json names
 docs_sync_files() {
   setopt local_options no_err_exit
-  print -rl -- libs/shared/util/docs apps/cms/src/utils/docs-sync.ts docs.manifest.json
+  print -rl -- "${DOCS_SYNC_CODE[@]}"
   jq -r '[.sections[] | (.index // empty), (.intro // empty), (.docs[].file)] | unique[]' \
     "$REPO/docs.manifest.json" 2>/dev/null
 }
 
 # docs_sync_live: the one commit the machines of cdwr-cms run, from tenant_state (each machine's
 # GIT_SHA as the platform collection read it): the started ones, or all when it scaled to zero.
-# Nothing when the rows can't be read or the machines run two commits.
+# Nothing when the rows can't be read, a machine's sha is missing or the machines run two commits.
 docs_sync_live() {
   setopt local_options no_err_exit
   local rows
   rows="$(supabase_select_checked tenant_state 'select=apps')" || return 0
   jq -r '([.[].apps[]? | objects | select(.app == "cdwr-cms" and .preview == null) | .machines | arrays] | first // []) as $m
     | ([$m[] | select(.state == "started")] | if length > 0 then . else $m end)
-    | [.[].sha | strings | ascii_downcase | select(test("^[0-9a-f]{7,40}$"))] | unique
+    | [.[].sha | if type == "string" then ascii_downcase else "" end]
+    | if all(test("^[0-9a-f]{7,40}$")) then unique else [] end
     | if length == 1 then .[0] else empty end' <<<"$rows" 2>/dev/null
 }
 
@@ -404,7 +409,7 @@ docs_sync_due() {
   head="$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null)"
   [[ "$head" == [0-9a-f](#c40) ]] || { print -r -- "wait the checkout has no HEAD"; return 0; }
   files=("${(@f)$(docs_sync_files)}")
-  (( ${#files} > 3 )) || { print -r -- "wait docs.manifest.json was not read"; return 0; }
+  (( ${#files} > ${#DOCS_SYNC_CODE} )) || { print -r -- "wait docs.manifest.json was not read"; return 0; }
   if [[ -n "$last" ]]; then
     [[ "$last" == "$head" ]] && { print -r -- "same $head"; return 0; }
     git -C "$REPO" rev-parse -q --verify "$last^{commit}" >/dev/null 2>&1 &&

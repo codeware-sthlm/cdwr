@@ -1417,6 +1417,16 @@ describe('apply.sh docs import', () => {
       ['the started machines', rows([started(A), stopped(B)]), A],
       ['all machines when none started', rows([stopped(A), stopped(A)]), A],
       ['two different shas', rows([started(A), started(B)]), ''],
+      [
+        'a started machine without a sha',
+        rows([started(A), { state: 'started' }]),
+        ''
+      ],
+      [
+        'a started machine with an invalid sha',
+        rows([started(A), started('main')]),
+        ''
+      ],
       ['null machines', rows(null), ''],
       [
         'only cdwr-cms without a preview key',
@@ -1474,8 +1484,12 @@ describe('apply.sh docs import', () => {
       expect(due(c0, c0)).toBe(`due ${c1}`);
     });
 
-    it('is due when a file under the docs library changed', () => {
-      const [c0, c1] = mkRepo([{ 'libs/shared/util/docs/src/x.ts': 'x' }]);
+    it.each([
+      'libs/shared/util/docs/src/x.ts',
+      'libs/app-cms/feature/docs-import/src/x.ts',
+      'tools/cdwr/src/commands/docs/sync.ts'
+    ])('is due when the import code changed (%s)', (file) => {
+      const [c0, c1] = mkRepo([{ [file]: 'x' }]);
       expect(due(c0, c0)).toBe(`due ${c1}`);
     });
 
