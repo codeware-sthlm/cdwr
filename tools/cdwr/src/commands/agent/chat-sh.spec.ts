@@ -604,6 +604,20 @@ describe('chat.sh', () => {
         expect(argv()).toContain('--verbose');
       });
 
+      it('tells the model it changes things through cards, never that it cannot change a ticket', async () => {
+        fakeClaude(stream());
+        seed([user('hi')]);
+        await start();
+        const system = after('--append-system-prompt') ?? '';
+        expect(system).toContain('You change nothing yourself');
+        expect(system).toContain('You propose changes as cards');
+        expect(system).toMatch(
+          /When Håkan asks you to change a ticket's title, description, priority or labels, answer with a cdwr-ticket-edit card/
+        );
+        expect(system).not.toContain('no file, no ticket, no comment');
+        expect(system).not.toContain('You can change nothing');
+      });
+
       it('allows no write: no Edit or Write, no bare Bash, no Linear write tool', async () => {
         fakeClaude(stream());
         seed([user('hi')]);
