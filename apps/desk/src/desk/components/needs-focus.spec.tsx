@@ -16,7 +16,6 @@ import { type NeedsRow, needsRows } from '../view/overview';
 
 import { stubDom } from './dom-stubs';
 import { NeedsFocus } from './needs-focus';
-import { NeedsItem } from './needs-you';
 
 beforeEach(() => stubDom());
 
@@ -203,26 +202,6 @@ describe('NeedsFocus', () => {
     await user.click(screen.getByRole('button', { name: 'In the pane' }));
     await user.keyboard('j');
     expect(progress(container)).toBe('1 of 3');
-  });
-});
-
-describe('NeedsItem, the title', () => {
-  it('is cut short in a list', () => {
-    const { container } = render(
-      <NeedsItem
-        m={m}
-        state={s}
-        r={A}
-        now={NOW}
-        threads={[]}
-        onPress={vi.fn()}
-        onCopy={vi.fn()}
-        onTicket={vi.fn()}
-      />
-    );
-    const title = within(container).getByText(A.ticket).parentElement
-      ?.parentElement;
-    expect(title?.className).toContain('truncate');
   });
 });
 

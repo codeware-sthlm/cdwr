@@ -44,7 +44,8 @@ import {
   comingUp,
   decideCounts,
   digestOf,
-  inFlight
+  inFlight,
+  sinceLabel
 } from './overview-flow';
 
 // 12:00 in Stockholm (CET)
@@ -842,11 +843,30 @@ describe('comingUp', () => {
     });
     expect(comingUp(sources(next), null, N)).toEqual([
       {
-        at: new Date(2026, 9, 30, 9).getTime(),
+        // 09:00 in Stockholm, CET after the clocks went back
+        at: Date.UTC(2026, 9, 30, 8),
         what: 'Next reel · up to 3 new · desk 1/2',
         link: { page: 'cinema' }
       }
     ]);
+  });
+
+  it('reads the reel hour on the Stockholm day, DST included', () => {
+    const at = (next: string | null, now: string, hour = 9) =>
+      comingUp(sources(reel({ next, hour })), null, new Date(now))[0]?.at;
+    // 23:30 UTC on the 30th is already the 31st in Stockholm
+    expect(at(null, '2026-12-30T23:30:00Z')).toBe(Date.UTC(2026, 11, 31, 8));
+    // Summer time: 09:00 is 07:00 UTC
+    expect(at('2026-07-01', '2026-06-30T12:00:00Z')).toBe(
+      Date.UTC(2026, 6, 1, 7)
+    );
+    // A day already past in Stockholm is today
+    expect(at('2026-12-30', '2026-12-30T23:30:00Z')).toBe(
+      Date.UTC(2026, 11, 31, 8)
+    );
+    // Today's hour has passed in Stockholm but not in UTC: due now
+    const now = new Date('2026-12-30T08:30:00Z');
+    expect(at(null, now.toISOString(), 8)).toBe(now.getTime());
   });
 
   it('calls a skipped reel its next try', () => {
@@ -929,5 +949,26 @@ describe('comingUp', () => {
       'Next reel'
     ]);
     expect(found[0].at).toBeLessThan(found[1].at);
+  });
+});
+
+describe('sinceLabel', () => {
+  it('says the last 24 hours without a mark', () => {
+    expect(
+      sinceLabel({ since: NOW.getTime() - 24 * H, marked: false }, NOW)
+    ).toBe('last 24 h');
+  });
+
+  it('says yesterday for a mark on the day before, else the day and time', () => {
+    const at = (h: number) => NOW.getTime() - h * H;
+    expect(sinceLabel({ since: at(24), marked: true }, NOW)).toMatch(
+      /^yesterday \d/
+    );
+    expect(sinceLabel({ since: at(2), marked: true }, NOW)).not.toMatch(
+      /yesterday|last/
+    );
+    expect(sinceLabel({ since: at(72), marked: true }, NOW)).not.toMatch(
+      /yesterday|last/
+    );
   });
 });

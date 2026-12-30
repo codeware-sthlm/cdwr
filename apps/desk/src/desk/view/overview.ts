@@ -21,7 +21,7 @@ import type { Detail, SitesTab } from '../state';
 import type { PrRef } from '../types';
 
 import { isTicketId } from './ids';
-import type { Loop } from './loops';
+import type { HostDeploy, Loop } from './loops';
 import type { Page } from './nav';
 import { whereText } from './session';
 import { degradedWhy } from './sites';
@@ -392,18 +392,22 @@ const OPEN_DEPLOYS: WidgetAction = {
   tab: WIDGET_PART.deploys.tab
 };
 
-const IMAGE_NAME = new Map([
-  ['agent', 'Agent image'],
-  ['desk', 'Desk image'],
-  ['nuc', 'NUC apply']
-]);
+const IMAGE_NAME: Record<HostDeploy['image'], string> = {
+  agent: 'Agent image',
+  desk: 'Desk image',
+  nuc: 'NUC apply'
+};
+
+const PHASE_WORD: Record<HostDeploy['phase'], string> = {
+  'rolled-back': 'rolled back',
+  stuck: 'stuck',
+  failed: 'failed'
+};
 
 /** A deploy loop in a few words: `Desk image rolled back`, `COD-5 deploy failed`; a tenant's own problem keeps its title */
 const deployHeadline = (l: Loop): string => {
-  const [, host, image] = l.id.split(':');
-  const name = host === 'site' ? undefined : IMAGE_NAME.get(image ?? '');
-  if (name)
-    return `${name} ${/rolled back/.test(l.why) ? 'rolled back' : /is stuck/.test(l.why) ? 'stuck' : 'failed'}`;
+  if (l.deploy)
+    return `${IMAGE_NAME[l.deploy.image]} ${PHASE_WORD[l.deploy.phase]}`;
   return l.ticket ? `${l.ticket} deploy failed` : l.why;
 };
 

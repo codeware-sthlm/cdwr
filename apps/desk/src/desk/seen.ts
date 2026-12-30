@@ -1,8 +1,14 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import type { ActivityPayload, DeskMarkRow } from '../supabase';
 
-import { SEEN_STORAGE_KEY, effectiveMark, seenToSend } from './view/seen';
+import {
+  SEEN_STORAGE_KEY,
+  effectiveMark,
+  readOverviewSeen,
+  seenToSend,
+  writeOverviewSeen
+} from './view/seen';
 
 // The Activity mark kept in localStorage, for a desk without a control token, and the hooks that read and move it
 
@@ -89,4 +95,23 @@ export const useActivitySeen = (
     const id = setTimeout(go, next.waitMs);
     return () => clearTimeout(id);
   }, [shown, visible, activity, mark, send]);
+};
+
+/** The Overview mark in ms, read once when the Overview shows; the mark moves to now when it is left, or the page is closed or hidden */
+export const useOverviewSeen = (): number | null => {
+  const [mark] = useState(readOverviewSeen);
+  useEffect(() => {
+    const write = () => writeOverviewSeen(Date.now());
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') write();
+    };
+    window.addEventListener('pagehide', write);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', write);
+      document.removeEventListener('visibilitychange', onHide);
+      write();
+    };
+  }, []);
+  return mark;
 };

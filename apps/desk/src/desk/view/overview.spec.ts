@@ -667,6 +667,7 @@ describe('deploysWidget', () => {
     since: '2026-10-29T10:00:00.000Z',
     why: "nuc's desk image rolled back: unhealthy",
     action: null,
+    deploy: { image: 'desk', phase: 'rolled-back' },
     ...over
   });
   const deploy = (phase: string) => ({
@@ -723,6 +724,17 @@ describe('deploysWidget', () => {
     });
   });
 
+  it('names each host image and phase from the loop, never from its text', () => {
+    const headline = (deploy: Loop['deploy']) =>
+      of([loop({ deploy, why: 'anything at all' })]).headline;
+    expect(headline({ image: 'agent', phase: 'stuck' })).toBe(
+      'Agent image stuck'
+    );
+    expect(headline({ image: 'nuc', phase: 'failed' })).toBe(
+      'NUC apply failed'
+    );
+  });
+
   it('is bad on a broken loop, which wins over a watching one', () => {
     const w = of([
       loop({ id: 'deploy:site:acme:deploy-behind', why: 'Behind' }),
@@ -731,7 +743,8 @@ describe('deploysWidget', () => {
         group: 'broken',
         ticket: 'COD-5',
         since: null,
-        why: 'deploy failed: cdwr-desk'
+        why: 'deploy failed: cdwr-desk',
+        deploy: undefined
       })
     ]);
     expect(w).toMatchObject({
@@ -760,6 +773,22 @@ describe('deploysWidget', () => {
     expect(
       of([], [], { runs: { ...runs(view()), deploys: [deploy('ok')] } }).tone
     ).toBe('ok');
+  });
+
+  it('warns on a tenant deploy problem while the runs are still unread', () => {
+    const site = loop({
+      id: 'deploy:site:acme:deploy',
+      ticket: null,
+      since: null,
+      why: 'The newest deploy failed for cdwr-cms-acme',
+      deploy: undefined
+    });
+    expect(
+      deploysWidget([site], [], { runs: null }, ready, TENANTS_NOW)
+    ).toMatchObject({
+      tone: 'warn',
+      headline: 'The newest deploy failed for cdwr-cms-acme'
+    });
   });
 
   it('has nothing to show before anything is read', () => {
