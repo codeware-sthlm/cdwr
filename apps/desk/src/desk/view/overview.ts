@@ -16,10 +16,12 @@ import type {
 import type { TenantEntry, TenantsView } from '../../tenants/status';
 import { NONE, ageText, bytes, elapsed, runTime, span } from '../format';
 import { type Model, type PlanWindow, canStart } from '../model';
-import type { Detail } from '../state';
+import { parseDeploy } from '../parsers';
+import type { Detail, SitesTab } from '../state';
 import type { PrRef } from '../types';
 
 import { isTicketId } from './ids';
+import type { Loop } from './loops';
 import type { Page } from './nav';
 import { whereText } from './session';
 import { degradedWhy } from './sites';
@@ -38,13 +40,13 @@ export type Tone = 'ok' | 'motion' | 'warn' | 'bad' | 'unknown';
 /** One of a widget's fixed slots: the same labels in the same order whatever the state; `–` for a value not known */
 export type Fact = { label: string; value: string; tone?: Tone };
 
-/** The one button a widget offers: open a page, or restart or revert an app of a tenant */
+/** The one button a widget offers: open a page (on a tab of the Sites page, when it names one), or restart or revert an app of a tenant */
 export type WidgetAction =
-  | { kind: 'open'; label: string; page: Page }
+  | { kind: 'open'; label: string; page: Page; tab?: SitesTab }
   | { kind: 'restart' | 'revert'; label: string; tenant: string; app: string };
 
 export type StateWidget = {
-  part: 'sites' | 'database' | 'sentry' | 'agent';
+  part: 'sites' | 'deploys' | 'database' | 'sentry' | 'agent';
   tone: Tone;
   headline: string;
   facts: Fact[];
@@ -64,6 +66,18 @@ export type AgentWidget = StateWidget & {
     plan: { kind: PlanWindow['kind']; pct: number | null }[];
   };
 };
+
+/** What a widget's card shows as its title and opens: a page, and the Sites tab for a part that lives on one */
+export const WIDGET_PART = {
+  sites: { title: 'Sites', page: 'sites' },
+  deploys: { title: 'Deploys', page: 'sites', tab: 'deploys' },
+  database: { title: 'Database', page: 'database' },
+  sentry: { title: 'Sentry', page: 'sentry' },
+  agent: { title: 'Agent', page: 'agent' }
+} as const satisfies Record<
+  StateWidget['part'],
+  { title: string; page: Page; tab?: SitesTab }
+>;
 
 /** A widget with nothing to show: every slot `–` */
 const unknown = (
@@ -193,14 +207,14 @@ const SITES_LABELS = [
   'in motion'
 ] as const;
 
-/** The widget that answers for a kind; Sentry and the database have widgets of their own, so the Sites widget leaves their kinds out, also when it counts a site degraded */
-const OWNER: Record<ProblemKind, 'sites' | 'sentry' | 'database'> = {
+/** The widget that answers for a kind; Deploys, Sentry and the database have widgets of their own, so the Sites widget leaves their kinds out, also when it counts a site degraded */
+const OWNER: Record<ProblemKind, Exclude<StateWidget['part'], 'agent'>> = {
   backup: 'database',
   behind: 'sites',
   cert: 'sites',
   connections: 'database',
-  deploy: 'sites',
-  'deploy-behind': 'sites',
+  deploy: 'deploys',
+  'deploy-behind': 'deploys',
   down: 'sites',
   drift: 'sites',
   errors: 'sentry',
@@ -363,6 +377,98 @@ export const sitesWidget = (
     headline: `All ${up} up`,
     detail: null,
     action: null
+  };
+};
+
+// ---------- Deploys ----------
+
+const DEPLOYS_LABELS = ['broken', 'watching', 'in motion'] as const;
+
+const OPEN_DEPLOYS: WidgetAction = {
+  kind: 'open',
+  label: 'Open',
+  page: WIDGET_PART.deploys.page,
+  tab: WIDGET_PART.deploys.tab
+};
+
+const IMAGE_NAME = new Map([
+  ['agent', 'Agent image'],
+  ['desk', 'Desk image'],
+  ['nuc', 'NUC apply']
+]);
+
+/** A deploy loop in a few words: `Desk image rolled back`, `COD-5 deploy failed`; a tenant's own problem keeps its title */
+const deployHeadline = (l: Loop): string => {
+  const [, host, image] = l.id.split(':');
+  const name = host === 'site' ? undefined : IMAGE_NAME.get(image ?? '');
+  if (name)
+    return `${name} ${/rolled back/.test(l.why) ? 'rolled back' : /is stuck/.test(l.why) ? 'stuck' : 'failed'}`;
+  return l.ticket ? `${l.ticket} deploy failed` : l.why;
+};
+
+export const deploysWidget = (
+  loops: readonly Loop[],
+  motions: readonly Motion[],
+  m: Pick<Model, 'runs'>,
+  view: TenantsView,
+  now: Date
+): StateWidget => {
+  if (!m.runs && !ready(view))
+    return unknown('deploys', DEPLOYS_LABELS, 'No data');
+  // Every deploy loop is of the kind `deploy-failed`: a host's image, a tenant's own deploy, a ticket's targets
+  const deploys = loops.filter((l) => l.kind === 'deploy-failed');
+  const broken = deploys.filter((l) => l.group === 'broken');
+  const watching = deploys.filter((l) => l.group === 'watching');
+  const checking = (m.runs?.deploys ?? []).filter(
+    (r) => parseDeploy(r.deploy)?.phase === 'checking'
+  );
+  const running = motions.filter((x) => x.kind === 'deploy');
+  const moving = running.length + checking.length;
+  const facts: Fact[] = [
+    {
+      label: 'broken',
+      value: String(broken.length),
+      tone: broken.length ? 'bad' : undefined
+    },
+    {
+      label: 'watching',
+      value: String(watching.length),
+      tone: watching.length ? 'warn' : undefined
+    },
+    {
+      label: 'in motion',
+      value: String(moving),
+      tone: moving ? 'motion' : undefined
+    }
+  ];
+  const base = { part: 'deploys', facts, action: OPEN_DEPLOYS } as const;
+  const loop = broken[0] ?? watching[0];
+  if (loop)
+    return {
+      ...base,
+      tone: broken.length ? 'bad' : 'warn',
+      headline: deployHeadline(loop),
+      since: loop.since === null ? null : Date.parse(loop.since),
+      detail: loop.why
+    };
+  const motion = running[0];
+  if (motion || checking.length)
+    return {
+      ...base,
+      tone: 'motion',
+      headline: motion?.label ?? `Checking ${checking[0]?.host}`,
+      since: motion?.since ?? null,
+      detail: motion
+        ? `${motion.pr === undefined ? 'on main' : `PR #${motion.pr} merged`} · ${elapsed(now.getTime() - motion.since)}`
+        : 'the new image is being checked'
+    };
+  return {
+    ...base,
+    action: null,
+    tone: 'ok',
+    headline: 'All deployed',
+    since: null,
+    detail: null
   };
 };
 

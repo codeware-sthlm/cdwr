@@ -1,12 +1,24 @@
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import { Progress } from '@codeware/shared/ui/shadcn/components/progress';
 import { cva } from 'class-variance-authority';
-import { CircleAlert, CircleX, Minus } from 'lucide-react';
+import {
+  CircleAlert,
+  CircleX,
+  type LucideIcon,
+  Minus,
+  Rocket
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { NONE, hhmm } from '../format';
-import { PAGE_TITLE, type Page } from '../view/nav';
-import type { AgentWidget, StateWidget, Tone } from '../view/overview';
+import { type SitesTab, hashOfSites } from '../state';
+import type { Page } from '../view/nav';
+import {
+  type AgentWidget,
+  type StateWidget,
+  type Tone,
+  WIDGET_PART
+} from '../view/overview';
 
 import { PAGE_ICON } from './nav-icons';
 
@@ -123,16 +135,27 @@ export const Mark = ({ tone }: { tone: Tone }) => {
   }
 };
 
+/** A part's icon: its page's, and its own for a part that lives on a tab */
+const PART_ICON: Record<StateWidget['part'], LucideIcon> = {
+  sites: PAGE_ICON.sites,
+  deploys: Rocket,
+  database: PAGE_ICON.database,
+  sentry: PAGE_ICON.sentry,
+  agent: PAGE_ICON.agent
+};
+
 type Props = {
   widget: StateWidget;
-  onPage: (page: Page) => void;
+  onPage: (page: Page, tab?: SitesTab) => void;
   /** The widget's buttons, above the page's link */
   actions: ReactNode;
 };
 
 /** One of the Overview's four state cards: a link to its page, its headline, the fixed facts and the one action */
 export const StateWidgetCard = ({ widget: w, onPage, actions }: Props) => {
-  const Icon = PAGE_ICON[w.part];
+  const Icon = PART_ICON[w.part];
+  const target: { title: string; page: Page; tab?: SitesTab } =
+    WIDGET_PART[w.part];
   const bars = 'bars' in w ? (w as AgentWidget).bars : null;
   const fact = (label: string) => w.facts.find((f) => f.label === label);
   const line =
@@ -157,14 +180,15 @@ export const StateWidgetCard = ({ widget: w, onPage, actions }: Props) => {
         <Icon className="size-3.5 flex-none" />
         <a
           className="after:absolute after:inset-0"
-          href={`#/${w.part}`}
-          aria-label={`Open ${PAGE_TITLE[w.part]}`}
+          href={`#${target.tab ? hashOfSites({ tab: target.tab, key: null }) : `/${target.page}`}`}
+          aria-label={`Open ${target.title}`}
           onClick={(e) => {
             e.preventDefault();
-            onPage(w.part);
+            if (target.tab) onPage(target.page, target.tab);
+            else onPage(target.page);
           }}
         >
-          {PAGE_TITLE[w.part]}
+          {target.title}
         </a>
         <Mark tone={w.tone} />
       </div>

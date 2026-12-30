@@ -1,7 +1,7 @@
 import type { PlatformApi } from '../../tenants/actions';
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
-import type { DeskState, View } from '../state';
+import type { DeskState, SitesTab, View } from '../state';
 import type { Page } from '../view/nav';
 import type { Press } from '../view/needs-buttons';
 import {
@@ -24,6 +24,8 @@ import { WidgetActions } from './widget-actions';
 /** What the Overview's buttons do */
 export type OverviewActions = {
   onPage: (view: View) => void;
+  /** Opens a tab of the Sites page */
+  onSites: (tab: SitesTab) => void;
   onPress: (press: Press) => void;
   /** Opens the Needs you tab with its snoozed fold open */
   onSnoozed: () => void;
@@ -63,7 +65,8 @@ export const Overview = ({
     sentryWidget(m, tenants, now),
     agentWidget(m, state.details, now)
   ];
-  const go = (page: Page) => actions.onPage(page);
+  const go = (page: Page, tab?: SitesTab) =>
+    tab ? actions.onSites(tab) : actions.onPage(page);
   return (
     <div className="flex flex-col gap-4">
       <section
