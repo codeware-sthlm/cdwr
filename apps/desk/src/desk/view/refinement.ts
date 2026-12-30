@@ -107,6 +107,8 @@ export type RefineRun = {
   /** Tickets it read in depth */
   read: number;
   proposals: number;
+  /** How many of them wait for an answer from him, counted as a row's `open` */
+  open: number;
 };
 
 export type RefineView = {
@@ -293,7 +295,8 @@ export const refinementView = (
     run: data.latest && {
       at: data.latest.at,
       read: Array.isArray(read) ? read.length : 0,
-      proposals: proposals.length
+      proposals: proposals.length,
+      open: proposals.filter((p) => p.acceptable).length
     },
     all,
     rows: all.filter(
@@ -309,6 +312,32 @@ export const refineRow = (
   view: RefineView | null,
   ticket: string | null
 ): RefineRow | null => view?.all.find((r) => r.ticket === ticket) ?? null;
+
+/** Which state a row with nothing open shows, the first one its proposals hold: a draft waiting for his yes, then what is in progress, then what is settled */
+export const SUMMARY_ORDER = [
+  'drafted',
+  'drafting',
+  'pending',
+  'refused',
+  'applied',
+  'accepted',
+  'dismissed'
+] as const satisfies readonly ProposalState[];
+
+export type RowSummary =
+  | { kind: 'open'; count: number }
+  | { kind: 'state'; state: (typeof SUMMARY_ORDER)[number] };
+
+/** Where a row's proposals stand, for its Proposals cell: the open count while any waits for him, else the first state of `SUMMARY_ORDER`; null without proposals */
+export const rowSummary = (
+  row: Pick<RefineRow, 'open' | 'proposals'>
+): RowSummary | null => {
+  if (row.open > 0) return { kind: 'open', count: row.open };
+  const state = SUMMARY_ORDER.find((s) =>
+    row.proposals.some((p) => p.state === s)
+  );
+  return state === undefined ? null : { kind: 'state', state };
+};
 
 /** The ticket's validity as a sentence: `valid, ×1.0` */
 export const validityLine = (v: IndexParts['validity']): string =>

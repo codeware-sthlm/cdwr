@@ -29,12 +29,16 @@ import {
   CHANGE_TONE,
   PART_KEYS,
   PART_TONE,
+  type ProposalState,
+  type ProposalView,
   REFINEMENT_HELP,
+  SUMMARY_ORDER,
   VALIDITY_TONE,
   acceptLine,
   changeText,
   refineRow,
   refinementView,
+  rowSummary,
   scoreBand,
   validityLine
 } from './refinement';
@@ -56,8 +60,20 @@ describe('refinementView', () => {
     expect(viewOf()?.run).toEqual({
       at: '2026-12-21T06:00:00+00:00',
       read: 4,
-      proposals: 6
+      proposals: 6,
+      open: 4
     });
+  });
+
+  it('counts the open proposals of the run apart from all of them', () => {
+    const [dismissal] = refineDismissals();
+    const view = refinementView(
+      refinement(),
+      [...refineDismissals(), { ...dismissal, finding_id: REFINE_OPEN[0].id }],
+      ALL,
+      NOW
+    );
+    expect(view?.run).toMatchObject({ proposals: 6, open: 3 });
   });
 
   it('has no run before the first', () => {
@@ -405,6 +421,50 @@ describe('refineRow', () => {
     expect(refineRow(view, 'COD-404')).toBeNull();
     expect(refineRow(view, null)).toBeNull();
     expect(refineRow(null, 'COD-3')).toBeNull();
+  });
+});
+
+describe('rowSummary', () => {
+  const row = (open: number, ...states: ProposalState[]) => ({
+    open,
+    proposals: states.map((state) => ({ state }) as ProposalView)
+  });
+
+  it('is null without proposals', () => {
+    expect(rowSummary(row(0))).toBeNull();
+  });
+
+  it('shows the open count while any proposal waits, whatever else it holds', () => {
+    expect(rowSummary(row(2, 'open', 'drafted', 'applied'))).toEqual({
+      kind: 'open',
+      count: 2
+    });
+  });
+
+  it.each(SUMMARY_ORDER)('shows %s when it is the only state', (state) => {
+    expect(rowSummary(row(0, state))).toEqual({ kind: 'state', state });
+  });
+
+  it.each<[ProposalState[], ProposalState]>([
+    [['applied', 'drafted'], 'drafted'],
+    [['pending', 'drafting'], 'drafting'],
+    [['dismissed', 'pending'], 'pending'],
+    [['applied', 'refused'], 'refused'],
+    [['dismissed', 'applied'], 'applied'],
+    [['dismissed', 'accepted'], 'accepted'],
+    [['dismissed', 'dismissed'], 'dismissed']
+  ])('picks from %j the one that matters most: %s', (states, state) => {
+    expect(rowSummary(row(0, ...states))).toEqual({ kind: 'state', state });
+  });
+
+  it('reads the fixture rows: open counts, then the dismissed one, then none', () => {
+    expect(viewOf()?.all.map((r) => rowSummary(r))).toEqual([
+      { kind: 'open', count: 2 },
+      { kind: 'open', count: 1 },
+      { kind: 'open', count: 1 },
+      { kind: 'state', state: 'dismissed' },
+      null
+    ]);
   });
 });
 
