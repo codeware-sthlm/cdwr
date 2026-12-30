@@ -12,6 +12,7 @@ import {
   parseHandoffs,
   parseIdea,
   parseJob,
+  parseMergeChecks,
   parseNotify,
   parsePlan,
   parsePlanSteps,
@@ -512,6 +513,54 @@ describe('parseHandoffs', () => {
     ]
   ])('gives nothing for %s', (_name, comments) => {
     expect(parseHandoffs(comments)).toEqual([]);
+  });
+});
+
+describe('parseMergeChecks', () => {
+  const ready = (body: string, createdAt: string) => ({ body, createdAt });
+  const comment = [
+    '**Agent: PR ready**',
+    '',
+    '**Hand-off checklist:**',
+    '- [ ] run the e2e',
+    '',
+    'After the merge, the agent checks:',
+    '- [ ] the page loads',
+    '- [x] done',
+    '- [ ] ~~old check~~ dropped: moved',
+    '* [ ]  cache is warm  ',
+    '',
+    'trailing prose'
+  ].join('\n');
+
+  it('lists the unticked, unstruck items of the newest PR-ready comment', () => {
+    expect(
+      parseMergeChecks([
+        ready(
+          '**Agent: PR ready**\nAfter the merge, the agent checks:\n- [ ] old',
+          '1'
+        ),
+        ready(comment, '3'),
+        ready('hello', '4')
+      ])
+    ).toEqual(['the page loads', 'cache is warm']);
+  });
+
+  it('leaves the hand-off checklist out', () => {
+    expect(parseMergeChecks([ready(comment, '1')])).not.toContain(
+      'run the e2e'
+    );
+    expect(parseHandoffs([ready(comment, '1')])).toEqual(['run the e2e']);
+  });
+
+  it.each([
+    ['no comments', []],
+    ['null', null],
+    ['undefined', undefined],
+    ['no PR-ready comment', [ready('hello', '1')]],
+    ['no checks block', [ready('**Agent: PR ready**\nDone', '1')]]
+  ])('gives nothing for %s', (_name, comments) => {
+    expect(parseMergeChecks(comments)).toEqual([]);
   });
 });
 
@@ -1265,6 +1314,27 @@ describe('validateQueueView', () => {
     ]);
   });
 
+  it('keeps a gap`s since and reads a null or missing one as absent', () => {
+    const gap = {
+      id: 'COD-1:apply-stopped',
+      ticket: 'COD-1',
+      kind: 'apply-stopped',
+      what: "COD-1's apply list stopped at x: y",
+      fix: 'Retry'
+    };
+    const since = '2026-12-29T12:00:00Z';
+    const audit = validateQueueView({
+      limit,
+      table: {},
+      audit: [
+        { ...gap, since },
+        { ...gap, id: 'b', since: null },
+        { ...gap, id: 'c' }
+      ]
+    })?.audit;
+    expect(audit?.map((g) => g.since)).toEqual([since, undefined, undefined]);
+  });
+
   it('reads the audit and drops a malformed gap alone', () => {
     const gap = {
       id: 'COD-5:two-labels',
@@ -1869,6 +1939,42 @@ describe('parseDeploy', () => {
     });
   });
 
+  describe('nuc', () => {
+    const nuc = {
+      sha: 'abc1234',
+      main: 'def5678',
+      at: '2026-12-29T10:00:00Z',
+      phase: 'failed',
+      reason: 'migration refused'
+    };
+
+    it('keeps the NUC apply', () => {
+      expect(parseDeploy({ ...full, nuc })?.nuc).toEqual(nuc);
+    });
+
+    it('reads a record without one with none', () => {
+      expect(parseDeploy(full)).not.toHaveProperty('nuc');
+    });
+
+    it('reads fields of the wrong type as missing and a time that is no date as none', () => {
+      expect(
+        parseDeploy({ ...full, nuc: { ...nuc, sha: 3, main: '', at: 'x' } })
+          ?.nuc
+      ).toEqual({ ...nuc, sha: null, main: null, at: null });
+    });
+
+    it.each([
+      ['null', null],
+      ['a string', 'failed'],
+      ['an array', []],
+      ['no phase', { ...nuc, phase: undefined }]
+    ])('reads %s as none, keeping the record', (_n, bad) => {
+      const parsed = parseDeploy({ ...full, nuc: bad });
+      expect(parsed).toMatchObject({ tag: 'sha-b', phase: 'checking' });
+      expect(parsed).not.toHaveProperty('nuc');
+    });
+  });
+
   it.each([
     ['null', null],
     ['an array', []],
@@ -2131,6 +2237,125 @@ describe('parseWatch', () => {
       const entry = read(l);
       expect(entry?.pr).toBe(812);
       expect(entry).not.toHaveProperty('live');
+    });
+  });
+
+  describe('apply', () => {
+    const item = {
+      spec: 'supabase-migration a.sql',
+      kind: 'supabase-migration',
+      args: ['a.sql'],
+      afterDeploy: false,
+      status: 'refused',
+      outcome: 'ERROR: must be owner'
+    };
+    const apply = {
+      commentId: 'c1',
+      sha: 'abc1234',
+      items: [item],
+      invalid: null,
+      done: false,
+      stoppedAt: '2026-12-29T12:00:00Z'
+    };
+    const read = (a: unknown) =>
+      parseWatch({ 'COD-1': { ...full, state: 'merged', apply: a } }).get(
+        'COD-1'
+      );
+
+    it('keeps what the desk reads of an apply list', () => {
+      expect(read(apply)?.apply).toEqual({
+        done: false,
+        invalid: null,
+        stoppedAt: '2026-12-29T12:00:00Z',
+        items: [
+          {
+            spec: 'supabase-migration a.sql',
+            status: 'refused',
+            outcome: 'ERROR: must be owner'
+          }
+        ]
+      });
+    });
+
+    it('reads an invalid list with its reason', () => {
+      expect(
+        read({ ...apply, items: [], invalid: 'unknown kind x' })?.apply
+      ).toMatchObject({ invalid: 'unknown kind x', items: [] });
+    });
+
+    it('drops an item without a spec or a known status, alone', () => {
+      expect(
+        read({
+          ...apply,
+          items: [
+            { ...item, spec: 3 },
+            { ...item, status: 'rolling' },
+            'x',
+            { ...item, status: 'pending', outcome: 4 }
+          ]
+        })?.apply?.items
+      ).toEqual([
+        { spec: 'supabase-migration a.sql', status: 'pending', outcome: null }
+      ]);
+    });
+
+    it('reads a stop time that is no date as none', () => {
+      expect(read({ ...apply, stoppedAt: 'x' })?.apply?.stoppedAt).toBeNull();
+    });
+
+    it.each([
+      ['undefined', undefined],
+      ['a string', 'x'],
+      ['an array', [apply]],
+      ['no items list', { ...apply, items: 'x' }]
+    ])('reads %s as undefined without breaking the entry', (_name, a) => {
+      const entry = read(a);
+      expect(entry?.pr).toBe(812);
+      expect(entry).not.toHaveProperty('apply');
+    });
+  });
+
+  describe('autoMerge', () => {
+    const read = (a: unknown) =>
+      parseWatch({ 'COD-1': { ...full, autoMerge: a } }).get('COD-1');
+
+    it('reads a PR the merge queue dropped and the watch gave up on', () => {
+      expect(
+        read({
+          tries: 2,
+          removed: { at: '2026-12-29T12:00:00Z', reason: 'checks failed' },
+          held: 'merge queue refused twice'
+        })?.mergeQueue
+      ).toEqual({
+        reason: 'checks failed',
+        at: '2026-12-29T12:00:00Z',
+        held: 'merge queue refused twice'
+      });
+    });
+
+    it('reads a hold without a removal by its words', () => {
+      expect(
+        read({ held: 'merge queue refused: ruleset' })?.mergeQueue
+      ).toEqual({
+        reason: 'merge queue refused: ruleset',
+        at: null,
+        held: 'merge queue refused: ruleset'
+      });
+    });
+
+    it('reads a retry still on as not held', () => {
+      expect(
+        read({ removed: { reason: 'checks failed' } })?.mergeQueue
+      ).toEqual({ reason: 'checks failed', at: null, held: null });
+    });
+
+    it.each([
+      ['undefined', undefined],
+      ['a string', 'x'],
+      ['a plain enqueue', { tries: 1, at: '2026-12-29T12:00:00Z' }],
+      ['another hold', { held: 'PR is a draft' }]
+    ])('leaves mergeQueue out for %s', (_name, a) => {
+      expect(read(a)).not.toHaveProperty('mergeQueue');
     });
   });
 });

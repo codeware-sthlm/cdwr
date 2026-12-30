@@ -209,6 +209,8 @@ export type QueueGap = {
   candidate?: boolean;
   /** The rows of the ticket's Status table the rule read, for a candidate */
   rows?: string[];
+  /** When the state began, ISO; the apply-stopped gap carries it, other kinds and older views have none */
+  since?: string;
 };
 
 /** A gap on a tree node: its audit kind, and whether it is a candidate to check rather than a finding */
@@ -308,6 +310,34 @@ export type LiveState = {
   targets: LiveTarget[];
 };
 
+/** An apply item of a merged ticket's list, as the NUC has handled it so far */
+export type WatchApplyItem = {
+  spec: string;
+  status: 'pending' | 'applied' | 'refused';
+  /** What the NUC said of it; null while it says nothing */
+  outcome: string | null;
+};
+
+/** The apply list the scheduler took at the merge and the NUC works through; it stops at the first refused item or an invalid list */
+export type WatchApply = {
+  done: boolean;
+  /** Why the whole list was not applied; null for a valid one */
+  invalid: string | null;
+  /** When it stopped, ISO; null while it runs or when it is done */
+  stoppedAt: string | null;
+  items: WatchApplyItem[];
+};
+
+/** A PR the watch enqueued that the merge queue dropped, as its `autoMerge` says */
+export type WatchMergeQueue = {
+  /** Why the queue dropped it, in the watch's words */
+  reason: string;
+  /** When the queue dropped it, ISO; null when it says none */
+  at: string | null;
+  /** Why the watch gave the PR to Håkan (`merge queue refused: …`); null while it retries or waits on a fix */
+  held: string | null;
+};
+
 /**
  * What a host's watch.json says of one agent ticket's PR (the `queue_state` row's `watch`). The
  * fields older rows lack are null: `ci` (GitHub's rollup: SUCCESS, PENDING, FAILURE, ERROR,
@@ -340,6 +370,10 @@ export type WatchEntry = {
   at: string | null;
   /** Where the merge commit is live, on a merged entry the scheduler has read; missing otherwise */
   live?: LiveState;
+  /** The apply list taken at the merge; missing before the merge or without a list */
+  apply?: WatchApply;
+  /** Set once the merge queue dropped the PR the watch enqueued; missing otherwise */
+  mergeQueue?: WatchMergeQueue;
 };
 
 /**
@@ -359,6 +393,19 @@ export type DeployState = {
   failed: string | null;
   /** The desk container's own deploy, moved by the same self-deploy; absent on records written before it did */
   desk?: DeskDeploy;
+  /** The NUC's own apply of main (nuc-apply.json); absent on records written before it was kept */
+  nuc?: NucApply;
+};
+
+/** The NUC's apply of main's commit: the commit it ran for, and how it went. A `failed` phase is not retried until main changes */
+export type NucApply = {
+  sha: string | null;
+  main: string | null;
+  /** When it ran, ISO; null when it says none */
+  at: string | null;
+  /** `ok`, `failed` or another word the NUC writes */
+  phase: string;
+  reason: string | null;
 };
 
 /** The deploy.json `desk` entry: the desk container's tag, and how its check went */
