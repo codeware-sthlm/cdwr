@@ -14,6 +14,7 @@ import type {
 import { NOW, activity, filled, gap, runs, view } from './fixtures';
 import { headline } from './session';
 import {
+  type WaitRow,
   ciFailed,
   copilotView,
   countedRows,
@@ -24,6 +25,7 @@ import {
   isSnoozed,
   labelState,
   mergeBlocker,
+  mergesNow,
   offersMerge,
   reviewPathsText,
   rowLabel,
@@ -388,6 +390,49 @@ describe('offersMerge', () => {
 
   it('does not offer Merge without a PR', () => {
     expect(offersMerge(review(null, false, null))).toBe(false);
+  });
+});
+
+describe('mergesNow', () => {
+  const review = (held: string | null = null): WaitRow => {
+    const state = filled();
+    state.data.runs = runs(
+      view({
+        table: {
+          before: [],
+          label: [],
+          after: [{ ticket: 'COD-3', kind: 'pr', pr: 7, held, approved: false }]
+        }
+      })
+    );
+    const row = waitRows(model(state, NOW), state.details, NOW).find(
+      (r) => r.kind === 'review'
+    );
+    if (!row) throw new Error('no review row');
+    return { ...row, wait: '', before: [], blockers: '' };
+  };
+
+  it('offers Merge on a plain mergeable review', () => {
+    expect(mergesNow(review())).toBe(true);
+  });
+
+  it('withholds Merge while the PR waits', () => {
+    expect(mergesNow({ ...review(), wait: 'CI · 12 min' })).toBe(false);
+  });
+
+  it('withholds Merge with a step before the merge', () => {
+    expect(
+      mergesNow({ ...review(), before: ['create the Idea label group'] })
+    ).toBe(false);
+  });
+
+  it('withholds Merge with an open blocker', () => {
+    expect(mergesNow({ ...review(), blockers: 'COD-2' })).toBe(false);
+  });
+
+  it('withholds Merge wherever offersMerge does', () => {
+    expect(mergesNow(review('checks pending'))).toBe(false);
+    expect(mergesNow({ ...review(), pr: null })).toBe(false);
   });
 });
 

@@ -326,6 +326,15 @@ export const offersMerge = (r: WaitRow): boolean =>
   r.pr !== null &&
   (r.held === null || (r.approved && !isRulesetHeld(r.held)));
 
+/**
+ * Whether a review row's button is Merge, on the phone and the desktop alike: `offersMerge`, and no
+ * wait or stall on the row (as the phone always had it), no step due before the merge and no open
+ * blocker. The one rule, so a new condition lands on both devices. A review still wanted is the
+ * phone's own extra gate
+ */
+export const mergesNow = (r: WaitRow): boolean =>
+  offersMerge(r) && r.wait === '' && r.before.length === 0 && r.blockers === '';
+
 /** What a row needing Håkan's review on GitHub says */
 export const REVIEW_NEEDED =
   "Needs your approval on GitHub: main's ruleset requires your review";
