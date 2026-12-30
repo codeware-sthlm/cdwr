@@ -23,7 +23,13 @@ import {
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
 import { Inbox } from 'lucide-react';
-import { Fragment, type KeyboardEvent, type ReactNode, useState } from 'react';
+import {
+  Fragment,
+  type KeyboardEvent,
+  type ReactNode,
+  useRef,
+  useState
+} from 'react';
 
 import { NONE } from '../format';
 import type { Model } from '../model';
@@ -609,11 +615,20 @@ export const QueuePage = ({
     tab === 'not-ready'
       ? (cards.find((c) => c.ticket === ticket) ?? null)
       : null;
+  // Read and written at once, so two moves that resolve out of order both stay moved
+  const movedNow = useRef(moved);
+  movedNow.current = moved;
   const onMoved = (done: string) => {
-    const after = new Set(moved).add(done);
+    const after = new Set(movedNow.current).add(done);
+    movedNow.current = after;
     setMoved(after);
-    const at = cards.findIndex((c) => c.ticket === done);
-    const next = cards.slice(at + 1)[0] ?? cards.slice(0, at).at(-1) ?? null;
+    const all = notReady.deck.cards;
+    const at = all.findIndex((c) => c.ticket === done);
+    const open = (c: (typeof all)[number]) => !after.has(c.ticket);
+    const next =
+      all.slice(at + 1).find(open) ??
+      all.slice(0, Math.max(0, at)).reverse().find(open) ??
+      null;
     if (next) onSelect(next.ticket);
     else onClose();
   };
@@ -677,13 +692,20 @@ export const QueuePage = ({
               <NotReadyTable
                 cards={cards}
                 later={notReady.deck.later}
-                loaded={m.runs !== null}
+                loaded={m.runs !== null && notReady.deckLoaded}
                 now={now}
                 selected={ticket}
                 can={notReady.can}
                 sending={notReady.sending}
                 onSelect={onSelect}
-                onClear={(t) => void notReady.actions.clearLater(t)}
+                onClear={(t) => {
+                  // A ticket brought back from Later may come back to the deck this visit
+                  const after = new Set(movedNow.current);
+                  after.delete(t);
+                  movedNow.current = after;
+                  setMoved(after);
+                  void notReady.actions.clearLater(t);
+                }}
               />
             ) : (
               <TabTable

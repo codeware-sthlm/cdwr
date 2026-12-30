@@ -187,12 +187,7 @@ export const NotReadyPane = ({
   <DetailPane
     label={`Not ready ${card.ticket}`}
     header={
-      <>
-        <span className="font-mono text-xs font-semibold">{card.ticket}</span>
-        <span className="text-xs text-muted-foreground">
-          {agesOf(card, now)}
-        </span>
-      </>
+      <span className="font-mono text-xs font-semibold">{card.ticket}</span>
     }
     title={card.title}
     onClose={onClose}
