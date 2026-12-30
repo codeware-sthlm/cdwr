@@ -990,12 +990,15 @@ def answered:
 
 # The comment a desk Rerun's answer replies to (run.sh rerun_answer_pass): for an open
 # agent:needs-input ticket whose newest gate is the agent's `gate:rerun` and is not answered yet, the
-# id of that gate's thread (its parent when the gate is itself a reply), else null
-def rerun_answer_parent:
+# id of that gate's thread (its parent when the gate is itself a reply), else null. With $before (the
+# time the Rerun was applied), a gate posted after it is not the one the Rerun answered: null
+def rerun_answer_parent($before):
   if agent_label == "agent:needs-input" and is_open and (answered | not) then
     ([ (.comments.nodes // [])[] | select(agent_kind("**Agent needs input**")) ] | sort_by(.createdAt) | last) as $g
-    | if $g != null and ($g.body | gate_tag) == "rerun" then ($g.parent.id // $g.id) else null end
+    | if $g != null and ($g.body | gate_tag) == "rerun" and ($before == null or $g.createdAt <= $before)
+      then ($g.parent.id // $g.id) else null end
   else null end;
+def rerun_answer_parent: rerun_answer_parent(null);
 
 # The line a gate comment body says on its own: the text after its `**Agent …**` marker on the same
 # line, else its first line after the marker line, without markdown, at most 140 characters

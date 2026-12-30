@@ -7133,11 +7133,12 @@ describe('run.sh rerun_answer_pass', () => {
 
   const pass = (
     nodes: unknown[],
-    opts: { fail?: boolean; lines?: number } = {}
+    opts: { fail?: boolean; lines?: number; at?: string } = {}
   ) => {
+    const line = opts.at ? { ...queued, at: opts.at } : queued;
     writeFileSync(
       join(home, 'rerun-answers'),
-      (JSON.stringify(queued) + '\n').repeat(opts.lines ?? 1)
+      (JSON.stringify(line) + '\n').repeat(opts.lines ?? 1)
     );
     if (opts.fail) writeFileSync(join(home, 'fail-reply'), '');
     const script = [
@@ -7243,6 +7244,24 @@ describe('run.sh rerun_answer_pass', () => {
     const r = pass([gate('rerun')], { fail: true });
     expect(r.calls).toHaveLength(1);
     expect(r.left.map((l) => JSON.parse(l))).toEqual([queued]);
+  });
+
+  it('tries a ticket rerun twice once when Linear refuses, keeping one line', () => {
+    const r = pass([gate('rerun')], { fail: true, lines: 2 });
+    expect(r.calls).toHaveLength(1);
+    expect(r.left.map((l) => JSON.parse(l))).toEqual([queued]);
+  });
+
+  it('answers a gate posted before the rerun', () => {
+    expect(
+      pass([gate('rerun')], { at: '2026-12-30T10:05:00Z' }).calls
+    ).toHaveLength(1);
+  });
+
+  it('posts nothing for a gate posted after the rerun', () => {
+    const r = pass([gate('rerun')], { at: '2026-12-30T09:55:00Z' });
+    expect(r.calls).toEqual([]);
+    expect(r.left).toEqual([]);
   });
 });
 
@@ -11594,7 +11613,8 @@ describe('run.sh apply_commands', () => {
         ticket: 'COD-7',
         pr: '42',
         actor: 'mac',
-        told: 'run 11: HTTP 201, attempt 1→2'
+        told: 'run 11: HTTP 201, attempt 1→2',
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/)
       });
     });
 
