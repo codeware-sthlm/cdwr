@@ -36,11 +36,24 @@ The same desk runs on the phone as a web app the NUC serves to the tailnet (`app
 
 The settings form has two tabs: Connection, with the keys, and Notifications, a matrix of six notice kinds by three channels (Mac, Phone, Slack) with a switch in each cell. The first three rows (failed production deploy, new production Sentry issue, failed run or session) are marked urgent. The desk reads and sets the matrix through the `desk-push` function's `/settings` with the device token: it records itself as the Mac in Tauri and as the phone in a browser on a touch screen (a desktop browser records nothing), and either desk sets every column. A column no desk of that channel has opened Settings on is disabled with a hint. On the phone, turning one of its own Phone switches on with no subscription yet first asks for the permission and subscribes it (`sw.js` only shows pushes and opens them); on iOS the desk has to be on the Home Screen first. Under the matrix a Mute Slack switch sends the `notify` command with the host's level and the next 08:00 local as `muteUntil` (null when off), and says until when; urgent kinds still post while Slack is muted. The Agent page's Slack notices row shows the host's level and mute and opens Settings › Notifications with Open. A push opens `#/home?item=COD-n`, which scrolls to that ticket's row on Home and lights it. What pushes, and why nothing else does: [Push](NOTICES.md#push). In the Tauri desk, turning a Mac switch on asks macOS for permission first; refused, the switch flips back and nothing is saved. What the Mac column shows: [Mac](NOTICES.md#mac).
 
+### Overview
+
+The Overview is the landing page, top to bottom:
+
+- **State widgets:** Sites, Deploys, Database, Sentry and Agent, each green by default with a quiet check, and a warning and one action only when not. Deploys reads the same deploy loops as the Open loops card, so the two never disagree: any broken one is red, any watched one amber, a deploy in progress or a host checking its new image is in motion. It opens Sites › Deploys. The Sites widget leaves deploy problems to it.
+- **In flight:** a count per stage, Ready, Planned, Working, Review, Merging, Applying, Verifying and Done today, with up to two tickets each. A stage turns amber when its oldest ticket has sat there past its limit (`STAGE_LIMIT_H` in `apps/desk/src/desk/view/overview-flow.ts`: Working 3 hours, Review 24, and so on). A stage opens its Queue tab; Done today opens Activity.
+- **Open loops:** everything the queue is still working through or waiting on, from `loopsOf` in `apps/desk/src/desk/view/loops.ts`, in three groups. Broken stays open until Håkan acts (an apply list that stopped, a failed deploy, a merge-queue drop the watch handed over, a gap, a refused command). Waiting on you is a review, steps before a merge, a plan, a question, a hand-off, a label or a request. Watching closes by itself (an approved plan, checks after a merge, a deploy rolled back or behind). A row shows the kind, the ticket, why and how long; it offers the Needs you row's button (Merge, Rerun, Approve, Answer), Done on a hand-off with one open line, or Drop when that line is an Apply item. Any other row opens the ticket's pane, and a platform row Sites › Deploys. Filter chips narrow it to one group.
+- **Decide when you have time:** counts for the Not ready deck (and how many changed in the last day), ideas in the Cinema and refinement proposals.
+- **Since you last looked:** what merged, deployed, was filed, came new from Sentry, ran and was spent since this device last left the Overview. The mark is kept per device in `localStorage` (`desk-seen-overview`), read when the Overview opens and written when it is left, so the digest doesn't empty while looked at; without a mark it covers the last 24 hours. A count whose source reaches back less far than the mark reads `n+`.
+- **Coming up:** the next reel with its lane quotas, the plan usage resets, and Later cards coming back to Not ready.
+
+Needs you and the Activity feed are no longer on the Overview; both pages stay.
+
 ### Layout direction
 
 The desk is a shadcn sidebar admin in stock zinc dark. A new feature lands as a tab on a page or a row in the sidebar, never as a new tile or sheet: the old desk grew tiles and sheets until it was cluttered.
 
-- A landing page opens with a row of state widgets (sites, agent, database, Sentry) that are expected to be green: a quiet check when all is well, a warning and an action only when not. Numbers Håkan rarely reads (runs, shipped, effort) stay off it.
+- A landing page opens with a row of state widgets (sites, deploys, database, Sentry, agent) that are expected to be green: a quiet check when all is well, a warning and an action only when not. Numbers Håkan rarely reads (runs, shipped, effort) stay off it.
 - Many tenants are coming: one Sites widget, never a card per site.
 - Detail is a table with a pane on the right at 1280px and wider, and a page of its own on the phone. Sheets are for forms only.
 - A status overview is an icon and a count that opens the detail, not a table on the landing page.
