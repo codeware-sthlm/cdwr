@@ -468,7 +468,9 @@ Every run also audits the tickets (`audit` in `watch.jq`), report-only: it chang
 
 ### Gap kinds
 
-The kinds are `held`, `plan-unapproved` (an `agent:ready` ticket with a Status table the queue won't promote: label it `agent:planned` to approve), `review-no-pr`, `merged-not-done` (the watch's own Done write keeps failing), `handoff-reply` (a person's reply in the PR-ready comment's thread that is neither `drop:` nor `done`, unanswered for an hour), `closed-pr`, `label-on-closed`, `two-labels`, `needs-input-no-question`, `unlabelled`, `launch-guard` and `untaken`.
+The kinds are `held`, `plan-unapproved` (an `agent:ready` ticket with a Status table the queue won't promote: label it `agent:planned` to approve), `review-no-pr`, `merged-not-done` (the watch's own Done write keeps failing), `handoff-reply` (a person's reply in the PR-ready comment's thread that is neither `drop:` nor `done`, unanswered for an hour), `closed-pr`, `label-on-closed`, `two-labels`, `needs-input-no-question`, `unlabelled`, `launch-guard`, `untaken` and `apply-stopped`.
+
+`apply-stopped` is a merged ticket whose apply list stopped: an item was refused, or the list was invalid and nothing ran, and what stopped it is still open in the PR-ready comment (not ticked, not struck through). It closes when you drop the item or a retry applies it. `apply_list` in `apply.sh` stamps the watch entry's `apply.stoppedAt` (ISO) when it stops the list, and the gap carries it as `since`, so the desk can tell how long the list has stood; an entry stopped before the stamp ages from its `mergedAt`. The watch entry reaches the desk whole in `queue_state.watch`, and the NUC's `nuc-apply.json` rides in `queue_state.deploy` as `nuc` ([TELEMETRY.md](TELEMETRY.md#queue_state)).
 
 Five more are candidates for a later AI review, worded "check" and marked `candidate: true`: they stay in the view's audit and the tree's `gaps`, but send no notice and are not in the `Gaps (n)` count:
 
