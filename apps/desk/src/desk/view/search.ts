@@ -1,6 +1,5 @@
-import type { Model } from '../model';
+import { type Model, treeNodes } from '../model';
 import type { DeskState } from '../state';
-import type { QueueTreeNode } from '../types';
 
 import { canonicalId, isTicketId } from './ids';
 import { reelTickets } from './reel';
@@ -41,9 +40,6 @@ export type SearchHit = {
 
 const numberOf = (id: string): number =>
   Number(id.slice(id.lastIndexOf('-') + 1));
-
-const treeNodes = (tree: readonly QueueTreeNode[]): QueueTreeNode[] =>
-  tree.flatMap((root) => [root, ...treeNodes(root.children)]);
 
 /** Every ticket id the desk holds, each with the places it shows up and the best title any of them carries */
 const collect = (
