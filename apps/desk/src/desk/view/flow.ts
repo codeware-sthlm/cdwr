@@ -120,7 +120,7 @@ const at = (y: number, m: number, d: number, hour: number): number => {
 export const stockholmHour = (t: number): number => wall(t).h;
 
 /** Midnight at the start of the Stockholm day `back` days before the one holding `t` */
-const dayStart = (t: number, back = 0): number => {
+export const dayStart = (t: number, back = 0): number => {
   const w = wall(t);
   return at(w.y, w.m, w.d - back, 0);
 };
