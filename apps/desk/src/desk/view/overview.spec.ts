@@ -32,10 +32,12 @@ import {
   sentryIssue,
   view
 } from './fixtures';
+import type { Loop } from './loops';
 import {
   activityRows,
   agentWidget,
   databaseWidget,
+  deploysWidget,
   inMotion,
   needsRows,
   needsRowsOf,
@@ -604,6 +606,31 @@ describe('sitesWidget leaves other parts to their widgets', () => {
     expect(databaseWidget(v, TENANTS_NOW).tone).toBe('warn');
   });
 
+  it.each(['deploy', 'deploy-behind'] as const)(
+    'stays quiet on a %s problem, which the Deploys widget shows',
+    (kind) => {
+      const v = tenants(tenant('acme'));
+      if (v.kind !== 'ready') throw new Error('expected a ready view');
+      const problem = {
+        key: `acme:${kind}`,
+        row: 'acme',
+        kind,
+        severity: 'warn',
+        title: 'The newest deploy of main failed for cdwr-cms-acme',
+        evidence: [],
+        threshold: '',
+        actions: []
+      } as const;
+      const w = sitesWidget(
+        { ...v, problems: [...v.problems, problem] },
+        [],
+        TENANTS_NOW
+      );
+      expect(w.tone).toBe('ok');
+      expect(w.facts.find((f) => f.label === 'degraded')?.value).toBe('0');
+    }
+  );
+
   it('lets a problem the Sites widget owns on another site win', () => {
     const v = tenants(
       tenant('acme', {
@@ -626,6 +653,138 @@ describe('sitesWidget leaves other parts to their widgets', () => {
     expect(w.facts.find((f) => f.label === 'degraded')).toMatchObject({
       value: '0'
     });
+  });
+});
+
+describe('deploysWidget', () => {
+  const LABELS = ['broken', 'watching', 'in motion'];
+  const ready = tenants(tenant('acme'));
+  const loop = (over: Partial<Loop> = {}): Loop => ({
+    id: 'deploy:nuc:desk',
+    kind: 'deploy-failed',
+    group: 'watching',
+    ticket: null,
+    since: '2026-10-29T10:00:00.000Z',
+    why: "nuc's desk image rolled back: unhealthy",
+    action: null,
+    ...over
+  });
+  const deploy = (phase: string) => ({
+    host: 'nuc',
+    at: '2026-10-29T11:00:00.000Z',
+    deploy: {
+      tag: 'sha-a',
+      previous: 'sha-b',
+      at: '2026-10-29T11:00:00.000Z',
+      by: 'self',
+      phase,
+      reason: null,
+      failed: null
+    }
+  });
+  const read = { runs: runs(view()) };
+  const motion = [
+    {
+      kind: 'deploy' as const,
+      label: 'Deploying main',
+      since: TENANTS_NOW.getTime() - 120_000
+    }
+  ];
+  const of = (
+    loops: Loop[] = [],
+    motions: typeof motion | [] = [],
+    m: Parameters<typeof deploysWidget>[2] = read
+  ) => deploysWidget(loops, motions, m, ready, TENANTS_NOW);
+
+  it('is green by default', () => {
+    expect(of()).toMatchObject({
+      part: 'deploys',
+      tone: 'ok',
+      headline: 'All deployed',
+      detail: null,
+      since: null,
+      action: null
+    });
+  });
+
+  it('warns on a watching loop, in a few words, with its why and since', () => {
+    const w = of([loop()]);
+    expect(w).toMatchObject({
+      tone: 'warn',
+      headline: 'Desk image rolled back',
+      detail: "nuc's desk image rolled back: unhealthy",
+      since: Date.parse('2026-10-29T10:00:00.000Z'),
+      action: {
+        kind: 'open',
+        label: 'Open',
+        page: 'sites',
+        tab: 'deploys'
+      }
+    });
+  });
+
+  it('is bad on a broken loop, which wins over a watching one', () => {
+    const w = of([
+      loop({ id: 'deploy:site:acme:deploy-behind', why: 'Behind' }),
+      loop({
+        id: 'deploy-failed:COD-5',
+        group: 'broken',
+        ticket: 'COD-5',
+        since: null,
+        why: 'deploy failed: cdwr-desk'
+      })
+    ]);
+    expect(w).toMatchObject({
+      tone: 'bad',
+      headline: 'COD-5 deploy failed',
+      detail: 'deploy failed: cdwr-desk',
+      since: null
+    });
+  });
+
+  it('is in motion on a deploy motion, but a problem wins', () => {
+    expect(of([], motion)).toMatchObject({
+      tone: 'motion',
+      headline: 'Deploying main',
+      since: motion[0].since
+    });
+    expect(of([loop()], motion).tone).toBe('warn');
+  });
+
+  it('is in motion while a host checks its new image', () => {
+    const m = { runs: { ...runs(view()), deploys: [deploy('checking')] } };
+    expect(of([], [], m)).toMatchObject({
+      tone: 'motion',
+      headline: 'Checking nuc'
+    });
+    expect(
+      of([], [], { runs: { ...runs(view()), deploys: [deploy('ok')] } }).tone
+    ).toBe('ok');
+  });
+
+  it('has nothing to show before anything is read', () => {
+    const w = deploysWidget([], [], { runs: null }, { kind: 'loading' }, NOW);
+    expect(w).toMatchObject({ tone: 'unknown', headline: 'No data' });
+    expect(w.facts.every((f) => f.value === '–')).toBe(true);
+    expect(deploysWidget([], [], { runs: null }, ready, TENANTS_NOW).tone).toBe(
+      'ok'
+    );
+  });
+
+  it('keeps the same facts in every state', () => {
+    const states = [
+      of(),
+      of([loop()]),
+      of([loop({ group: 'broken' })]),
+      of([], motion),
+      deploysWidget([], [], { runs: null }, { kind: 'loading' }, NOW)
+    ];
+    for (const w of states) expect(labels(w)).toEqual(LABELS);
+    expect(of([loop({ group: 'broken' })]).facts).toEqual([
+      { label: 'broken', value: '1', tone: 'bad' },
+      { label: 'watching', value: '0', tone: undefined },
+      { label: 'in motion', value: '0', tone: undefined }
+    ]);
   });
 });
 

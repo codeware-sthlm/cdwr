@@ -18,8 +18,9 @@ import {
 import { SlugConfirm, useSend } from '../../tenants/confirm';
 import type { TenantsView } from '../../tenants/status';
 import { platformCommandKey } from '../commands';
+import type { SitesTab } from '../state';
 import type { Page } from '../view/nav';
-import type { StateWidget } from '../view/overview';
+import { type StateWidget, WIDGET_PART } from '../view/overview';
 
 import { MoreMenu } from './more-menu';
 
@@ -43,7 +44,7 @@ type Props = {
   widget: StateWidget;
   tenants: TenantsView;
   platform: PlatformApi;
-  onPage: (page: Page) => void;
+  onPage: (page: Page, tab?: SitesTab) => void;
 };
 
 /**
@@ -63,14 +64,15 @@ export const WidgetActions = ({ widget, tenants, platform, onPage }: Props) => {
   const app =
     action.kind === 'open' ? null : appOf(tenants, action.tenant, action.app);
   if (action.kind === 'open' || !app) {
-    const page = action.kind === 'open' ? action.page : widget.part;
+    const { page, tab }: { page: Page; tab?: SitesTab } =
+      action.kind === 'open' ? action : WIDGET_PART[widget.part];
     return (
       <Button
         type="button"
         variant="outline"
         size="sm"
         className="relative z-10 text-sm"
-        onClick={() => onPage(page)}
+        onClick={() => (tab ? onPage(page, tab) : onPage(page))}
       >
         Open
       </Button>

@@ -476,6 +476,7 @@ export const App = () => {
                 needs={needs}
                 actions={{
                   onPage: (next) => showPage(next),
+                  onSites: (tab) => showSites(tab, null, false),
                   onPress: press,
                   onSnoozed: () => {
                     setSnoozedOpen(true);

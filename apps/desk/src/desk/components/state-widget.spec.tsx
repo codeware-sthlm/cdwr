@@ -115,6 +115,16 @@ describe('StateWidgetCard', () => {
     expect(onPage).toHaveBeenCalledWith('database');
   });
 
+  it('links Deploys to the Deploys tab of Sites', () => {
+    const { onPage } = mount(
+      widget({ part: 'deploys', headline: 'All deployed' })
+    );
+    const link = screen.getByRole('link', { name: 'Open Deploys' });
+    expect(link.getAttribute('href')).toBe('#/sites/deploys');
+    fireEvent.click(link);
+    expect(onPage).toHaveBeenCalledWith('sites', 'deploys');
+  });
+
   it('shows dashes while nothing is known', () => {
     const { container } = mount(
       widget({
