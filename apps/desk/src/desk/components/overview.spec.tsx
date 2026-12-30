@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { FlowSegmentRow } from '../../supabase';
 import type { PlatformApi } from '../../tenants/actions';
 import {
   NOW as TENANTS_NOW,
@@ -21,12 +22,18 @@ import { tenantsView } from '../../tenants/status';
 import { model } from '../model';
 import { type DeskState } from '../state';
 import { NOW, down, filled } from '../view/fixtures';
-import { type NeedsRow, inMotion, needsRows } from '../view/overview';
+import { loopsOf } from '../view/loops';
+import { inMotion, needsRows } from '../view/overview';
+import { OVERVIEW_SEEN_KEY } from '../view/seen';
 
 import { stubDom } from './dom-stubs';
 import { Overview, type OverviewActions } from './overview';
 
-beforeEach(() => stubDom());
+beforeEach(() => {
+  stubDom();
+  // Leaving an Overview keeps a mark
+  localStorage.clear();
+});
 
 afterEach(() => {
   cleanup();
@@ -43,10 +50,10 @@ const platform = (over: Partial<PlatformApi> = {}): PlatformApi => ({
 
 const actions = (): OverviewActions => ({
   onPage: vi.fn(),
+  onSites: vi.fn(),
+  onQueue: vi.fn(),
   onPress: vi.fn(),
-  onSnoozed: vi.fn(),
   onSeeProblems: vi.fn(),
-  onCopy: vi.fn(),
   onTicket: vi.fn()
 });
 
@@ -54,19 +61,20 @@ const mount = (
   s: DeskState = filled(),
   a = actions(),
   p = platform(),
-  now = NOW,
-  rows?: NeedsRow[]
+  now = NOW
 ) => {
   const m = model(s, now);
+  const tenants = tenantsView(s.data.tenants, now);
   const utils = render(
     <Overview
       m={m}
       state={s}
       now={now}
       platform={p}
-      tenants={tenantsView(s.data.tenants, now)}
+      tenants={tenants}
       motions={inMotion(m, s.data.githubEvents, s.data.deployRuns, now)}
-      needs={rows ?? (m.runs ? needsRows(m, s.details, now) : [])}
+      loops={m.runs ? loopsOf(m, s.details, now) : []}
+      needs={m.runs ? needsRows(m, s.details, now) : []}
       actions={a}
     />
   );
@@ -85,19 +93,46 @@ const widgets = (c: HTMLElement) => [
   ...c.querySelectorAll<HTMLElement>('[data-widget]')
 ];
 
+const card = (c: HTMLElement, label: string): HTMLElement => {
+  const found = c.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+  if (!found) throw new Error(`no card ${label}`);
+  return found;
+};
+
+const stage = (c: HTMLElement, name: string): HTMLElement => {
+  const found = c.querySelector<HTMLElement>(`[data-stage="${name}"]`);
+  if (!found) throw new Error(`no stage ${name}`);
+  return found;
+};
+
+/** COD-1 has been ready for 30 hours, the limit of a ready ticket being 24 */
+const withStaleReady = (): DeskState => {
+  const s = filled();
+  const segment: FlowSegmentRow = {
+    ticket: 'COD-1',
+    phase: 'queued',
+    started_at: new Date(NOW.getTime() - 30 * 36e5).toISOString(),
+    ended_at: null,
+    actor: 'agent'
+  };
+  s.data.flow = { segments: [segment], waits: [], sessions: [] };
+  return s;
+};
+
 describe('Overview', () => {
-  it('draws the four widgets in vital order, unknown while no tenants have arrived', () => {
+  it('draws the five widgets in vital order, unknown while no tenants have arrived', () => {
     const { container } = mount();
     const cards = widgets(container);
     expect(cards.map((c) => c.dataset.widget)).toEqual([
       'sites',
+      'deploys',
       'database',
       'sentry',
       'agent'
     ]);
     expect(cards[0].dataset.tone).toBe('unknown');
     expect(within(cards[0]).getByText('No data')).toBeTruthy();
-    expect(cards[3].dataset.tone).not.toBe('unknown');
+    expect(cards[4].dataset.tone).not.toBe('unknown');
   });
 
   it("opens each widget's page from its link", () => {
@@ -109,6 +144,11 @@ describe('Overview', () => {
       fireEvent.click(card.querySelector('a') as HTMLElement);
       expect(a.onPage).toHaveBeenLastCalledWith(page);
     }
+    const deploys = container.querySelector(
+      '[data-widget="deploys"]'
+    ) as HTMLElement;
+    fireEvent.click(deploys.querySelector('a') as HTMLElement);
+    expect(a.onSites).toHaveBeenLastCalledWith('deploys');
   });
 
   it('draws none of what the Agent page took: runs today, shipped, effort, plan usage', () => {
@@ -137,7 +177,7 @@ describe('Overview', () => {
       expect(screen.queryByText(text), String(text)).toBeNull();
   });
 
-  it('draws the problems between the widgets and the rows', () => {
+  it('draws the problems between the widgets and the rest', () => {
     const s = down(filled());
     const { container, a } = mount(s);
     const alert = container.querySelector('[role="alert"]');
@@ -149,6 +189,192 @@ describe('Overview', () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     fireEvent.click(screen.getByText('See problems'));
     expect(a.onSeeProblems).toHaveBeenCalledTimes(1);
+  });
+
+  it('no longer draws Needs you or the Activity feed', () => {
+    const { container } = mount();
+    expect(container.querySelector('[aria-label="Needs you"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Activity"]')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Needs you' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Activity' })).toBeNull();
+  });
+});
+
+describe('Overview In flight', () => {
+  it('draws a cell per stage, opening where its tickets are', () => {
+    const { container, a } = mount();
+    const cells = [...container.querySelectorAll<HTMLElement>('[data-stage]')];
+    expect(cells.map((c) => c.dataset.stage)).toEqual([
+      'ready',
+      'planned',
+      'working',
+      'review',
+      'merging',
+      'applying',
+      'verifying',
+      'done-today'
+    ]);
+    const ready = stage(container, 'ready');
+    expect(within(ready).getByText('1')).toBeTruthy();
+    expect(within(ready).getByText('COD-1')).toBeTruthy();
+    fireEvent.click(ready);
+    expect(a.onQueue).toHaveBeenLastCalledWith('table');
+    fireEvent.click(stage(container, 'review'));
+    expect(a.onQueue).toHaveBeenLastCalledWith('prs');
+    fireEvent.click(stage(container, 'done-today'));
+    expect(a.onPage).toHaveBeenLastCalledWith('activity');
+    fireEvent.click(
+      within(card(container, 'In flight')).getByRole('button', {
+        name: 'Queue →'
+      })
+    );
+    expect(a.onQueue).toHaveBeenLastCalledWith('table');
+  });
+
+  it('shows no count for Done today until the flow has loaded', () => {
+    const { container } = mount();
+    expect(within(stage(container, 'done-today')).getByText('–')).toBeTruthy();
+  });
+
+  it('warns on a stage whose oldest ticket has waited past its limit', () => {
+    const { container } = mount(withStaleReady());
+    const ready = stage(container, 'ready');
+    expect(ready.dataset.warn).toBe('true');
+    expect(within(ready).getByText(/^oldest /)).toBeTruthy();
+    expect(within(ready).getByText('1').className).toContain('text-warn-text');
+    expect(stage(container, 'review').dataset.warn).toBe('false');
+  });
+
+  it('says it is loading before the queue arrives, not zeros', () => {
+    const s = filled();
+    s.data.runs = null;
+    const { container } = mount(s);
+    const flight = card(container, 'In flight');
+    expect(flight.textContent).toContain('Loading…');
+    expect(flight.querySelector('[data-stage]')).toBeNull();
+  });
+});
+
+describe('Overview Open loops', () => {
+  it('draws the open loops card', () => {
+    const { container } = mount();
+    const loops = card(container, 'Open loops');
+    expect(
+      within(loops).getByRole('heading', { name: 'Open loops' })
+    ).toBeTruthy();
+    expect(loops.querySelectorAll('[data-loop]').length).toBeGreaterThan(0);
+  });
+
+  it('hands a ticket and the page links to the page', () => {
+    const { container, a } = mount();
+    const loops = card(container, 'Open loops');
+    fireEvent.click(within(loops).getByRole('button', { name: 'Needs you →' }));
+    expect(a.onPage).toHaveBeenLastCalledWith('needs');
+    const row = loops.querySelector('[data-loop]') as HTMLElement;
+    fireEvent.click(within(row).getAllByRole('button')[0]);
+    expect(a.onTicket).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Overview Decide, Since and Coming up', () => {
+  it('draws the three cards in the side column', () => {
+    const { container } = mount();
+    for (const label of [
+      'Decide when you have time',
+      'Since you last looked',
+      'Coming up'
+    ])
+      expect(card(container, label)).toBeTruthy();
+    expect(
+      within(card(container, 'Decide when you have time')).getByText(
+        'nothing breaks if it waits'
+      )
+    ).toBeTruthy();
+  });
+
+  it('opens what waits for a decision from its tile', () => {
+    const { container, a } = mount();
+    const decide = card(container, 'Decide when you have time');
+    expect(decide.querySelectorAll('[data-decide]')).toHaveLength(3);
+    fireEvent.click(
+      decide.querySelector('[data-decide="cinema"]') as HTMLElement
+    );
+    expect(a.onPage).toHaveBeenLastCalledWith('cinema');
+    fireEvent.click(
+      decide.querySelector('[data-decide="not-ready"]') as HTMLElement
+    );
+    expect(a.onQueue).toHaveBeenLastCalledWith('not-ready');
+    fireEvent.click(
+      decide.querySelector('[data-decide="refinement"]') as HTMLElement
+    );
+    expect(a.onPage).toHaveBeenLastCalledWith('refinement');
+  });
+
+  it('counts the last 24 hours without a mark and links to Activity', () => {
+    const { container, a } = mount();
+    const since = card(container, 'Since you last looked');
+    expect(within(since).getByText('last 24 h')).toBeTruthy();
+    for (const label of [
+      'merged',
+      'deployed',
+      'tickets filed',
+      'new Sentry',
+      'agent runs',
+      'spent'
+    ])
+      expect(within(since).getByText(label)).toBeTruthy();
+    fireEvent.click(within(since).getByRole('button', { name: 'Activity →' }));
+    expect(a.onPage).toHaveBeenLastCalledWith('activity');
+  });
+
+  it('says nothing is due without anything coming up', () => {
+    const s = filled();
+    s.data.planUsage = [];
+    const { container } = mount(s);
+    expect(card(container, 'Coming up').textContent).toContain(
+      'Nothing is due.'
+    );
+  });
+
+  it('lists what is due with its time, each opening its page', () => {
+    const { container, a } = mount();
+    const coming = card(container, 'Coming up');
+    const first = coming.querySelector('li button') as HTMLElement;
+    expect(first.querySelector('time')?.textContent).not.toBe('');
+    fireEvent.click(first);
+    expect(a.onPage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Overview seen mark', () => {
+  it('reads the mark when it shows and keeps now when it is left', () => {
+    const stored = new Date(NOW.getTime() - 3 * 36e5).toISOString();
+    const getItem = vi.fn().mockReturnValue(stored);
+    const setItem = vi.fn();
+    vi.stubGlobal('localStorage', { getItem, setItem });
+    const { container, unmount, rerender } = mount();
+    expect(getItem).toHaveBeenCalledWith(OVERVIEW_SEEN_KEY);
+    expect(
+      within(card(container, 'Since you last looked')).queryByText('last 24 h')
+    ).toBeNull();
+    expect(setItem).not.toHaveBeenCalled();
+    rerender(<div />);
+    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(setItem.mock.calls[0][0]).toBe(OVERVIEW_SEEN_KEY);
+    expect(Number.isNaN(Date.parse(setItem.mock.calls[0][1]))).toBe(false);
+    unmount();
+  });
+
+  it('draws and unmounts with a storage that throws', () => {
+    const refuse = () => {
+      throw new Error('blocked');
+    };
+    vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse });
+    const { container, unmount } = mount();
+    expect(
+      within(card(container, 'Since you last looked')).getByText('last 24 h')
+    ).toBeTruthy();
+    expect(() => unmount()).not.toThrow();
   });
 });
 
@@ -293,145 +519,5 @@ describe('Overview Sites', () => {
       ).toBe(true);
       cleanup();
     }
-  });
-});
-
-describe('Overview Needs you', () => {
-  const rows = (c: HTMLElement) => [
-    ...c.querySelectorAll<HTMLElement>('[data-kind]')
-  ];
-
-  it('lists what waits, with the kind, the ticket and its buttons', () => {
-    const { container } = mount();
-    const list = rows(container);
-    expect(list.map((r) => r.dataset.kind)).toEqual(
-      ['review', 'hand-offs', 'plan', 'label'].filter((k) =>
-        list.some((r) => r.dataset.kind === k)
-      )
-    );
-    const review = list.find((r) => r.dataset.kind === 'review') as HTMLElement;
-    expect(within(review).getByText('Review')).toBeTruthy();
-    expect(within(review).getByText('COD-3')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Needs you' })).toBeTruthy();
-  });
-
-  it('counts what waits in the header', () => {
-    const { container } = mount();
-    const card = container.querySelector(
-      '[aria-label="Needs you"]'
-    ) as HTMLElement;
-    expect(within(card).getByText(/^\d+$/).textContent).toBe(
-      String(
-        rows(container).filter((r) => r.dataset.kind !== 'approved').length
-      )
-    );
-  });
-
-  it('hands a button press to the page', () => {
-    const { container, a } = mount();
-    const plan = rows(container).find(
-      (r) => r.dataset.kind === 'plan'
-    ) as HTMLElement;
-    fireEvent.click(within(plan).getByRole('button', { name: 'Approve' }));
-    expect(a.onPress).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'url' })
-    );
-    fireEvent.click(menuItem(plan, 'Open ticket'));
-    expect(a.onPress).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: 'ticket' })
-    );
-  });
-
-  it('gives every row with more actions a ⋯ menu beside its one button', () => {
-    const { container } = mount();
-    // The snoozed fold's rows have only Wake, and no menu slot
-    const all = rows(container).filter((r) => !r.dataset.snoozed);
-    expect(all.length).toBeGreaterThan(0);
-    for (const row of all) {
-      expect(row.querySelectorAll('[data-press]')).toHaveLength(1);
-      expect(
-        row.querySelectorAll('[data-more], [data-menu-slot]')
-      ).toHaveLength(1);
-    }
-    expect(
-      all.filter((r) => r.querySelector('[data-more]')).length
-    ).toBeGreaterThan(0);
-  });
-
-  it('draws no ⋯ for a row with nothing behind it, and keeps its slot empty', () => {
-    const s = filled();
-    const m = model(s, NOW);
-    const [first] = needsRows(m, new Map(), NOW);
-    const bare: NeedsRow = {
-      ...first,
-      kind: 'gap',
-      pr: null,
-      secondary: null,
-      snooze: null,
-      action: { kind: 'open', label: 'Open', target: 'https://x.test/' }
-    };
-    const { container } = mount(s, actions(), platform(), NOW, [bare]);
-    const row = container.querySelector('[data-kind="gap"]') as HTMLElement;
-    expect(row.querySelector('[data-more]')).toBeNull();
-    expect(row.querySelectorAll('[data-press]')).toHaveLength(1);
-    const slot = row.querySelector('[data-menu-slot]');
-    expect(slot?.getAttribute('aria-hidden')).toBe('true');
-    expect(slot?.className).toContain('size-7');
-  });
-
-  it('shows the note of a refused snooze under the row', () => {
-    const s = filled();
-    s.controls.snoozeNotes.set('COD-4', 'refused: gone');
-    const { container } = mount(s);
-    const plan = container.querySelector('[data-kind="plan"]') as HTMLElement;
-    expect(within(plan).getByRole('status').textContent).toBe('refused: gone');
-  });
-
-  it('says nothing waits on you with an empty state', () => {
-    const s = filled();
-    s.data.runs = null;
-    const loading = mount(s);
-    expect(loading.container.textContent).toContain('Loading…');
-    cleanup();
-    const empty = filled();
-    if (empty.data.runs)
-      empty.data.runs = {
-        ...empty.data.runs,
-        qv: empty.data.runs.qv && {
-          ...empty.data.runs.qv,
-          table: { before: [], label: [], after: [] },
-          held: { tickets: [], free: [] },
-          parked: []
-        }
-      };
-    empty.data.ideas = [];
-    empty.data.buckets.clear();
-    const { container } = mount(empty);
-    expect(container.textContent).toContain('Nothing waits on you');
-  });
-});
-
-describe('Overview Activity', () => {
-  it('lists the latest activity with who did it, and links to the page', () => {
-    const { container, a } = mount();
-    const card = container.querySelector(
-      '[aria-label="Activity"]'
-    ) as HTMLElement;
-    expect(
-      within(card).getByRole('heading', { name: 'Activity' })
-    ).toBeTruthy();
-    expect(card.querySelectorAll('time').length).toBeGreaterThan(0);
-    fireEvent.click(within(card).getByRole('button', { name: 'All →' }));
-    expect(a.onPage).toHaveBeenCalledWith('activity');
-  });
-
-  it('says it is loading before the feed arrives', () => {
-    const s = filled();
-    s.data.activity = null;
-    const { container } = mount(s);
-    const card = container.querySelector(
-      '[aria-label="Activity"]'
-    ) as HTMLElement;
-    expect(card.textContent).toContain('Loading…');
   });
 });

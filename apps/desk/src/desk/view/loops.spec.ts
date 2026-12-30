@@ -6,7 +6,7 @@ import type { DeskState } from '../state';
 import type { QueueView } from '../types';
 
 import { NOW, filled, gap, runs, view } from './fixtures';
-import { type Loop, loopsOf } from './loops';
+import { type Loop, loopsOf, siteLoops } from './loops';
 
 const HOUR = 36e5;
 const ago = (hours: number): string =>
@@ -426,7 +426,8 @@ describe('deploy-failed on a host', () => {
         ticket: null,
         since: ago(1),
         why: "nuc's desk image rolled back: unhealthy",
-        action: null
+        action: null,
+        deploy: { image: 'desk', phase: 'rolled-back' }
       }
     ]);
   });
@@ -437,14 +438,20 @@ describe('deploy-failed on a host', () => {
 
   it('breaks a desk image rolled back 25 hours ago', () => {
     expect(hostLoops(image({ desk: desk('rolled-back', 25) }))).toMatchObject([
-      { id: 'deploy:nuc:desk', group: 'broken', since: ago(25) }
+      {
+        id: 'deploy:nuc:desk',
+        group: 'broken',
+        since: ago(25),
+        deploy: { image: 'desk', phase: 'rolled-back' }
+      }
     ]);
   });
 
   it('breaks a stuck desk image after 24 hours, and not before', () => {
     expect(hostLoops(image({ desk: desk('stuck', 23.9) }))[0]).toMatchObject({
       group: 'watching',
-      why: "nuc's desk image is stuck: unhealthy"
+      why: "nuc's desk image is stuck: unhealthy",
+      deploy: { image: 'desk', phase: 'stuck' }
     });
     expect(hostLoops(image({ desk: desk('stuck', 24) }))[0].group).toBe(
       'broken'
@@ -458,12 +465,14 @@ describe('deploy-failed on a host', () => {
       {
         id: 'deploy:nuc:agent',
         group: 'watching',
-        why: "nuc's agent image rolled back: unhealthy"
+        why: "nuc's agent image rolled back: unhealthy",
+        deploy: { image: 'agent', phase: 'rolled-back' }
       }
     ]);
     expect(hostLoops(image({ phase: 'stuck', at: ago(30) }))[0]).toMatchObject({
       id: 'deploy:nuc:agent',
-      group: 'broken'
+      group: 'broken',
+      deploy: { image: 'agent', phase: 'stuck' }
     });
   });
 
@@ -487,7 +496,8 @@ describe('deploy-failed on a host', () => {
         ticket: null,
         since: ago(2),
         why: "nuc's apply of main failed: migration refused",
-        action: null
+        action: null,
+        deploy: { image: 'nuc', phase: 'failed' }
       }
     ]);
     expect(hostLoops(image({ nuc: nuc('ok') }))).toEqual([]);
@@ -523,6 +533,31 @@ describe('deploy-failed on a host', () => {
       }
     ]);
     expect(loops(s, [])).toEqual([]);
+  });
+
+  it('gives a tenant deploy loop no host image', () => {
+    const problem = {
+      key: 'acme:deploy',
+      row: 'acme',
+      kind: 'deploy',
+      severity: 'warn',
+      title: 'The newest deploy failed',
+      evidence: [],
+      threshold: '',
+      actions: []
+    } as const;
+    expect(siteLoops([problem, { ...problem, kind: 'cert' }])).toEqual([
+      {
+        id: 'deploy:site:acme:deploy',
+        kind: 'deploy-failed',
+        group: 'watching',
+        ticket: null,
+        since: null,
+        why: problem.title,
+        action: null
+      }
+    ]);
+    expect(siteLoops([])).toEqual([]);
   });
 });
 

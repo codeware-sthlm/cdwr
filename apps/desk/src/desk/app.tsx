@@ -137,8 +137,9 @@ import { hostPane, runPane } from './view/agent';
 import { muteControl } from './view/controls';
 import { deckFromData } from './view/deck';
 import { guardAreaPane } from './view/guard';
+import { loopsOf, siteLoops } from './view/loops';
 import { phonePrButton } from './view/needs-buttons';
-import { inMotion, needsRowsOf, sitesWidget } from './view/overview';
+import { inMotion, needsRowsOf, ready, sitesWidget } from './view/overview';
 import {
   phoneHome,
   phoneItems,
@@ -291,6 +292,11 @@ export const App = () => {
   const tenants = tenantsView(state.data.tenants, now);
   const waits = m.runs ? waitRows(m, state.details, now) : [];
   const needs = needsRowsOf(waits);
+  const sites = ready(tenants)?.problems ?? [];
+  // Without the runs only the tenants' deploys are known, which still count
+  const loops = m.runs
+    ? loopsOf(m, state.details, now, sites, waits)
+    : siteLoops(sites);
   // The Ready commands, for the phone's Ready to label items and the Not ready deck
   const readyStates = readyCommandStates(
     state.data.deskCommands ?? [],
@@ -473,18 +479,14 @@ export const App = () => {
                 platform={platform}
                 tenants={tenants}
                 motions={motions}
+                loops={loops}
                 needs={needs}
                 actions={{
                   onPage: (next) => showPage(next),
                   onSites: (tab) => showSites(tab, null, false),
+                  onQueue: (tab) => showQueue(tab, null, false),
                   onPress: press,
-                  onSnoozed: () => {
-                    setSnoozedOpen(true);
-                    showQueue('needs');
-                    document.getElementById('snoozed')?.focus();
-                  },
                   onSeeProblems: problemActions.seeProblems,
-                  onCopy: copyText,
                   onTicket: (id) => openTicket(id)
                 }}
               />

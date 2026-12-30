@@ -8,13 +8,13 @@ import {
   WINDOW_DAYS
 } from '../../supabase';
 import type { TenantsView } from '../../tenants/status';
-import { DAY_MS, HOUR_MS } from '../format';
+import { DAY_MS, HOUR_MS, STOCKHOLM, dayKey, dayTime, hhmm } from '../format';
 import { type Model, type PlanKind, agentState } from '../model';
 import { openApply } from '../parsers';
 import type { DeskData, QueueTab, RefineFilter } from '../state';
 
 import { deckFromData } from './deck';
-import { dayStart } from './flow';
+import { dayStart, stockholmAt } from './flow';
 import { ready } from './overview';
 import { refinementView } from './refinement';
 
@@ -446,6 +446,18 @@ export const digestOf = (
   };
 };
 
+/** Where the digest counts from, for its header: `yesterday 22:10`, another day's time, or `last 24 h` without a mark */
+export const sinceLabel = (
+  digest: Pick<Digest, 'since' | 'marked'>,
+  now: Date
+): string => {
+  if (!digest.marked) return 'last 24 h';
+  const t = now.getTime();
+  return dayKey(digest.since) === dayKey(t - DAY_MS)
+    ? `yesterday ${hhmm(digest.since)}`
+    : dayTime(digest.since, t);
+};
+
 // ---------- Coming up ----------
 
 export type Coming = {
@@ -466,18 +478,32 @@ const dayMs = (day: string): number | null => {
   return Number.isNaN(at) ? null : at;
 };
 
+/** `YYYY-MM-DD` of an instant's Stockholm day, which sorts as the days do */
+const stockholmDay = (t: number): string =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: STOCKHOLM,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(t);
+
 /** The next reel's time and what it brings; null while the host reports none, suggestions are off or Linear did not answer */
 const nextReel = (next: Model['suggest']['next'], now: Date): Coming | null => {
   if (!next || next.state === 'off' || next.state === 'unavailable')
     return null;
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const day = next.next === null ? null : dayMs(next.next);
+  const today = stockholmDay(now.getTime());
+  // The host's day and hour are Stockholm's; a day that is not one or already past is today
+  const day =
+    next.next !== null &&
+    /^\d{4}-\d{2}-\d{2}$/.test(next.next) &&
+    next.next >= today
+      ? next.next
+      : today;
+  const [y, m, d] = day.split('-').map(Number);
   // A reel due today whose hour has passed waits for the next run, so it is due now
   const at = Math.max(
     now.getTime(),
-    new Date(
-      day === null || day < today.getTime() ? today.getTime() : day
-    ).setHours(next.hour, 0, 0, 0)
+    stockholmAt(y, m, d, next.hour) ?? now.getTime()
   );
   const quotas = (next.lanes ?? [])
     .filter((l) => l.quota > 0)

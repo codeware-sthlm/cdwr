@@ -31,6 +31,12 @@ export type LoopKind =
 /** Broken: stuck until someone acts. Waiting: waits on you. Watching: the agent or a deploy is on it */
 export type LoopGroup = 'broken' | 'waiting' | 'watching';
 
+/** The image of a host's deploy loop, and the state it is in */
+export type HostDeploy = {
+  image: 'agent' | 'desk' | 'nuc';
+  phase: 'rolled-back' | 'stuck' | 'failed';
+};
+
 export type Loop = {
   /** Stable while the loop lasts: `<kind>:<ticket>`, or `deploy:<host>:<image>` for a host's */
   id: string;
@@ -43,6 +49,8 @@ export type Loop = {
   why: string;
   /** The button it offers; null while none does */
   action: NeedsAction | null;
+  /** Set on a host's deploy loop: which image, in which state */
+  deploy?: HostDeploy;
 };
 
 /** How long a host's rolled-back image counts as being watched before it is broken */
@@ -137,18 +145,19 @@ const hostLoops = (m: Pick<Model, 'runs'>, now: Date): Loop[] =>
     const deploy = parseDeploy(r.deploy);
     if (!deploy) return [];
     const loop = (
-      image: 'agent' | 'desk' | 'nuc',
+      found: HostDeploy,
       group: LoopGroup,
       since: string | null,
       why: string
     ): Loop => ({
-      id: `deploy:${r.host}:${image}`,
+      id: `deploy:${r.host}:${found.image}`,
       kind: 'deploy-failed',
       group,
       ticket: null,
       since,
       why,
-      action: null
+      action: null,
+      deploy: found
     });
     const agent = imageGroup(deploy.phase, deploy.at, now);
     const desk = deploy.desk
@@ -158,7 +167,10 @@ const hostLoops = (m: Pick<Model, 'runs'>, now: Date): Loop[] =>
       ...(agent
         ? [
             loop(
-              'agent',
+              {
+                image: 'agent',
+                phase: deploy.phase === 'stuck' ? 'stuck' : 'rolled-back'
+              },
               agent,
               deploy.at,
               withReason(
@@ -171,7 +183,10 @@ const hostLoops = (m: Pick<Model, 'runs'>, now: Date): Loop[] =>
       ...(desk && deploy.desk
         ? [
             loop(
-              'desk',
+              {
+                image: 'desk',
+                phase: deploy.desk.phase === 'stuck' ? 'stuck' : 'rolled-back'
+              },
               desk,
               deploy.desk.at,
               withReason(
@@ -185,7 +200,7 @@ const hostLoops = (m: Pick<Model, 'runs'>, now: Date): Loop[] =>
       ...(deploy.nuc?.phase === 'failed'
         ? [
             loop(
-              'nuc',
+              { image: 'nuc', phase: 'failed' },
               'broken',
               deploy.nuc.at,
               withReason(`${r.host}'s apply of main failed`, deploy.nuc.reason)
@@ -195,19 +210,39 @@ const hostLoops = (m: Pick<Model, 'runs'>, now: Date): Loop[] =>
     ];
   });
 
+/** The deploy loops of the tenants' own deploy problems, which the Sites view holds and the model does not */
+export const siteLoops = (sites: readonly SiteProblem[]): Loop[] =>
+  sites.flatMap((p): Loop[] =>
+    p.kind === 'deploy' || p.kind === 'deploy-behind'
+      ? [
+          {
+            id: `deploy:site:${p.key}`,
+            kind: 'deploy-failed',
+            group: 'watching',
+            ticket: null,
+            since: null,
+            why: p.title,
+            action: null
+          }
+        ]
+      : []
+  );
+
 /** `n left` of a `merge checks` pick's detail; 0 when it does not say */
 const checksLeft = (detail: string | null | undefined): number =>
   Number(/^(\d+) left/.exec(detail ?? '')?.[1] ?? 0);
 
 /**
  * Every loop open now, broken first, then waiting, then watching, each group in its source's order.
- * `sites` are the tenants' problems from the Sites view; the model holds none
+ * `sites` are the tenants' problems from the Sites view; the model holds none. `waits` are the page's
+ * wait rows when it has them already
  */
 export const loopsOf = (
   m: Model,
   details: ReadonlyMap<string, Detail>,
   now: Date,
-  sites: readonly SiteProblem[] = []
+  sites: readonly SiteProblem[] = [],
+  waits: readonly WaitRow[] = waitRows(m, details, now)
 ): Loop[] => {
   const broken: Loop[] = [];
   const waiting: Loop[] = [];
@@ -226,7 +261,6 @@ export const loopsOf = (
       action: null
     });
 
-  const waits = waitRows(m, details, now);
   const needs = needsRowsOf(waits);
   waits.forEach((r, i) => {
     if (r.settled !== null || r.gap?.kind === 'apply-stopped') return;
@@ -329,17 +363,7 @@ export const loopsOf = (
 
   for (const l of hostLoops(m, now))
     (l.group === 'broken' ? broken : watching).push(l);
-  for (const p of sites)
-    if (p.kind === 'deploy' || p.kind === 'deploy-behind')
-      watching.push({
-        id: `deploy:site:${p.key}`,
-        kind: 'deploy-failed',
-        group: 'watching',
-        ticket: null,
-        since: null,
-        why: p.title,
-        action: null
-      });
+  watching.push(...siteLoops(sites));
 
   const refused = (
     entries: ReadonlyMap<string, { state: string; note?: string }>,

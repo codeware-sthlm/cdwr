@@ -124,7 +124,7 @@ describe('App', () => {
       [...container.querySelectorAll('main#overview [data-widget]')].map((w) =>
         w.getAttribute('data-widget')
       )
-    ).toEqual(['sites', 'database', 'sentry', 'agent']);
+    ).toEqual(['sites', 'deploys', 'database', 'sentry', 'agent']);
     act(() => {
       fireEvent.click(
         container.querySelector('[data-widget="sites"] a') as HTMLElement
@@ -687,32 +687,6 @@ describe('App', () => {
     }
   );
 
-  it("opens the Needs you tab with the snoozed fold open from the Overview's snoozed link", () => {
-    // With no activity to wake them, the snoozes of COD-3 and COD-50 hold
-    const s = filled();
-    s.data.activity = s.data.activity && { ...s.data.activity, rows: [] };
-    s.data.snoozes = [
-      {
-        ticket: 'COD-3',
-        kind: 'review',
-        event_at: null,
-        at: '',
-        actor: 'desk'
-      },
-      { ticket: 'COD-50', kind: 'idea', event_at: null, at: '', actor: 'desk' }
-    ];
-    Object.assign(store.state, createState(), s);
-    store.state.ui.view = 'overview';
-    render(<App />);
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: /Snoozed · \d+/ }));
-    });
-    expect(store.state.ui.view).toBe('needs');
-    expect(store.state.ui.queueTab).toBe('needs');
-    expect(store.state.ui.snoozedOpen).toBe(true);
-    expect(window.location.hash).toBe('#/needs');
-  });
-
   it('writes the pane of a ticket into the hash, on the tab on show', () => {
     render(<App />);
     act(() => openTicket('COD-5'));
@@ -1167,13 +1141,13 @@ describe('App Sentry', () => {
     expect(screen.getByText('No Sentry tickets')).not.toBeNull();
   });
 
-  it('keeps the Needs you count as it is with a sentry ticket', () => {
+  it('keeps the Open loops count as it is with a sentry ticket', () => {
     const count = (withSentry: boolean): string | null | undefined => {
       load(withSentry);
       store.state.ui.view = 'overview';
       const { container, unmount } = render(<App />);
       const n = container.querySelector(
-        '[aria-label="Needs you"] [data-slot="badge"]'
+        '[aria-label="Open loops"] [data-slot="badge"]'
       )?.textContent;
       unmount();
       return n;
