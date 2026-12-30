@@ -283,7 +283,7 @@ apply_list() {
       fi
     done
     entry="$(jq -c --arg bad "$bad" '.apply.checked = true
-      | if $bad != "" then .apply.invalid = $bad | .apply.done = true else . end' <<<"$entry")"
+      | if $bad != "" then .apply.invalid = $bad | .apply.done = true | .apply.stoppedAt = (now | todate) else . end' <<<"$entry")"
     [[ -n "$bad" ]] && own_event "$(jq -c --arg id "$id" --arg bad "$bad" '{event_id: "apply:\($id):\(.apply.commentId):invalid",
       kind: "apply", ticket: $id, pr, target: "the apply list", result: "refused", reason: $bad}' <<<"$entry")"
   fi
@@ -312,7 +312,7 @@ apply_list() {
        result: $st, reason: (if $st == "refused" then $why else null end)}' <<<"$entry")"
     entry="$(jq -c --argjson i "$i" --arg st "$st" --arg o "$outcome" '
       .apply.items[$i].status = $st | .apply.items[$i].outcome = $o
-      | if $st == "refused" then .apply.done = true else . end' <<<"$entry")"
+      | if $st == "refused" then .apply.done = true | .apply.stoppedAt = (now | todate) else . end' <<<"$entry")"
     # Saved before the next item runs, so a tick that dies part way never repeats this one; when
     # it can't be saved, nothing more runs
     apply_save "$id" "$entry" || {

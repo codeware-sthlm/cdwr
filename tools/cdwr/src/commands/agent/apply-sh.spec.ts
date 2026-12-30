@@ -24,6 +24,7 @@ const SCRIPT = readFileSync(
   fileURLToPath(new URL('../../../agent-queue/run.sh', import.meta.url)),
   'utf8'
 );
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
 // The apply list: the items of a merged PR's hand-off comment that the scheduler applies itself
 describe('apply.sh apply list', () => {
@@ -930,6 +931,7 @@ describe('apply.sh apply list', () => {
             done: boolean;
             told?: boolean;
             invalid: string | null;
+            stoppedAt?: string;
             items: { status: string; outcome?: string; ticked?: boolean }[];
           };
         },
@@ -1102,6 +1104,7 @@ describe('apply.sh apply list', () => {
         'restart cdwr-cms;rm: not in the vocabulary'
       );
       expect(r.out.apply.done).toBe(true);
+      expect(r.out.apply.stoppedAt).toMatch(ISO);
       expect(r.out.apply.items.map((i) => i.status)).toEqual([
         'pending',
         'pending'
@@ -1132,6 +1135,8 @@ describe('apply.sh apply list', () => {
         expect.objectContaining({ status: 'pending' })
       ]);
       expect(r.out.apply.done).toBe(true);
+      // The stopped loop's age on the desk
+      expect(r.out.apply.stoppedAt).toMatch(ISO);
       expect(r.ticks).toEqual(['c1 restart cdwr-cms refused: nope false']);
       expect(r.notices).toHaveLength(1);
       expect(r.notices[0]).toMatch(
@@ -1198,6 +1203,7 @@ describe('apply.sh apply list', () => {
         'applied'
       ]);
       expect(r.out.apply.done).toBe(true);
+      expect(r.out.apply.stoppedAt).toBeUndefined();
       expect(r.ticks).toEqual([
         'c1 restart cdwr-cms 2026-11-20T07:12Z true',
         'c1 restart cdwr-headless-moon already 2 true'
