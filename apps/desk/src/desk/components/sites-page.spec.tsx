@@ -26,7 +26,8 @@ import { deployRun } from '../view/fixtures';
 import type { Motion } from '../view/overview';
 
 import { stubDom } from './dom-stubs';
-import { HIDE, SitesPage } from './sites-page';
+import { HIDE_BELOW } from './hide-below';
+import { SitesPage, sitesColumns } from './sites-page';
 
 beforeEach(() => stubDom());
 
@@ -198,11 +199,24 @@ describe('SitesPage sites table', () => {
       [...container.querySelectorAll('thead th')].find(
         (h) => h.textContent === name
       );
-    expect(head('cms')?.className).toContain(HIDE.apps);
-    expect(head('headless')?.className).toContain(HIDE.apps);
-    expect(head('Cert')?.className).toContain(HIDE.edge);
-    expect(head('Gate')?.className).toContain(HIDE.edge);
-    expect(head('Health')?.className ?? '').not.toMatch(/hidden/);
+    const columns = sitesColumns(new Date());
+    expect(columns.map((c) => [c.label, c.hideBelow])).toEqual([
+      ['Site', undefined],
+      ['State', undefined],
+      ['cms', '4xl'],
+      ['headless', '4xl'],
+      ['Version', undefined],
+      ['Cert', '3xl'],
+      ['Gate', '3xl'],
+      ['Health', undefined],
+      ['Mail', '4xl']
+    ]);
+    for (const c of columns) {
+      const hidden = c.hideBelow ? HIDE_BELOW[c.hideBelow] : null;
+      const className = head(String(c.label))?.className ?? '';
+      if (hidden) expect(className).toContain(hidden);
+      else expect(className).not.toMatch(/hidden/);
+    }
   });
 
   it('shows a site in motion as updating, with a turning mark', () => {

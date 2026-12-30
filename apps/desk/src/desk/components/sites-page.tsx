@@ -58,6 +58,7 @@ import {
 } from '../view/sites';
 
 import { CopyCommand, type OnCopy } from './copy-command';
+import { type DeskColumn, cells, heads } from './desk-table';
 import { PaneList, PaneRow } from './detail-pane';
 import { Prn } from './links';
 import { Loading, Nothing } from './states';
@@ -184,21 +185,97 @@ const AppCell = ({ app }: { app: SiteRow['cms'] }) =>
     <span className="text-muted-foreground">{NONE}</span>
   );
 
-/**
- * The columns that give way when the list is narrow, by the list's own width: a phone, or a
- * pane open beside it. Site, State, Version and Health always stay
- */
-export const HIDE = {
-  apps: '@max-4xl:hidden',
-  edge: '@max-3xl:hidden'
-} as const;
-
 const mailTone: Record<Tone, string> = {
   ok: 'text-muted-foreground',
   wait: 'text-warn-text',
   bad: 'text-bad-text',
   muted: 'text-muted-foreground'
 };
+
+/**
+ * The sites table's columns. They give way when the list is narrow, by the list's own width: a
+ * phone, or a pane open beside it. Site, State, Version and Health always stay
+ */
+export const sitesColumns = (now: Date): DeskColumn<SiteRow>[] => [
+  {
+    key: 'site',
+    label: 'Site',
+    cell: (r) => (
+      <>
+        <div className="font-semibold">{r.name}</div>
+        <div className="truncate font-mono text-xs text-muted-foreground">
+          {r.apps.join(' · ')}
+        </div>
+      </>
+    )
+  },
+  {
+    key: 'state',
+    label: 'State',
+    cell: (r) => (
+      <>
+        <StateLabel state={r.state} />
+        {r.why ? (
+          <div
+            className="max-w-48 truncate text-xs text-muted-foreground"
+            title={
+              r.why.evidence ? `${r.why.why} · ${r.why.evidence}` : r.why.why
+            }
+            data-site-why
+          >
+            {r.why.why}
+          </div>
+        ) : null}
+      </>
+    )
+  },
+  {
+    key: 'cms',
+    label: 'cms',
+    hideBelow: '4xl',
+    cell: (r) => <AppCell app={r.cms} />
+  },
+  {
+    key: 'headless',
+    label: 'headless',
+    hideBelow: '4xl',
+    cell: (r) => <AppCell app={r.headless} />
+  },
+  {
+    key: 'version',
+    label: 'Version',
+    cellClassName: 'font-mono text-xs',
+    cell: (r) => versionText(r.version)
+  },
+  {
+    key: 'cert',
+    label: 'Cert',
+    hideBelow: '3xl',
+    cellClassName: 'text-xs text-muted-foreground',
+    cell: (r) => certText(r.cert)
+  },
+  {
+    key: 'gate',
+    label: 'Gate',
+    hideBelow: '3xl',
+    cellClassName: 'text-xs text-muted-foreground',
+    cell: (r) => r.gate ?? NONE
+  },
+  {
+    key: 'health',
+    label: 'Health',
+    cellClassName: 'text-xs text-muted-foreground',
+    cell: (r) => healthText(r.health)
+  },
+  {
+    key: 'mail',
+    label: 'Mail',
+    hideBelow: '4xl',
+    cellClassName: (r) => `text-xs ${mailTone[mailCell(r.mail, now).tone]}`,
+    cellProps: () => ({ 'data-site-mail': '' }),
+    cell: (r) => mailCell(r.mail, now).text
+  }
+];
 
 const SiteLine = ({
   r,
@@ -211,7 +288,6 @@ const SiteLine = ({
   selected: boolean;
   onSelect: (key: string) => void;
 }) => {
-  const mail = mailCell(r.mail, now);
   const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
@@ -229,50 +305,7 @@ const SiteLine = ({
       onClick={() => onSelect(r.key)}
       onKeyDown={key}
     >
-      <TableCell>
-        <div className="font-semibold">{r.name}</div>
-        <div className="truncate font-mono text-xs text-muted-foreground">
-          {r.apps.join(' · ')}
-        </div>
-      </TableCell>
-      <TableCell>
-        <StateLabel state={r.state} />
-        {r.why ? (
-          <div
-            className="max-w-48 truncate text-xs text-muted-foreground"
-            title={
-              r.why.evidence ? `${r.why.why} · ${r.why.evidence}` : r.why.why
-            }
-            data-site-why
-          >
-            {r.why.why}
-          </div>
-        ) : null}
-      </TableCell>
-      <TableCell className={HIDE.apps}>
-        <AppCell app={r.cms} />
-      </TableCell>
-      <TableCell className={HIDE.apps}>
-        <AppCell app={r.headless} />
-      </TableCell>
-      <TableCell className="font-mono text-xs">
-        {versionText(r.version)}
-      </TableCell>
-      <TableCell className={`text-xs text-muted-foreground ${HIDE.edge}`}>
-        {certText(r.cert)}
-      </TableCell>
-      <TableCell className={`text-xs text-muted-foreground ${HIDE.edge}`}>
-        {r.gate ?? NONE}
-      </TableCell>
-      <TableCell className="text-xs text-muted-foreground">
-        {healthText(r.health)}
-      </TableCell>
-      <TableCell
-        className={`text-xs ${mailTone[mail.tone]} ${HIDE.apps}`}
-        data-site-mail
-      >
-        {mail.text}
-      </TableCell>
+      {cells(sitesColumns(now), r)}
     </TableRow>
   );
 };
@@ -290,17 +323,7 @@ const SitesTable = ({
 }) => (
   <Table label={SITES_TAB_TITLE.sites}>
     <TableHeader>
-      <TableRow>
-        <TableHead>Site</TableHead>
-        <TableHead>State</TableHead>
-        <TableHead className={HIDE.apps}>cms</TableHead>
-        <TableHead className={HIDE.apps}>headless</TableHead>
-        <TableHead>Version</TableHead>
-        <TableHead className={HIDE.edge}>Cert</TableHead>
-        <TableHead className={HIDE.edge}>Gate</TableHead>
-        <TableHead>Health</TableHead>
-        <TableHead className={HIDE.apps}>Mail</TableHead>
-      </TableRow>
+      <TableRow>{heads(sitesColumns(now))}</TableRow>
     </TableHeader>
     <TableBody>
       {rows.map((r) => (
