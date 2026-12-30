@@ -246,6 +246,8 @@ const filledDesk = (): DeskState => {
   ]);
   state.data.refinement = refinement();
   state.data.dismissals = refineDismissals();
+  // The deck's own rows have loaded, so the Not ready tab lists its cards
+  state.data.deck = { later: [], pile: [] };
   // `?pile`: a Dismiss pile long enough to scroll, with reasons and ids that run past a phone's width
   if (new URLSearchParams(location.search).has('pile'))
     state.data.deck = {
