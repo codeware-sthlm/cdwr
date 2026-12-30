@@ -91,6 +91,25 @@ describe('resolveNavigationTree', () => {
     expect(tree.map(({ key }) => key)).toEqual(['c']);
   });
 
+  it('drops a link to a trashed post', () => {
+    const tree = resolveNavigationTree(
+      makeNavigation([
+        // Payload populates a trashed document as null
+        { id: 'a', reference: { relationTo: 'posts', value: null } },
+        {
+          id: 'b',
+          reference: {
+            relationTo: 'posts',
+            value: { ...post, deletedAt: '2026-12-30T10:00:00.000Z' }
+          }
+        },
+        { id: 'c', reference: postRef }
+      ] as unknown as Items)
+    );
+
+    expect(tree.map(({ key }) => key)).toEqual(['c']);
+  });
+
   it('resolves a group with its links', () => {
     const tree = resolveNavigationTree(
       makeNavigation([

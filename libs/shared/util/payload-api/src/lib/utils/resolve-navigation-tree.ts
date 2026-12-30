@@ -20,8 +20,13 @@ const resolveLink = ({
 }: Pick<NavigationChildRow, 'customLabel' | 'id' | 'labelSource'> & {
   reference?: NavigationChildRow['reference'] | null;
 }): NavigationChildLink | null => {
-  // Reference can be missing when a page or post is deleted
-  if (!reference || typeof reference.value === 'number') {
+  // Reference can be missing when a page or post is deleted. Payload populates
+  // a trashed post's value as null, and `deletedAt` covers a reader that doesn't
+  if (
+    !reference?.value ||
+    typeof reference.value !== 'object' ||
+    ('deletedAt' in reference.value && reference.value.deletedAt)
+  ) {
     return null;
   }
 
