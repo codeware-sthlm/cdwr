@@ -1264,3 +1264,323 @@ describe('apply.sh apply list', () => {
     });
   });
 });
+
+// The docs import (COD-1123): cdwr's own docs follow main once production's cms has every migration
+describe('apply.sh docs import', () => {
+  const fn = (name: string) =>
+    `${APPLY}\n${SCRIPT}`.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq', 'git');
+  const CONSTANTS = APPLY.match(/^DOCS_SYNC_\w+=.*$/gm) ?? [];
+  const FNS = [
+    'docs_sync_files',
+    'docs_sync_live',
+    'docs_sync_due',
+    'docs_sync_cdwr',
+    'docs_sync_outcome',
+    'docs_sync'
+  ].map(fn);
+  const A = 'a'.repeat(40);
+  const B = 'b'.repeat(40);
+  const MANIFEST = JSON.stringify({
+    sections: [
+      { title: 'T', path: 't', intro: 'README.md', docs: [{ file: 'a.md' }] }
+    ]
+  });
+  const BASE: Record<string, string> = {
+    'docs.manifest.json': MANIFEST,
+    'README.md': 'intro',
+    'a.md': 'one',
+    'other.txt': 'one'
+  };
+  let home: string;
+  let repo: string;
+
+  const write = (dir: string, name: string, content: string, mode?: number) => {
+    mkdirSync(join(dir, name, '..'), { recursive: true });
+    writeFileSync(join(dir, name), content);
+    if (mode) chmodSync(join(dir, name), mode);
+  };
+  const file = (name: string) =>
+    existsSync(join(home, name))
+      ? readFileSync(join(home, name), 'utf8').trim()
+      : null;
+  const lines = (name: string) =>
+    (file(name) ?? '').split('\n').filter(Boolean);
+  const state = () => JSON.parse(file('docs-sync.json') ?? 'null');
+
+  const git = (...args: string[]) =>
+    spawnSync(
+      'git',
+      [
+        '-C',
+        repo,
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@t',
+        '-c',
+        'commit.gpgsign=false',
+        ...args
+      ],
+      { encoding: 'utf8' }
+    );
+  // A real repo: the base commit, then one commit per change set. Returns every commit's sha.
+  const mkRepo = (changes: Record<string, string>[] = []) => {
+    git('init', '-q', '-b', 'main');
+    const shas: string[] = [];
+    for (const set of [BASE, ...changes]) {
+      for (const [name, content] of Object.entries(set))
+        write(repo, name, content);
+      git('add', '-A');
+      git('commit', '-q', '-m', `c${shas.length}`);
+      shas.push(git('rev-parse', 'HEAD').stdout.trim());
+    }
+    return shas;
+  };
+
+  // tenant_state rows with cdwr-cms's machines
+  const rows = (machines: unknown) =>
+    JSON.stringify([{ apps: [{ app: 'cdwr-cms', machines }] }]);
+  const started = (sha: string) => ({ state: 'started', sha });
+  const stopped = (sha: string) => ({ state: 'stopped', sha });
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'docs-sync-'));
+    repo = mkdtempSync(join(tmpdir(), 'docs-sync-repo-'));
+    // Only node is faked; git is the real one
+    write(
+      home,
+      'bin/node',
+      [
+        '#!/bin/sh',
+        `echo "$*" >> "${home}/node.calls"`,
+        'case "$*" in',
+        `  *--dry-run*) cat "${home}/dry.json" ;;`,
+        `  *) cat "${home}/real.json" ;;`,
+        'esac'
+      ].join('\n'),
+      0o755
+    );
+    write(home, 'dry.json', '{}');
+    write(home, 'real.json', '{}');
+    write(home, 'tenant_state.json', '[]');
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  });
+
+  const run = (body: string[]) =>
+    spawnSync(
+      'zsh',
+      [
+        '-c',
+        [
+          `HOME_DIR="${home}"; REPO="${repo}"; check=false`,
+          'DESK_FLY_TOKEN=fly; DESK_INFISICAL_CLIENT_ID=id; DESK_INFISICAL_CLIENT_SECRET=secret; DESK_INFISICAL_PROJECT_ID=project',
+          'AGENT_QUEUE_DOCS_DEADLINE=20',
+          ...CONSTANTS,
+          'note() { print -r -- "$*" >> "$HOME_DIR/note.log"; }',
+          'record() { print -r -- "$*" >> "$HOME_DIR/record.log"; }',
+          'own_event() { print -r -- "$*" >> "$HOME_DIR/own_event.log"; }',
+          'notice() { print -r -- "$*" >> "$HOME_DIR/notice.log"; }',
+          'telemetry_on() { return 0; }',
+          'desk_platform_on() { return 0; }',
+          'supabase_select_checked() { [[ -e "$HOME_DIR/rows.fail" ]] && return 1; cat "$HOME_DIR/tenant_state.json"; }',
+          ...FNS,
+          ...body
+        ].join('\n')
+      ],
+      {
+        encoding: 'utf8',
+        env: {
+          PATH: `${join(home, 'bin')}:${process.env['PATH'] ?? ''}`,
+          HOME: home,
+          GIT_CONFIG_GLOBAL: '/dev/null',
+          GIT_CONFIG_NOSYSTEM: '1'
+        }
+      }
+    );
+
+  describe('docs_sync_live', () => {
+    const live = (tenantState: string, fail = false) => {
+      write(home, 'tenant_state.json', tenantState);
+      if (fail) write(home, 'rows.fail', '');
+      return run(['docs_sync_live']).stdout.trim();
+    };
+
+    it.each([
+      ['the started machines', rows([started(A), stopped(B)]), A],
+      ['all machines when none started', rows([stopped(A), stopped(A)]), A],
+      ['two different shas', rows([started(A), started(B)]), ''],
+      ['null machines', rows(null), ''],
+      [
+        'only cdwr-cms without a preview key',
+        JSON.stringify([
+          {
+            apps: [
+              { app: 'cdwr-cms-acme', machines: [started(B)] },
+              { app: 'cdwr-cms', preview: 'pr-1', machines: [started(B)] },
+              { app: 'cdwr-cms', machines: [started(A)] }
+            ]
+          }
+        ]),
+        A
+      ]
+    ])('picks %s', (_name, tenantState, expected) => {
+      expect(live(tenantState)).toBe(expected);
+    });
+
+    it('prints nothing when the read fails', () => {
+      expect(live(rows([started(A)]), true)).toBe('');
+    });
+  });
+
+  describe('docs_sync_due', () => {
+    const due = (live: string, last = '') =>
+      run([`docs_sync_due "${live}" "${last}"`]).stdout.trim();
+
+    it('waits when live is empty', () => {
+      mkRepo();
+      expect(due('')).toMatch(/^wait /);
+    });
+
+    it('waits when live is not in the checkout', () => {
+      mkRepo();
+      expect(due('1'.repeat(40))).toMatch(/^wait 1111111.*not in the checkout/);
+    });
+
+    it('is due with no last import', () => {
+      const [c0, c1] = mkRepo([{ 'a.md': 'two' }]);
+      expect(due(c0, '')).toBe(`due ${c1}`);
+    });
+
+    it('is the same when last is HEAD', () => {
+      const [c0, c1] = mkRepo([{ 'a.md': 'two' }]);
+      expect(due(c0, c1)).toBe(`same ${c1}`);
+    });
+
+    it('is the same when only an unrelated file changed', () => {
+      const [c0, c1] = mkRepo([{ 'other.txt': 'two' }]);
+      expect(due(c0, c0)).toBe(`same ${c1}`);
+    });
+
+    it('is due when a file the manifest names changed', () => {
+      const [c0, c1] = mkRepo([{ 'a.md': 'two' }]);
+      expect(due(c0, c0)).toBe(`due ${c1}`);
+    });
+
+    it('waits when a migration differs between live and HEAD', () => {
+      const [c0] = mkRepo([{ 'apps/cms/src/migrations/x.ts': 'x' }]);
+      expect(due(c0, '')).toMatch(/^wait .*migration/);
+    });
+  });
+
+  describe('docs_sync_outcome', () => {
+    it.each([
+      ['nothing', '{"ok":true,"nothing":"x"}', 'nothing'],
+      ['planned', '{"ok":true,"dryRun":true}', 'planned'],
+      ['done', '{"ok":true,"result":{}}', 'done'],
+      ['failed', '{"ok":false,"error":{"message":"a\\nb"}}', 'failed a b'],
+      ['empty', '', 'failed cdwr printed nothing or timed out']
+    ])('%s', (_name, json, expected) => {
+      write(home, 'in.json', json);
+      const r = run(['docs_sync_outcome "$(cat "$HOME_DIR/in.json")"']);
+      expect(r.stdout.trim()).toBe(expected);
+    });
+  });
+
+  describe('docs_sync', () => {
+    const now = () => Math.floor(Date.now() / 1000);
+    // A repo whose HEAD changed a.md since the commit live on cdwr-cms
+    const setup = () => {
+      const [c0, c1] = mkRepo([{ 'a.md': 'two' }]);
+      write(home, 'tenant_state.json', rows([started(c0)]));
+      return { c0, c1 };
+    };
+    const sync = () => run(['docs_sync']);
+
+    it('records a dry run with nothing to do and writes nothing', () => {
+      const { c1 } = setup();
+      write(home, 'dry.json', '{"ok":true,"nothing":"x"}');
+      sync();
+      expect(state().last).toBe(c1);
+      expect(lines('node.calls')).toHaveLength(1);
+      expect(file('notice.log')).toBeNull();
+    });
+
+    it('runs the real import when the dry run planned work', () => {
+      const { c1 } = setup();
+      write(home, 'dry.json', '{"ok":true,"dryRun":true}');
+      write(home, 'real.json', '{"ok":true,"result":{}}');
+      sync();
+      expect(lines('node.calls')).toHaveLength(2);
+      expect(lines('node.calls')[0]).toContain('--dry-run');
+      expect(lines('node.calls')[1]).not.toContain('--dry-run');
+      expect(state().last).toBe(c1);
+      expect(lines('notice.log')).toHaveLength(1);
+      expect(lines('notice.log')[0]).toMatch(/^info docs /);
+      expect(lines('own_event.log')).toHaveLength(1);
+    });
+
+    it('calls cdwr for the production cdwr-io tenant, unattended', () => {
+      setup();
+      write(home, 'dry.json', '{"ok":true,"nothing":"x"}');
+      sync();
+      const call = lines('node.calls')[0];
+      expect(call).toContain('docs sync --env production --tenant cdwr-io');
+      expect(call).toContain('--yes --json');
+    });
+
+    it('writes nothing and notices once when the dry run fails', () => {
+      const { c1 } = setup();
+      write(
+        home,
+        'dry.json',
+        '{"ok":false,"error":{"message":"conflict: a page was edited"}}'
+      );
+      sync();
+      expect(lines('node.calls')).toHaveLength(1);
+      const s = state();
+      expect(s.failed).toBe(c1);
+      expect(s.last).toBeUndefined();
+      expect(lines('notice.log')).toHaveLength(1);
+      expect(lines('notice.log')[0]).toMatch(/^action docs /);
+      expect(lines('record.log')).toHaveLength(1);
+      expect(lines('record.log')[0]).toMatch(/^warn /);
+    });
+
+    it('does nothing within the throttle', () => {
+      setup();
+      write(home, 'docs-sync.json', JSON.stringify({ checkedAt: now() }));
+      sync();
+      expect(file('node.calls')).toBeNull();
+      expect(state().last).toBeUndefined();
+    });
+
+    it('does not retry the same failed commit within the retry window', () => {
+      const { c0, c1 } = setup();
+      const at = now() - 700;
+      write(
+        home,
+        'docs-sync.json',
+        JSON.stringify({ checkedAt: at, last: c0, failed: c1, failedAt: at })
+      );
+      sync();
+      expect(file('node.calls')).toBeNull();
+      expect(file('notice.log')).toBeNull();
+      expect(state().failed).toBe(c1);
+      expect(state().failedAt).toBe(at);
+    });
+
+    it('does nothing while paused', () => {
+      setup();
+      write(home, 'paused', '');
+      sync();
+      expect(file('node.calls')).toBeNull();
+      expect(file('docs-sync.json')).toBeNull();
+    });
+  });
+});

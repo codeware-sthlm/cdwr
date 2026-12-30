@@ -2182,7 +2182,7 @@ describe('run.sh without Linear documents', () => {
 
   it('closes parents, clears labels then labels parts after the watches, never on --check', () => {
     expect(code).toMatch(
-      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}implement_drift\n {2}apply_lists\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}ready_pass\n {2}dismiss_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
+      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}implement_drift\n {2}apply_lists\n {2}docs_sync\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}ready_pass\n {2}dismiss_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
     );
   });
 
