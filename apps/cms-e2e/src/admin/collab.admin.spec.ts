@@ -84,11 +84,10 @@ const openPair = async (browser: Browser) => {
 const richText = (page: Page) =>
   layoutRows(page).first().locator('[contenteditable="true"]').first();
 
-/** Rows start collapsed, so open the content block and its first column */
+/** Layout rows start open but their columns collapsed, so open the first column */
 const openColumn = async (page: Page) => {
   const toggles = layoutRows(page).first().locator('.collapsible__toggle');
 
-  await toggles.first().click();
   await expect(toggles.nth(1)).toBeVisible();
   await toggles.nth(1).click();
   await expect(richText(page)).toBeVisible();
