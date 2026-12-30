@@ -1166,10 +1166,10 @@ describe('needsRows', () => {
       );
     };
 
-    it('turns into Rerun on failed checks, with Answer beside it', () => {
+    it('turns into Rerun on failed checks, with Open beside it: the rerun answers it', () => {
       const q = asked(true);
       expect(q?.action).toMatchObject({ kind: 'rerun', label: 'Rerun' });
-      expect(q?.secondary).toMatchObject({ kind: 'answer', label: 'Answer' });
+      expect(q?.secondary).toMatchObject({ kind: 'open', label: 'Open' });
     });
 
     it('stays Answer without the watch entry', () => {
