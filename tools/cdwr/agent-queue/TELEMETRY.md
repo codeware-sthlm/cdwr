@@ -57,6 +57,8 @@ It also carries `watch`, the host's `watch.json`: the PRs of agent-labelled tick
 
 It carries `renovate`, the host's `renovate.json`, the same way, after `20261105210000_queue_state_renovate.sql`. Until that is applied only its patch fails, and a Mac reads the row without it.
 
+Its `deploy` is the host's `deploy.json` (the agent image's self-deploy, with the desk container's as `desk`), and `record_queue_state` folds the host's `nuc-apply.json` into it as `nuc`: `{sha, main, at, phase, reason}`, what nuc-sync.sh last saw `nuc-apply` do, without its `changed` list. It rides in the existing column, so no migration. A host without `nuc-apply.json` (the Mac) sends `deploy` as before, and one whose file doesn't parse keeps `deploy.json` alone. The desk's deploy loops read it: a `failed` phase stays broken until main changes.
+
 It carries `suggest_next`, the suggest gate's answer as `{state, next, hour, open, cards, lanes, text}` with `state` one of `off`, `done`, `skipped`, `early`, `due` or `unavailable`, in a patch of its own after `20261228090000_queue_state_suggest_next.sql`. The desk's Cinema turns it into the line above the reel. `open` (the open ideas over every lane), `cards` (the ideas the next run is told to make) and `lanes` (`[{lane, open, quota}]` in the order desk, admin, site, code) come from the newest read of Linear the idle tick cached, and are null before one.
 
 A Mac without the scheduler reads both for its attended rows and its wait.
