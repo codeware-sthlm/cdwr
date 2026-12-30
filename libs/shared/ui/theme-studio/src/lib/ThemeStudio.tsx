@@ -3,6 +3,12 @@
 import { CopyButton } from '@codeware/shared/ui/copy-button';
 import { Badge } from '@codeware/shared/ui/shadcn/components/badge';
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel
+} from '@codeware/shared/ui/shadcn/components/field';
 import { Input } from '@codeware/shared/ui/shadcn/components/input';
 import { Label } from '@codeware/shared/ui/shadcn/components/label';
 import { Separator } from '@codeware/shared/ui/shadcn/components/separator';
@@ -471,32 +477,56 @@ function Swatch({
   );
 }
 
-function Pill({
-  active,
-  onClick,
-  style,
-  children
+/** A choice list's options, each named by its copy key */
+const translated = <Value extends string>(
+  options: ReadonlyArray<{ label: TextKey; value: Value }>,
+  copy: ThemeStudioCopy
+) => options.map(({ label, value }) => ({ value, label: copy[label] }));
+
+/**
+ * One choice among a few, as a row of toggles that wraps in the narrow pane.
+ *
+ * Named by `label`: Radix renders a group of radios, not one control a
+ * `FieldLabel`'s `htmlFor` could name.
+ */
+function Choices<Value extends string>({
+  label,
+  value,
+  options,
+  onChange
 }: {
-  active: boolean;
-  onClick: () => void;
-  style?: React.CSSProperties;
-  children: React.ReactNode;
+  label: string;
+  value: Value;
+  options: ReadonlyArray<{
+    value: Value;
+    label: React.ReactNode;
+    style?: React.CSSProperties;
+  }>;
+  onChange: (value: Value) => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      style={style}
-      className={cn(
-        'rounded-md border px-2 py-1 text-xs transition-colors',
-        active
-          ? 'border-primary bg-primary text-primary-foreground'
-          : 'border-border hover:bg-accent'
-      )}
+    <ToggleGroup
+      type="single"
+      value={value}
+      // Radix clears the value when the active item is pressed again, and
+      // every choice here needs one
+      onValueChange={(next) => next && onChange(next as Value)}
+      variant="outline"
+      size="sm"
+      spacing={1.5}
+      aria-label={label}
+      className="flex-wrap"
     >
-      {children}
-    </button>
+      {options.map((option) => (
+        <ToggleGroupItem
+          key={option.value}
+          value={option.value}
+          style={option.style}
+        >
+          {option.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
 }
 
@@ -789,7 +819,7 @@ export function ThemeStudio({
                   {themeName ?? copy.title}
                 </h2>
                 {themeName && (
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-xs text-muted-foreground">
                     {copy.title}
                   </span>
                 )}
@@ -806,182 +836,175 @@ export function ThemeStudio({
                     'aria-label': copy.themeOptions
                   })}
                 >
-                  <div className="space-y-2">
-                    <Label className="text-xs">{copy.baseColour}</Label>
-                    <p className="text-[11px] text-muted-foreground">
+                  <Field>
+                    <FieldLabel className="text-xs">
+                      {copy.baseColour}
+                    </FieldLabel>
+                    <FieldDescription className="text-xs">
                       {copy.baseColourHint}
-                    </p>
+                    </FieldDescription>
                     <SwatchGroups
                       groups={BASE_FAMILY_GROUPS}
                       copy={copy}
                       selected={recipe.baseFamily}
                       onSelect={(family) => update({ baseFamily: family })}
                     />
-                  </div>
+                  </Field>
 
-                  <div className="space-y-2">
-                    <Label className="text-xs">{copy.brandColour}</Label>
-                    <p className="text-[11px] text-muted-foreground">
+                  <Field>
+                    <FieldLabel className="text-xs">
+                      {copy.brandColour}
+                    </FieldLabel>
+                    <FieldDescription className="text-xs">
                       {copy.brandColourHint}
-                    </p>
+                    </FieldDescription>
                     <SwatchGroups
                       groups={BRAND_FAMILY_GROUPS}
                       copy={copy}
                       selected={recipe.brandFamily}
                       onSelect={(family) => update({ brandFamily: family })}
                     />
-                  </div>
+                  </Field>
 
-                  <div className="space-y-2">
-                    <Label className="text-xs">{copy.headings}</Label>
-                    <p className="text-[11px] text-muted-foreground">
+                  <Field>
+                    <FieldLabel className="text-xs">{copy.headings}</FieldLabel>
+                    <FieldDescription className="text-xs">
                       {copy.headingsHint}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {offeredFonts.heading.map((font) => (
-                        <Pill
-                          key={font.id}
-                          active={recipe.fontHeading === font.id}
-                          onClick={() => update({ fontHeading: font.id })}
-                          // Each option in its own face, so the choice is seen
-                          style={{ fontFamily: font.stack }}
-                        >
-                          {font.label}
-                        </Pill>
-                      ))}
-                    </div>
-                  </div>
+                    </FieldDescription>
+                    <Choices
+                      label={copy.headings}
+                      value={recipe.fontHeading}
+                      options={offeredFonts.heading.map((font) => ({
+                        value: font.id,
+                        label: font.label,
+                        // Each option in its own face, so the choice is seen
+                        style: { fontFamily: font.stack }
+                      }))}
+                      onChange={(fontHeading) => update({ fontHeading })}
+                    />
+                  </Field>
 
-                  <div className="space-y-2">
-                    <Label className="text-xs">{copy.bodyText}</Label>
-                    <p className="text-[11px] text-muted-foreground">
+                  <Field>
+                    <FieldLabel className="text-xs">{copy.bodyText}</FieldLabel>
+                    <FieldDescription className="text-xs">
                       {copy.bodyTextHint}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {offeredFonts.body.map((font) => (
-                        <Pill
-                          key={font.id}
-                          active={recipe.fontBody === font.id}
-                          onClick={() => update({ fontBody: font.id })}
-                          // Each option in its own face, so the choice is seen
-                          style={{ fontFamily: font.stack }}
-                        >
-                          {font.label}
-                        </Pill>
-                      ))}
-                    </div>
-                  </div>
+                    </FieldDescription>
+                    <Choices
+                      label={copy.bodyText}
+                      value={recipe.fontBody}
+                      options={offeredFonts.body.map((font) => ({
+                        value: font.id,
+                        label: font.label,
+                        // Each option in its own face, so the choice is seen
+                        style: { fontFamily: font.stack }
+                      }))}
+                      onChange={(fontBody) => update({ fontBody })}
+                    />
+                  </Field>
 
-                  <div className="space-y-2">
-                    <Label className="text-xs">{copy.pageSurface}</Label>
-                    <p className="text-[11px] text-muted-foreground">
+                  <Field>
+                    <FieldLabel className="text-xs">
+                      {copy.pageSurface}
+                    </FieldLabel>
+                    <FieldDescription className="text-xs">
                       {copy.pageSurfaceHint}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {SURFACE_OPTIONS.map(({ label, value }) => (
-                        <Pill
-                          key={value}
-                          active={recipe.surface === value}
-                          onClick={() => update({ surface: value })}
-                        >
-                          {copy[label]}
-                        </Pill>
-                      ))}
-                    </div>
-                  </div>
+                    </FieldDescription>
+                    <Choices
+                      label={copy.pageSurface}
+                      value={recipe.surface}
+                      options={translated(SURFACE_OPTIONS, copy)}
+                      onChange={(surface) => update({ surface })}
+                    />
+                  </Field>
 
-                  <div className="space-y-2">
-                    <Label className="text-xs">{copy.buttonsAndRings}</Label>
-                    <p className="text-[11px] text-muted-foreground">
+                  <Field>
+                    <FieldLabel className="text-xs">
+                      {copy.buttonsAndRings}
+                    </FieldLabel>
+                    <FieldDescription className="text-xs">
                       {copy.buttonsAndRingsHint}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {PRIMARY_OPTIONS.map(({ label, value }) => (
-                        <Pill
-                          key={value}
-                          active={recipe.primarySource === value}
-                          onClick={() => update({ primarySource: value })}
-                        >
-                          {copy[label]}
-                        </Pill>
-                      ))}
-                    </div>
-                  </div>
+                    </FieldDescription>
+                    <Choices
+                      label={copy.buttonsAndRings}
+                      value={recipe.primarySource}
+                      options={translated(PRIMARY_OPTIONS, copy)}
+                      onChange={(primarySource) => update({ primarySource })}
+                    />
+                  </Field>
 
-                  <div className="space-y-2">
-                    <Label className="text-xs">{copy.chartSeries}</Label>
-                    <p className="text-[11px] text-muted-foreground">
+                  <Field>
+                    <FieldLabel className="text-xs">
+                      {copy.chartSeries}
+                    </FieldLabel>
+                    <FieldDescription className="text-xs">
                       {copy.chartSeriesHint}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {CHART_OPTIONS.map(({ label, value }) => (
-                        <Pill
-                          key={value}
-                          active={recipe.chartSource === value}
-                          onClick={() => update({ chartSource: value })}
-                        >
-                          {copy[label]}
-                        </Pill>
-                      ))}
-                    </div>
-                  </div>
+                    </FieldDescription>
+                    <Choices
+                      label={copy.chartSeries}
+                      value={recipe.chartSource}
+                      options={translated(CHART_OPTIONS, copy)}
+                      onChange={(chartSource) => update({ chartSource })}
+                    />
+                  </Field>
 
                   <Separator />
 
-                  <div className="space-y-2">
-                    <Label className="text-xs">{copy.cornerRadius}</Label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {RADIUS_OPTIONS.map(({ label, value }) => (
-                        <Pill
-                          key={value}
-                          active={recipe.radius === value}
-                          onClick={() => update({ radius: value })}
-                        >
-                          {copy[label]}
-                        </Pill>
-                      ))}
-                    </div>
-                  </div>
+                  <Field>
+                    <FieldLabel className="text-xs">
+                      {copy.cornerRadius}
+                    </FieldLabel>
+                    <Choices
+                      label={copy.cornerRadius}
+                      value={recipe.radius}
+                      options={translated(RADIUS_OPTIONS, copy)}
+                      onChange={(radius) => update({ radius })}
+                    />
+                  </Field>
 
-                  <div className="space-y-2">
-                    <Label className="text-xs">{copy.linkColour}</Label>
-                    <p className="text-[11px] text-muted-foreground">
+                  <Field>
+                    <FieldLabel className="text-xs">
+                      {copy.linkColour}
+                    </FieldLabel>
+                    <FieldDescription className="text-xs">
                       {copy.linkColourHint}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {LINK_OPTIONS.map(({ label, value }) => (
-                        <Pill
-                          key={value}
-                          active={recipe.linkSource === value}
-                          onClick={() => update({ linkSource: value })}
-                        >
-                          {copy[label]}
-                        </Pill>
-                      ))}
-                    </div>
-                  </div>
+                    </FieldDescription>
+                    <Choices
+                      label={copy.linkColour}
+                      value={recipe.linkSource}
+                      options={translated(LINK_OPTIONS, copy)}
+                      onChange={(linkSource) => update({ linkSource })}
+                    />
+                  </Field>
 
                   {/* The shade means nothing once links follow the primary, and
                       a control that changes no colour reads as a broken one */}
-                  <div
-                    className="space-y-2"
-                    hidden={recipe.linkSource === 'primary'}
-                  >
-                    <Label className="text-xs">{copy.linkStrength}</Label>
-                    <p className="text-[11px] text-muted-foreground">
+                  <Field hidden={recipe.linkSource === 'primary'}>
+                    <FieldLabel className="text-xs">
+                      {copy.linkStrength}
+                    </FieldLabel>
+                    <FieldDescription className="text-xs">
                       {copy.linkStrengthHint}
-                    </p>
-                    {(['light', 'dark'] as const).map((forScheme) => (
-                      <div key={forScheme} className="space-y-1">
-                        <span className="text-[11px] text-muted-foreground">
-                          {forScheme === 'light' ? copy.light : copy.dark}
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {LINK_SHADES.map((step) => (
-                            <Pill
-                              key={step}
-                              active={recipe.linkShade[forScheme] === step}
-                              onClick={() =>
+                    </FieldDescription>
+                    {/* One child after the hint, as in every other field, so
+                        the hint sits as close to its label */}
+                    <div className="space-y-2">
+                      {(['light', 'dark'] as const).map((forScheme) => {
+                        const caption =
+                          forScheme === 'light' ? copy.light : copy.dark;
+
+                        return (
+                          <div key={forScheme} className="space-y-1">
+                            <span className="text-xs text-muted-foreground">
+                              {caption}
+                            </span>
+                            <Choices
+                              label={`${copy.linkStrength} ${caption}`}
+                              value={recipe.linkShade[forScheme]}
+                              options={LINK_SHADES.map((step) => ({
+                                value: step,
+                                label: step
+                              }))}
+                              onChange={(step) =>
                                 update({
                                   linkShade: {
                                     ...recipe.linkShade,
@@ -989,14 +1012,12 @@ export function ThemeStudio({
                                   }
                                 })
                               }
-                            >
-                              {step}
-                            </Pill>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </Field>
 
                   <Separator />
 
@@ -1088,8 +1109,10 @@ export function ThemeStudio({
                             </SheetDescription>
                           </SheetHeader>
 
-                          <div className="space-y-1">
-                            <Label className="text-xs">{copy.themeName}</Label>
+                          <Field className="gap-1">
+                            <FieldLabel className="text-xs">
+                              {copy.themeName}
+                            </FieldLabel>
                             <Input
                               value={exportName}
                               onChange={(event) =>
@@ -1099,10 +1122,10 @@ export function ThemeStudio({
                               placeholder="my-theme"
                               className="h-8 font-mono text-xs"
                             />
-                            <p className="text-[11px] text-muted-foreground">
+                            <FieldDescription className="text-xs">
                               {copy.themeNameHint}
-                            </p>
-                          </div>
+                            </FieldDescription>
+                          </Field>
 
                           <Separator />
 
@@ -1111,14 +1134,14 @@ export function ThemeStudio({
                               the last needs the theme to already exist */}
                           <div className="space-y-2">
                             <div className="flex items-start justify-between gap-2">
-                              <div className="space-y-0.5">
-                                <Label className="text-xs">
+                              <FieldContent>
+                                <FieldLabel className="text-xs">
                                   {copy.exportTakeAway}
-                                </Label>
-                                <p className="text-[11px] text-muted-foreground">
+                                </FieldLabel>
+                                <FieldDescription className="text-xs">
                                   {copy.exportTakeAwayHint}
-                                </p>
-                              </div>
+                                </FieldDescription>
+                              </FieldContent>
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -1133,11 +1156,13 @@ export function ThemeStudio({
 
                           <Separator />
 
-                          <div className="space-y-2">
-                            <Label className="text-xs">{copy.exportNew}</Label>
-                            <p className="text-[11px] text-muted-foreground">
+                          <Field>
+                            <FieldLabel className="text-xs">
+                              {copy.exportNew}
+                            </FieldLabel>
+                            <FieldDescription className="text-xs">
                               {copy.exportNewHint}
-                            </p>
+                            </FieldDescription>
                             <ol className="space-y-2 text-xs text-muted-foreground">
                               <li>
                                 <span className="font-medium text-foreground">
@@ -1169,24 +1194,24 @@ export function ThemeStudio({
                                 </p>
                               </li>
                             </ol>
-                          </div>
+                          </Field>
 
                           <Separator />
 
                           <div className="space-y-2">
                             <div className="flex items-start justify-between gap-2">
-                              <div className="space-y-0.5">
-                                <Label className="text-xs">
+                              <FieldContent>
+                                <FieldLabel className="text-xs">
                                   {copy.exportReplace}
-                                </Label>
-                                <p className="text-[11px] text-muted-foreground">
+                                </FieldLabel>
+                                <FieldDescription className="text-xs">
                                   {themeSlug
                                     ? copy.exportReplaceHint({
                                         theme: themeSlug
                                       })
                                     : copy.exportReplaceUnknown}
-                                </p>
-                              </div>
+                                </FieldDescription>
+                              </FieldContent>
                               {themeSlug && (
                                 <Button
                                   size="sm"
@@ -1204,7 +1229,7 @@ export function ThemeStudio({
                                 <pre className="overflow-x-auto rounded-md bg-muted p-2 font-mono text-[11px]">
                                   {`nx g dev-plugin:theme-write --from=~/Downloads/${folder}.theme.json`}
                                 </pre>
-                                <p className="text-[11px] text-muted-foreground">
+                                <p className="text-xs text-muted-foreground">
                                   <WithCode text={copy.exportReplaceAfter} />
                                 </p>
                               </>
