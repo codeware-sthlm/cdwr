@@ -1,7 +1,14 @@
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync
+} from 'fs';
 import process from 'process';
 
 import { SpawnError, spawn, spawnPty } from '@codeware/shared/util/misc';
+import { parse as parseToml } from 'smol-toml';
 import { Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ExecFlyOptions, Fly } from './fly.class';
@@ -24,13 +31,23 @@ import {
 import type { Config } from './types';
 
 vi.mock('console');
-vi.mock('fs', async () => ({
-  // Only mock `existsSync`, `mkdirSync` and `writeFileSync`
-  ...(await vi.importActual('fs')),
-  existsSync: vi.fn().mockReturnValue(true),
-  mkdirSync: vi.fn(),
-  writeFileSync: vi.fn()
-}));
+vi.mock('fs', async () => {
+  const actual = await vi.importActual<typeof import('fs')>('fs');
+  return {
+    // Only mock `appendFileSync`, `existsSync`, `mkdirSync` and `writeFileSync`,
+    // and `readFileSync` for a saved fly config, which holds a build section
+    ...actual,
+    appendFileSync: vi.fn(),
+    existsSync: vi.fn().mockReturnValue(true),
+    mkdirSync: vi.fn(),
+    readFileSync: vi.fn((path: string, options?: BufferEncoding) =>
+      /fly\..+\.toml$/.test(String(path))
+        ? "[build]\n  dockerfile = 'Dockerfile'\n"
+        : actual.readFileSync(path, options)
+    ),
+    writeFileSync: vi.fn()
+  };
+});
 vi.mock('os');
 vi.mock('@codeware/shared/util/misc', async () => ({
   // Only mock `spawn` function
@@ -71,7 +88,9 @@ describe('Fly', () => {
 
   const mockSpawn = vi.mocked(spawn);
   const mockSpawnPty = vi.mocked(spawnPty);
+  const mockAppendFileSync = vi.mocked(appendFileSync);
   const mockExistsSync = vi.mocked(existsSync);
+  const mockReadFileSync = vi.mocked(readFileSync);
   const mockMkdirSync = vi.mocked(mkdirSync);
   const mockWriteFileSync = vi.mocked(writeFileSync);
 
@@ -1840,6 +1859,168 @@ describe('Fly', () => {
         mockDefs.testConfig,
         '--yes'
       ]);
+    });
+
+    describe('remote config without a build section', () => {
+      const remoteConfigPath = `test/fly.${mockDefs.testApp}.toml`;
+
+      /** A saved remote config without a build section, as `config save` writes it */
+      const remoteWithoutBuild = `app = '${mockDefs.testApp}'\nprimary_region = 'arn'\n\n[http_service]\n  internal_port = 3000\n`;
+
+      /** Mock the saved remote config and the local build section */
+      const mockBuildSections = (
+        remoteToml: string,
+        local: Record<string, unknown> | undefined
+      ) => {
+        mockReadFileSync.mockReturnValueOnce(remoteToml);
+        setupFlyMocks([
+          {
+            cmdMatch: /deploy .* --build-only/,
+            resolveOrReject: 'resolve',
+            output: `registry.fly.io/${mockDefs.testApp}:deployment-1`
+          },
+          {
+            cmdMatch: /config show --config test\/fly\.toml/,
+            resolveOrReject: 'resolve',
+            output: JSON.stringify({
+              ...mockShowConfigResponse(mockDefs.testApp),
+              build: local
+            })
+          }
+        ]);
+      };
+
+      it.each([
+        { case: 'a build section', remoteToml: "[build]\n  image = 'x'\n" },
+        { case: 'an empty build table', remoteToml: '[build]\n' },
+        {
+          case: 'only build args',
+          remoteToml: "[build.args]\n  NODE_ENV = 'production'\n"
+        }
+      ])(
+        'should deploy with a remote config holding $case as it is',
+        async ({ remoteToml }) => {
+          mockBuildSections(remoteToml, { dockerfile: 'Dockerfile' });
+
+          const fly = new Fly(mockFlyConfig);
+          await fly.deploy({
+            app: mockDefs.testApp,
+            config: mockDefs.testConfig,
+            preferRemoteConfig: true
+          });
+
+          expect(mockAppendFileSync).not.toHaveBeenCalled();
+          assertSpawn('exact', [
+            'deploy',
+            '--app',
+            mockDefs.testApp,
+            '--config',
+            remoteConfigPath,
+            '--yes'
+          ]);
+        }
+      );
+
+      it('should copy the local build section to the remote config and deploy with it', async () => {
+        mockBuildSections(remoteWithoutBuild, {
+          dockerfile: 'apps/cms/Dockerfile',
+          build_target: 'runner',
+          args: { NODE_ENV: 'production', 'APP "NAME"': 'cms\ttab' }
+        });
+
+        const fly = new Fly(mockFlyConfig);
+        await fly.deploy({
+          app: mockDefs.testApp,
+          config: mockDefs.testConfig,
+          preferRemoteConfig: true
+        });
+
+        expect(mockAppendFileSync).toHaveBeenCalledWith(
+          remoteConfigPath,
+          expect.any(String)
+        );
+        const appended = String(mockAppendFileSync.mock.calls[0][1]);
+        expect(parseToml(`${remoteWithoutBuild}${appended}`)).toMatchObject({
+          app: mockDefs.testApp,
+          build: {
+            dockerfile: 'apps/cms/Dockerfile',
+            'build-target': 'runner',
+            args: { NODE_ENV: 'production', 'APP "NAME"': 'cms\ttab' }
+          }
+        });
+        assertSpawn('exact', [
+          'deploy',
+          '--app',
+          mockDefs.testApp,
+          '--config',
+          remoteConfigPath,
+          '--yes'
+        ]);
+      });
+
+      it('should copy the build section for a build only deploy', async () => {
+        mockBuildSections(remoteWithoutBuild, { dockerfile: 'Dockerfile' });
+
+        const fly = new Fly(mockFlyConfig);
+        await fly.deploy({
+          app: mockDefs.testApp,
+          config: mockDefs.testConfig,
+          preferRemoteConfig: true,
+          buildOnly: true
+        });
+
+        expect(mockAppendFileSync).toHaveBeenCalledWith(
+          remoteConfigPath,
+          '\n[build]\n  dockerfile = "Dockerfile"\n'
+        );
+        assertSpawn('some', [
+          'deploy',
+          '--config',
+          remoteConfigPath,
+          '--build-only'
+        ]);
+      });
+
+      it.each([
+        {
+          case: 'the local build section holds a list',
+          local: { builder: 'paketobuildpacks/builder', buildpacks: ['a'] }
+        },
+        {
+          case: 'the local build section holds an unknown key',
+          local: { dockerfile: 'Dockerfile', compressionLevel: '7' }
+        },
+        {
+          case: 'a local build value holds a raw DEL',
+          local: { dockerfile: 'Docker\u007ffile' }
+        },
+        {
+          case: 'the local config has no build section either',
+          local: undefined
+        }
+      ])(
+        'should deploy with the local config when $case',
+        async ({ local }) => {
+          mockBuildSections(remoteWithoutBuild, local);
+
+          const fly = new Fly(mockFlyConfig);
+          await fly.deploy({
+            app: mockDefs.testApp,
+            config: mockDefs.testConfig,
+            preferRemoteConfig: true
+          });
+
+          expect(mockAppendFileSync).not.toHaveBeenCalled();
+          assertSpawn('exact', [
+            'deploy',
+            '--app',
+            mockDefs.testApp,
+            '--config',
+            mockDefs.testConfig,
+            '--yes'
+          ]);
+        }
+      );
     });
   });
 
