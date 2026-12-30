@@ -22,6 +22,7 @@ import { hostName, sessionLabel } from '../view/labels';
 import { type Part, headline } from '../view/session';
 
 import { Gauge, Sparkline } from './charts';
+import { type DeskColumn, cells, heads } from './desk-table';
 import { IdLink, Inline, PrLink, Prn } from './links';
 import { Loading, Nothing } from './states';
 
@@ -560,46 +561,59 @@ const timerGroups = (m: Model): [string, TimerRow[]][] => {
 };
 
 // A container of its own, so the rows stack by the width it gets wherever it is drawn.
-// The Value and Source columns (`@max-xl:hidden`) show on a list wide enough for three columns;
+// The Value and Source columns hide below `xl` and show on a list wide enough for three columns;
 // on a narrower one they stack under What (`@xl:hidden`) instead
+export const timerColumns: DeskColumn<TimerRow>[] = [
+  {
+    key: 'what',
+    label: 'What',
+    cellClassName: 'align-top font-medium whitespace-normal',
+    cell: ([what, value, src]) => (
+      <>
+        {what}
+        {/* On a narrow list the row stacks: Value, then Source, under What */}
+        <div
+          className="font-mono text-xs font-normal @xl:hidden"
+          data-stack="value"
+        >
+          {value}
+        </div>
+        <div
+          className="text-xs font-normal text-muted-foreground @xl:hidden"
+          data-stack="source"
+        >
+          <Inline text={src} />
+        </div>
+      </>
+    )
+  },
+  {
+    key: 'value',
+    label: 'Value',
+    hideBelow: 'xl',
+    cellClassName: 'align-top font-mono text-xs whitespace-normal',
+    cell: ([, value]) => value
+  },
+  {
+    key: 'source',
+    label: 'Source',
+    hideBelow: 'xl',
+    cellClassName: 'align-top text-xs whitespace-normal text-muted-foreground',
+    cell: ([, , src]) => <Inline text={src} />
+  }
+];
+
 export const TimersBody = ({ m }: Pick<BodyProps, 'm'>) => (
   <div className="@container flex min-w-0 flex-col gap-3" data-timers>
     {timerGroups(m).map(([h, rows]) => (
       <Group title={h} key={h}>
         <Table label={h}>
           <TableHeader>
-            <TableRow>
-              <TableHead>What</TableHead>
-              <TableHead className="@max-xl:hidden">Value</TableHead>
-              <TableHead className="@max-xl:hidden">Source</TableHead>
-            </TableRow>
+            <TableRow>{heads(timerColumns)}</TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map(([what, value, src]) => (
-              <TableRow key={what}>
-                <TableCell className="align-top font-medium whitespace-normal">
-                  {what}
-                  {/* On a narrow list the row stacks: Value, then Source, under What */}
-                  <div
-                    className="font-mono text-xs font-normal @xl:hidden"
-                    data-stack="value"
-                  >
-                    {value}
-                  </div>
-                  <div
-                    className="text-xs font-normal text-muted-foreground @xl:hidden"
-                    data-stack="source"
-                  >
-                    <Inline text={src} />
-                  </div>
-                </TableCell>
-                <TableCell className="align-top font-mono text-xs whitespace-normal @max-xl:hidden">
-                  {value}
-                </TableCell>
-                <TableCell className="align-top text-xs whitespace-normal text-muted-foreground @max-xl:hidden">
-                  <Inline text={src} />
-                </TableCell>
-              </TableRow>
+            {rows.map((row) => (
+              <TableRow key={row[0]}>{cells(timerColumns, row)}</TableRow>
             ))}
           </TableBody>
         </Table>
