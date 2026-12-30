@@ -12,7 +12,6 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow
 } from '@codeware/shared/ui/shadcn/components/table';
@@ -53,6 +52,7 @@ import {
 import type { WaitRow } from '../view/waiting';
 
 import { CopyCommand, type OnCopy, TicketIds } from './copy-command';
+import { type DeskColumn, cells, heads } from './desk-table';
 import { PaneList, PaneRow } from './detail-pane';
 import { DismissedGaps } from './gaps';
 import { NeedsFocus } from './needs-focus';
@@ -155,18 +155,197 @@ const Filters = ({
   </div>
 );
 
+/** A row with the buttons its cells share, worked out once */
+type QueueCellRow = {
+  r: QueueRow;
+  buttons: ReturnType<typeof rowButtons> | null;
+};
+
+type QueueColumn = DeskColumn<QueueCellRow> & {
+  /** The tab flag that shows the column; none shows it always */
+  when?: 'table' | 'actions';
+};
+
 /**
- * The columns that give way when the list is narrow, by the list's own width: a phone, or a
- * pane open beside it. Status goes last, on a phone, so the title keeps its room beside the
- * buttons; Ticket, Title and the buttons always stay
+ * The columns of the queue table, the tab's own among them. The ones that give way when the
+ * list is narrow hide by the list's own width: a phone, or a pane open beside it. Status goes
+ * last, on a phone, so the title keeps its room beside the buttons; Ticket, Title and the
+ * buttons always stay
  */
-export const HIDE = {
-  host: '@max-4xl:hidden',
-  waits: '@max-3xl:hidden',
-  age: '@max-3xl:hidden',
-  pr: '@max-xl:hidden',
-  status: '@max-sm:hidden'
-} as const;
+export const queueColumns = ({
+  m,
+  table,
+  actions,
+  onSelect,
+  onPrs,
+  onPress,
+  onCopy
+}: {
+  m: Model;
+  /** The tab is On the table's: it shows what a row waits on, and links its PR to Open PRs when that tab lists it */
+  table: boolean;
+  actions: boolean;
+  onSelect: (ticket: string) => void;
+  onPrs: (ticket: string) => void;
+  onPress: (press: Press) => void;
+  onCopy: OnCopy;
+}): DeskColumn<QueueCellRow>[] => {
+  const all: QueueColumn[] = [
+    {
+      key: 'ticket',
+      label: 'Ticket',
+      cellClassName: 'font-mono font-semibold',
+      cell: ({ r }) => r.ticket
+    },
+    {
+      key: 'title',
+      label: 'Title',
+      // The minimum sits on the cell: max-w-0 drops a child's minimum and the title spills into Status
+      cellClassName: 'w-full max-w-0 min-w-32',
+      cell: ({ r, buttons }) => {
+        const settled = r.needs?.settled ?? null;
+        return (
+          <>
+            <div className="truncate">{r.title}</div>
+            {r.parents ? (
+              <div className="truncate text-xs text-muted-foreground">
+                under{' '}
+                {r.parents.map((p, i) => (
+                  <span key={p}>
+                    {i > 0 ? ' › ' : null}
+                    <button
+                      type="button"
+                      className="font-mono hover:underline"
+                      aria-label={`Open ${p}, a parent of ${r.ticket}`}
+                      onClick={(e) => {
+                        // The link opens the parent, not the row
+                        e.stopPropagation();
+                        onSelect(p);
+                      }}
+                    >
+                      {p}
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            {settled !== null || r.needs?.sub ? (
+              <div className="truncate text-xs text-muted-foreground">
+                {settled ?? r.needs?.sub}
+              </div>
+            ) : null}
+            {r.needs?.gap?.command || r.needs?.kind === 'cleanup' ? (
+              // The command and the ids are the row's own controls: a click on them does not select it
+              <div
+                className="flex flex-col items-start gap-1 py-0.5"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {r.needs.gap?.command ? (
+                  <CopyCommand command={r.needs.gap.command} onCopy={onCopy} />
+                ) : null}
+                {r.needs.kind === 'cleanup' && r.needs.gap ? (
+                  <TicketIds
+                    tickets={r.needs.gap.tickets}
+                    onTicket={onSelect}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+            {buttons?.note ? (
+              <div
+                className="truncate text-xs text-muted-foreground"
+                role="status"
+              >
+                {buttons.note}
+              </div>
+            ) : null}
+          </>
+        );
+      }
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      hideBelow: 'sm',
+      cell: ({ r }) => (
+        <StatusBadge tone={r.status.tone}>{r.status.label}</StatusBadge>
+      )
+    },
+    {
+      key: 'waits',
+      label: 'Waits on',
+      when: 'table',
+      hideBelow: '3xl',
+      cellClassName: 'text-xs text-muted-foreground',
+      cell: ({ r }) => r.waits ?? NONE
+    },
+    {
+      key: 'pr',
+      label: 'PR',
+      hideBelow: 'xl',
+      cell: ({ r }) =>
+        r.pr && table && m.slots.some((x) => x.ticket === r.ticket) ? (
+          <button
+            type="button"
+            className="hover:underline"
+            aria-label={`Open PR ${r.pr.number} of ${r.ticket}`}
+            onClick={(e) => {
+              // The link does not select the row
+              e.stopPropagation();
+              onPrs(r.ticket);
+            }}
+          >
+            <PrMark number={r.pr.number} tone={r.pr.tone} />
+          </button>
+        ) : r.pr ? (
+          <PrMark number={r.pr.number} tone={r.pr.tone} />
+        ) : (
+          <span className="text-muted-foreground">{NONE}</span>
+        )
+    },
+    {
+      key: 'host',
+      label: 'Host',
+      hideBelow: '4xl',
+      cellClassName: 'text-xs text-muted-foreground',
+      cell: ({ r }) => r.host ?? NONE
+    },
+    {
+      key: 'age',
+      label: 'Age',
+      hideBelow: '3xl',
+      cellClassName: 'font-mono text-xs text-muted-foreground',
+      cell: ({ r }) => (r.ageMs === null ? NONE : shortAge(r.ageMs / 6e4))
+    },
+    {
+      key: 'actions',
+      label: <span className="sr-only">Actions</span>,
+      when: 'actions',
+      headClassName: 'text-right',
+      // As narrow as its buttons, never narrower
+      cellClassName: 'w-px',
+      // The row's own buttons do not select it
+      cellProps: ({ r, buttons }) =>
+        r.needs?.settled == null && buttons && r.needs
+          ? { onClick: (e) => e.stopPropagation() }
+          : {},
+      cell: ({ r, buttons }) =>
+        r.needs?.settled == null && buttons && r.needs ? (
+          <div className="flex items-center justify-end gap-2">
+            <PressButton
+              button={buttons.primary}
+              primary={buttons.emphasis}
+              onPress={onPress}
+            />
+            <RowMenu ticket={r.ticket} menu={buttons.menu} onPress={onPress} />
+          </div>
+        ) : null
+    }
+  ];
+  return all.filter(
+    (c) => c.when === undefined || (c.when === 'table' ? table : actions)
+  );
+};
 
 const Row = ({
   r,
@@ -175,11 +354,8 @@ const Row = ({
   now,
   selected,
   first,
-  table,
-  onSelect,
-  onPrs,
-  onPress,
-  onCopy
+  columns,
+  onSelect
 }: {
   r: QueueRow;
   m: Model;
@@ -188,12 +364,8 @@ const Row = ({
   selected: boolean;
   /** The first row of its ticket in the table, which carries the id that focus returns to */
   first: boolean;
-  /** The row is On the table's: it shows what it waits on, and links its PR to Open PRs when that tab lists it */
-  table: boolean;
+  columns: readonly DeskColumn<QueueCellRow>[];
   onSelect: (ticket: string) => void;
-  onPrs: (ticket: string) => void;
-  onPress: (press: Press) => void;
-  onCopy: OnCopy;
 }) => {
   const buttons = r.needs ? rowButtons(m, state, r.needs, now.getTime()) : null;
   const settled = r.needs?.settled ?? null;
@@ -219,108 +391,7 @@ const Row = ({
       onClick={() => onSelect(r.ticket)}
       onKeyDown={key}
     >
-      <TableCell className="font-mono font-semibold">{r.ticket}</TableCell>
-      {/* The minimum sits on the cell: max-w-0 drops a child's minimum and the title spills into Status */}
-      <TableCell className="w-full max-w-0 min-w-32">
-        <div className="truncate">{r.title}</div>
-        {r.parents ? (
-          <div className="truncate text-xs text-muted-foreground">
-            under{' '}
-            {r.parents.map((p, i) => (
-              <span key={p}>
-                {i > 0 ? ' › ' : null}
-                <button
-                  type="button"
-                  className="font-mono hover:underline"
-                  aria-label={`Open ${p}, a parent of ${r.ticket}`}
-                  onClick={(e) => {
-                    // The link opens the parent, not the row
-                    e.stopPropagation();
-                    onSelect(p);
-                  }}
-                >
-                  {p}
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : null}
-        {settled !== null || r.needs?.sub ? (
-          <div className="truncate text-xs text-muted-foreground">
-            {settled ?? r.needs?.sub}
-          </div>
-        ) : null}
-        {r.needs?.gap?.command || r.needs?.kind === 'cleanup' ? (
-          // The command and the ids are the row's own controls: a click on them does not select it
-          <div
-            className="flex flex-col items-start gap-1 py-0.5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {r.needs.gap?.command ? (
-              <CopyCommand command={r.needs.gap.command} onCopy={onCopy} />
-            ) : null}
-            {r.needs.kind === 'cleanup' && r.needs.gap ? (
-              <TicketIds tickets={r.needs.gap.tickets} onTicket={onSelect} />
-            ) : null}
-          </div>
-        ) : null}
-        {buttons?.note ? (
-          <div className="truncate text-xs text-muted-foreground" role="status">
-            {buttons.note}
-          </div>
-        ) : null}
-      </TableCell>
-      <TableCell className={HIDE.status}>
-        <StatusBadge tone={r.status.tone}>{r.status.label}</StatusBadge>
-      </TableCell>
-      {table ? (
-        <TableCell className={`text-xs text-muted-foreground ${HIDE.waits}`}>
-          {r.waits ?? NONE}
-        </TableCell>
-      ) : null}
-      <TableCell className={HIDE.pr}>
-        {r.pr && table && m.slots.some((x) => x.ticket === r.ticket) ? (
-          <button
-            type="button"
-            className="hover:underline"
-            aria-label={`Open PR ${r.pr.number} of ${r.ticket}`}
-            onClick={(e) => {
-              // The link does not select the row
-              e.stopPropagation();
-              onPrs(r.ticket);
-            }}
-          >
-            <PrMark number={r.pr.number} tone={r.pr.tone} />
-          </button>
-        ) : r.pr ? (
-          <PrMark number={r.pr.number} tone={r.pr.tone} />
-        ) : (
-          <span className="text-muted-foreground">{NONE}</span>
-        )}
-      </TableCell>
-      <TableCell className={`text-xs text-muted-foreground ${HIDE.host}`}>
-        {r.host ?? NONE}
-      </TableCell>
-      <TableCell
-        className={`font-mono text-xs text-muted-foreground ${HIDE.age}`}
-      >
-        {r.ageMs === null ? NONE : shortAge(r.ageMs / 6e4)}
-      </TableCell>
-      {settled !== null ? (
-        <TableCell className="w-px" />
-      ) : buttons && r.needs ? (
-        // The row's own buttons do not select it; the cell is as narrow as its buttons, never narrower
-        <TableCell className="w-px" onClick={(e) => e.stopPropagation()}>
-          <div className="flex items-center justify-end gap-2">
-            <PressButton
-              button={buttons.primary}
-              primary={buttons.emphasis}
-              onPress={onPress}
-            />
-            <RowMenu ticket={r.ticket} menu={buttons.menu} onPress={onPress} />
-          </div>
-        </TableCell>
-      ) : null}
+      {cells(columns, { r, buttons })}
     </TableRow>
   );
 };
@@ -359,7 +430,15 @@ const TabTable = ({
   const loading = needsView(tab) ? !m.runs : !bucketsLoaded(state.data);
   const actions = tab === 'needs';
   const table = tab === 'table';
-  const columns = 6 + (table ? 1 : 0) + (actions ? 1 : 0);
+  const columns = queueColumns({
+    m,
+    table,
+    actions,
+    onSelect,
+    onPrs,
+    onPress,
+    onCopy
+  });
   // A settled row waits on the agent, so the deck has nothing to ask on it
   const focusRows = shown.flatMap((r) =>
     r.needs && r.needs.settled === null ? [r.needs] : []
@@ -412,22 +491,7 @@ const TabTable = ({
           ) : shown.length ? (
             <Table label={QUEUE_TAB_TITLE[tab]}>
               <TableHeader>
-                <TableRow>
-                  <TableHead>Ticket</TableHead>
-                  <TableHead>Title</TableHead>
-                  <TableHead className={HIDE.status}>Status</TableHead>
-                  {table ? (
-                    <TableHead className={HIDE.waits}>Waits on</TableHead>
-                  ) : null}
-                  <TableHead className={HIDE.pr}>PR</TableHead>
-                  <TableHead className={HIDE.host}>Host</TableHead>
-                  <TableHead className={HIDE.age}>Age</TableHead>
-                  {actions ? (
-                    <TableHead className="text-right">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  ) : null}
-                </TableRow>
+                <TableRow>{heads(columns)}</TableRow>
               </TableHeader>
               <TableBody>
                 {shown.map((r, n) => (
@@ -438,7 +502,7 @@ const TabTable = ({
                         className="bg-muted/40 hover:bg-muted/40"
                       >
                         <TableCell
-                          colSpan={columns}
+                          colSpan={columns.length}
                           className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
                         >
                           {TABLE_GROUP_TEXT[r.group]}
@@ -454,11 +518,8 @@ const TabTable = ({
                       first={
                         shown.findIndex((x) => x.ticket === r.ticket) === n
                       }
-                      table={table}
+                      columns={columns}
                       onSelect={onSelect}
-                      onPrs={onPrs}
-                      onPress={onPress}
-                      onCopy={onCopy}
                     />
                   </Fragment>
                 ))}

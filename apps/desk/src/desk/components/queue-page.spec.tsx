@@ -8,13 +8,14 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { model } from '../model';
+import { type Model, model } from '../model';
 import type { DeskState, QueueTab } from '../state';
 import type { QueueTreeNode } from '../types';
 import { NOW, filled, gap, runs, view, waitsOf } from '../view/fixtures';
 
 import { stubDom } from './dom-stubs';
-import { HIDE, QueuePage } from './queue-page';
+import { HIDE_BELOW } from './hide-below';
+import { QueuePage, queueColumns } from './queue-page';
 
 beforeEach(() => stubDom());
 
@@ -234,15 +235,38 @@ describe('QueuePage table', () => {
     expect(container.querySelector('table')?.closest('.\\@container')).not.toBe(
       null
     );
+    const noop = vi.fn();
+    const columns = queueColumns({
+      m: { slots: [] } as unknown as Model,
+      table: true,
+      actions: true,
+      onSelect: noop,
+      onPrs: noop,
+      onPress: noop,
+      onCopy: noop
+    });
+    expect(
+      columns.map((c) => [
+        typeof c.label === 'string' ? c.label : c.key,
+        c.hideBelow
+      ])
+    ).toEqual([
+      ['Ticket', undefined],
+      ['Title', undefined],
+      ['Status', 'sm'],
+      ['Waits on', '3xl'],
+      ['PR', 'xl'],
+      ['Host', '4xl'],
+      ['Age', '3xl'],
+      ['actions', undefined]
+    ]);
     const head = (name: string) =>
       [...container.querySelectorAll('thead th')].find(
         (h) => h.textContent === name
       );
-    expect(head('Host')?.className).toContain(HIDE.host);
-    expect(head('Waits on')?.className).toContain(HIDE.waits);
-    expect(head('Age')?.className).toContain(HIDE.age);
-    expect(head('PR')?.className).toContain(HIDE.pr);
-    expect(head('Status')?.className).toContain(HIDE.status);
+    for (const c of columns)
+      if (typeof c.label === 'string' && c.hideBelow)
+        expect(head(c.label)?.className).toContain(HIDE_BELOW[c.hideBelow]);
     for (const name of ['Ticket', 'Title'])
       expect(head(name)?.className).not.toContain('@max-');
     expect(rowOf(container, 'COD-3')?.cells[1].className).toContain('min-w-32');
