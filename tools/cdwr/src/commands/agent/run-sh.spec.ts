@@ -4713,6 +4713,7 @@ describe('run.sh watch_prs', () => {
       'mark_merged() { print -r -- "$*" >> "$ROOT/relabels"; }',
       // The drops have their own spec
       'drop_pass() { :; }',
+      'rerun_answer_pass() { :; }',
       // The area events: one JSON line per call
       'area_event() { print -r -- "$1" >> "$ROOT/area-events"; [[ ! -f "$ROOT/area-fail" ]]; }',
       'area_remember() { print -r -- "$*" >> "$ROOT/area-remembered"; }',
@@ -7083,6 +7084,165 @@ describe('run.sh audit', () => {
     expect(SCRIPT).toMatch(
       /jq -e '\.truncated == true' >\/dev\/null 2>&1 <<<"\$wide" && keep_dismissals=true\n {4}else\n {6}keep_dismissals=true/
     );
+  });
+});
+
+// A desk Rerun answers a gate:rerun gate after the watch (DESK.md, Rerun)
+describe('run.sh rerun_answer_pass', () => {
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  const AQ_DIR = fileURLToPath(
+    new URL('../../../agent-queue', import.meta.url)
+  );
+  const APP = 'bbbb4a33-e052-486e-8e0f-d3abb5c5c841';
+  const PERSON = 'c467d1e2-0000-4000-8000-000000000001';
+  requireTools('zsh', 'jq');
+  let home: string;
+
+  const gate = (
+    kind: string,
+    extra: unknown[] = [],
+    parent: { id: string } | null = null,
+    lead = ''
+  ) => ({
+    id: 'uuid-7',
+    identifier: 'COD-7',
+    state: { type: 'started' },
+    labels: { nodes: [{ id: 'l-input', name: 'agent:needs-input' }] },
+    comments: {
+      nodes: [
+        {
+          id: 'c-gate',
+          body: `${lead}**Agent needs input** \`gate:${kind}\`: may I rerun?\n\n1. Rerun (recommended)`,
+          createdAt: '2026-12-30T10:00:00Z',
+          user: { id: APP },
+          parent
+        },
+        ...extra
+      ]
+    }
+  });
+  const queued = {
+    ticket: 'COD-7',
+    pr: '42',
+    actor: 'hakan',
+    told: 'run 11: HTTP 201, attempt 1→2'
+  };
+
+  const pass = (
+    nodes: unknown[],
+    opts: { fail?: boolean; lines?: number } = {}
+  ) => {
+    writeFileSync(
+      join(home, 'rerun-answers'),
+      (JSON.stringify(queued) + '\n').repeat(opts.lines ?? 1)
+    );
+    if (opts.fail) writeFileSync(join(home, 'fail-reply'), '');
+    const script = [
+      `HOME_DIR="${home}"; RERUN_ANSWERS="${home}/rerun-answers"; DROP_REPLY=REPLY`,
+      `note() { print -r -- "$*" >> "${home}/notes"; }`,
+      `watch() { jq -L "${AQ_DIR}" "$@"; }`,
+      'linear() {',
+      `  print -r -- "$2" >> "${home}/calls"`,
+      `  [[ -e "${home}/fail-reply" ]] && print '{}' || print -r -- '{"data":{"commentCreate":{"success":true}}}'`,
+      '}',
+      fn('drop_answer'),
+      fn('rerun_answer_pass'),
+      `rerun_answer_pass '${JSON.stringify(nodes).replace(/'/g, "'\\''")}'`
+    ].join('\n');
+    const result = spawnSync('zsh', ['-c', script], {
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'] ?? '', HOME: home }
+    });
+    const lines = (name: string) =>
+      existsSync(join(home, name))
+        ? readFileSync(join(home, name), 'utf8').trim().split('\n')
+        : [];
+    return {
+      stderr: result.stderr,
+      calls: lines('calls').map(
+        (l) => JSON.parse(l) as Record<string, unknown>
+      ),
+      left: lines('rerun-answers'),
+      notes: lines('notes')
+    };
+  };
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'rerun-answer-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  it('answers a gate:rerun gate in its thread and clears the queue', () => {
+    const r = pass([gate('rerun')]);
+    expect(r.stderr).toBe('');
+    expect(r.calls).toEqual([
+      {
+        id: 'uuid-7',
+        parent: 'c-gate',
+        body: '**Agent: reran on the desk** hakan reran the failed checks on PR 42 from the desk: run 11: HTTP 201, attempt 1→2. This answers the gate with 1.'
+      }
+    ]);
+    expect(r.left).toEqual([]);
+    expect(r.notes).toEqual(['rerun answer: COD-7 gate:rerun answered']);
+  });
+
+  it('answers a ticket once when it was rerun twice in the tick', () => {
+    const r = pass([gate('rerun')], { lines: 2 });
+    expect(r.calls).toHaveLength(1);
+    expect(r.left).toEqual([]);
+  });
+
+  it('reads the tag of a gate whose body starts with a blank line', () => {
+    expect(pass([gate('rerun', [], null, '\n')]).calls).toHaveLength(1);
+  });
+
+  it('replies in the thread of a gate that is itself a reply', () => {
+    const n = gate('rerun', [], { id: 'c-top' });
+    expect(pass([n]).calls[0]?.['parent']).toBe('c-top');
+  });
+
+  it.each([
+    ['another gate kind', [gate('question')]],
+    [
+      'a gate already answered',
+      [
+        gate('rerun', [
+          {
+            id: 'c-1',
+            body: '1',
+            createdAt: '2026-12-30T11:00:00Z',
+            user: { id: PERSON },
+            parent: { id: 'c-gate' }
+          }
+        ])
+      ]
+    ],
+    ['a ticket no longer watched', []],
+    [
+      'a ticket no longer waiting',
+      [
+        {
+          ...gate('rerun'),
+          labels: { nodes: [{ id: 'l-w', name: 'agent:working' }] }
+        }
+      ]
+    ]
+  ])('posts nothing for %s and drops the line', (_n, nodes) => {
+    const r = pass(nodes);
+    expect(r.calls).toEqual([]);
+    expect(r.left).toEqual([]);
+    expect(r.notes).toEqual([
+      'rerun answer: COD-7 has no unanswered gate:rerun, nothing posted'
+    ]);
+  });
+
+  it('keeps the line when Linear refuses the reply', () => {
+    const r = pass([gate('rerun')], { fail: true });
+    expect(r.calls).toHaveLength(1);
+    expect(r.left.map((l) => JSON.parse(l))).toEqual([queued]);
   });
 });
 
@@ -10977,7 +11137,7 @@ describe('run.sh apply_commands', () => {
     }
     const script = [
       ...(opts.strict ? ['set -euo pipefail'] : []),
-      `HOME_DIR="${home}"; check=${opts.check ?? false}; DESK_STALE_SECS=7200`,
+      `HOME_DIR="${home}"; check=${opts.check ?? false}; DESK_STALE_SECS=7200; RERUN_ANSWERS="${home}/rerun-answers"`,
       `telemetry_on() { ${opts.telemetry === false ? 'return 1' : 'return 0'}; }`,
       'telemetry_host() { print nuc; }',
       `supabase_select() { print -r -- "$*" >> "${t('select')}"; cat "${home}/rows.json"; }`,
@@ -11423,6 +11583,29 @@ describe('run.sh apply_commands', () => {
         'desk command 1 (rerun): act exited 0: run 11: HTTP 201, attempt 1→2',
         'desk command 1 (rerun): applied (run 11: HTTP 201, attempt 1→2)'
       ]);
+    });
+
+    it('queues the answer of a rerun that started for rerun_answer_pass', () => {
+      apply([{ id: 1, kind: 'rerun', args: pr }], {
+        strict: true,
+        stubs: rerunStubs(created)
+      });
+      expect(JSON.parse(file('rerun-answers') ?? 'null')).toEqual({
+        ticket: 'COD-7',
+        pr: '42',
+        actor: 'mac',
+        told: 'run 11: HTTP 201, attempt 1→2'
+      });
+    });
+
+    it.each([
+      ['refused', 'print -r -- "GitHub refused"; return 1'],
+      ['silent', 'return 0']
+    ])('queues no answer for a %s rerun', (_n, act) => {
+      apply([{ id: 1, kind: 'rerun', args: pr }], {
+        stubs: stubs('ok 11', act)
+      });
+      expect(file('rerun-answers')).toBeNull();
     });
 
     it('refuses a rerun GitHub accepted when the run did not start', () => {
