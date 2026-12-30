@@ -523,6 +523,23 @@ describe('activityOf and hashOfActivity', () => {
     expect(hashOfActivity({ tab: 'notices', ticket: null })).toBe(
       '/activity/notices'
     );
+    expect(hashOfActivity({ tab: 'night', ticket: null })).toBe(
+      '/activity/night'
+    );
+    expect(hashOfActivity({ tab: 'night', ticket: 'COD-7' })).toBe(
+      '/activity/night/COD-7'
+    );
+  });
+
+  it('reads the night hashes', () => {
+    expect(activityOf('/activity/night')).toEqual({
+      tab: 'night',
+      ticket: null
+    });
+    expect(activityOf('/activity/night/COD-7')).toEqual({
+      tab: 'night',
+      ticket: 'COD-7'
+    });
   });
 
   it('opens the older sheet hashes as tabs', () => {
