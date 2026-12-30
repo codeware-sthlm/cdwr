@@ -144,7 +144,8 @@ const pages: CollectionConfig<'pages'> = {
                   sv: 'Bygg din sida genom att lägga till det innehåll du behöver. Välj t.ex. "Innehåll" för att skapa en eller flera kolumner. Skriv sedan i texteditorn och lägg till fler block om det behövs i varje kolumn.'
                 },
                 disableListColumn: true,
-                initCollapsed: true
+                // An unsaved page has no collapse preferences, so each autosave rebuild would fall back to this and collapse every block
+                initCollapsed: false
               }
             }
           ]
