@@ -178,6 +178,8 @@ The scheduler acts only on a PR that its `watch.json` already holds for that tic
 
 The desk greys the buttons out by the same rules, read from `queue_state.watch`.
 
+A review row with a step before the merge, an open blocker or a wait offers no Merge on either device: the desktop Needs you row offers Open, and the phone card keeps its own state (Steps before merge or Blocked with Open in Linear; a waiting PR as before, with no Merge). Both decide through `mergesNow` in `apps/desk/src/desk/view/waiting.ts`, so a new condition lands on both.
+
 A `merge` adds the PR to main's merge queue (`enqueuePullRequest` with the head it checked), so it ends like a merge on GitHub: the watch sees it merged and the hand-offs stay.
 
 A `copilot` asks for `copilot-pull-request-reviewer[bot]` and reads the PR back. When the app is refused, or GitHub takes the request without adding Copilot (the app has no Copilot seat), it tries again with `AGENT_COPILOT_TOKEN`, a fine-grained token of Håkan's on `cdwr` with pull requests read and write, from the environment or `tools/cdwr/.env`.
