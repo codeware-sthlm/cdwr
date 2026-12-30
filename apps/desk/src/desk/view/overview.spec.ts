@@ -800,6 +800,28 @@ describe('deploysWidget', () => {
     );
   });
 
+  it('is unknown, not green, with the runs loaded and the tenants not', () => {
+    const loading = { kind: 'loading' } as const;
+    expect(deploysWidget([], [], read, loading, NOW)).toMatchObject({
+      tone: 'unknown',
+      headline: 'No data'
+    });
+  });
+
+  it('still shows a broken host loop while the tenants are not loaded', () => {
+    const w = deploysWidget(
+      [loop({ group: 'broken' })],
+      [],
+      read,
+      { kind: 'loading' },
+      NOW
+    );
+    expect(w).toMatchObject({
+      tone: 'bad',
+      headline: 'Desk image rolled back'
+    });
+  });
+
   it('keeps the same facts in every state', () => {
     const states = [
       of(),

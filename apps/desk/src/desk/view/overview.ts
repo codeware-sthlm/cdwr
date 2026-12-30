@@ -467,6 +467,8 @@ export const deploysWidget = (
         ? `${motion.pr === undefined ? 'on main' : `PR #${motion.pr} merged`} · ${elapsed(now.getTime() - motion.since)}`
         : 'the new image is being checked'
     };
+  // Without the tenants view the site loops are empty, which is not the same as all deployed
+  if (!ready(view)) return unknown('deploys', DEPLOYS_LABELS, 'No data');
   return {
     ...base,
     action: null,
