@@ -10,7 +10,6 @@ import {
 } from '@codeware/shared/ui/shadcn/components/table';
 import type { ReviewFinding } from '@codeware/shared/util/agent-review';
 import { cn } from '@codeware/shared/util/ui';
-import { cva } from 'class-variance-authority';
 import { CircleAlert } from 'lucide-react';
 import {
   type ReactNode,
@@ -53,6 +52,7 @@ import {
 import { openFlowReviewFindings } from '../view/review';
 
 import { PAD, Tip, barPath, centre, frame, tipLeft, useWidth } from './charts';
+import { Swatch, fill, tint } from './flow-tint';
 import { FindingChip } from './review';
 import { Mark, card, headline } from './state-widget';
 import { Loading, Nothing } from './states';
@@ -70,40 +70,6 @@ type Props = {
   /** Dismisses a finding by id, as the review's findings are */
   onDismiss: (finding: string, note: string) => void;
 };
-
-// The phase groups' colours: queued is the desk's off grey, the rest its role colours and the merging violet
-const tint = cva('', {
-  variants: {
-    group: {
-      queued: 'bg-off',
-      working: 'bg-planning',
-      waiting: 'bg-orchestrating',
-      review: 'bg-implementing',
-      merging: 'bg-merging'
-    }
-  }
-});
-
-const fill = cva('', {
-  variants: {
-    group: {
-      queued: 'fill-off',
-      working: 'fill-planning',
-      waiting: 'fill-orchestrating',
-      review: 'fill-implementing',
-      merging: 'fill-merging'
-    }
-  }
-});
-
-const Swatch = ({ group }: { group: FlowGroup }) => (
-  <i
-    className={cn(
-      'inline-block size-2.5 flex-none rounded-xs',
-      tint({ group })
-    )}
-  />
-);
 
 /** What the colours mean; the extras are the timeline's */
 const Legend = ({
