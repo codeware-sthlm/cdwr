@@ -368,6 +368,8 @@ export type WatchEntry = {
   anyApprover?: boolean;
   /** When the host last wrote the entry, ISO; null without one */
   at: string | null;
+  /** When GitHub merged the PR, ISO; missing before the merge or when unread */
+  mergedAt?: string;
   /** Where the merge commit is live, on a merged entry the scheduler has read; missing otherwise */
   live?: LiveState;
   /** The apply list taken at the merge; missing before the merge or without a list */

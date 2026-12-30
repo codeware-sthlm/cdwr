@@ -1370,8 +1370,14 @@ const parseWatchApply = (json: unknown): WatchApply | undefined => {
   };
 };
 
-/** A watch entry's `autoMerge` as far as the merge queue's refusal goes; undefined without one */
-const parseMergeQueue = (json: unknown): WatchMergeQueue | undefined => {
+/**
+ * A watch entry's `autoMerge` as far as the merge queue's refusal goes; undefined without one. A held
+ * drop's time is the entry's `removedAt`: `removed` keeps only the retry's
+ */
+const parseMergeQueue = (
+  json: unknown,
+  removedAt: unknown
+): WatchMergeQueue | undefined => {
   if (typeof json !== 'object' || json === null || Array.isArray(json))
     return undefined;
   const a: Record<string, unknown> = { ...json };
@@ -1383,14 +1389,14 @@ const parseMergeQueue = (json: unknown): WatchMergeQueue | undefined => {
   if (!removed && !held?.startsWith('merge queue refused')) return undefined;
   return {
     reason: text(removed?.reason) ?? held ?? 'no reason given',
-    at: isoTime(removed?.at),
+    at: (held ? isoTime(removedAt) : null) ?? isoTime(removed?.at),
     held
   };
 };
 
 /**
  * A host's watch.json by ticket. An entry without a PR number or a known state is dropped alone;
- * a field of the wrong type reads as missing, and older entries lack `ci`, `threads`, `copilot`, `draft`, `mergeable`, `reviewNeeded`, `reviewPaths`, `reviewWhy`, `reviewDismissed`, `anyApprover`, `live`, `apply` and `autoMerge`.
+ * a field of the wrong type reads as missing, and older entries lack `ci`, `threads`, `copilot`, `draft`, `mergeable`, `reviewNeeded`, `reviewPaths`, `reviewWhy`, `reviewDismissed`, `anyApprover`, `live`, `apply`, `autoMerge` and `mergedAt`.
  */
 export const parseWatch = (json: unknown): Map<string, WatchEntry> => {
   const entries = new Map<string, WatchEntry>();
@@ -1404,7 +1410,8 @@ export const parseWatch = (json: unknown): Map<string, WatchEntry> => {
     if (pr === null || state === undefined) continue;
     const live = parseLive(e.live);
     const apply = parseWatchApply(e.apply);
-    const mergeQueue = parseMergeQueue(e.autoMerge);
+    const mergeQueue = parseMergeQueue(e.autoMerge, e.removedAt);
+    const mergedAt = isoTime(e.mergedAt);
     entries.set(ticket, {
       pr,
       state,
@@ -1423,6 +1430,7 @@ export const parseWatch = (json: unknown): Map<string, WatchEntry> => {
         ? e.reviewPaths.filter((x): x is string => typeof x === 'string')
         : null,
       at: typeof e.at === 'string' ? e.at : null,
+      ...(mergedAt ? { mergedAt } : {}),
       ...(live ? { live } : {}),
       ...(apply ? { apply } : {}),
       ...(mergeQueue ? { mergeQueue } : {})

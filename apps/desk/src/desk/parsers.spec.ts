@@ -2350,6 +2350,35 @@ describe('parseWatch', () => {
       });
     });
 
+    it("dates a held drop by the entry's removedAt, not the retry's", () => {
+      const entry = parseWatch({
+        'COD-1': {
+          ...full,
+          removedAt: '2026-12-29T14:00:00Z',
+          autoMerge: {
+            tries: 2,
+            removed: { at: '2026-12-29T12:00:00Z', reason: 'checks failed' },
+            held: 'merge queue refused twice'
+          }
+        }
+      }).get('COD-1');
+      expect(entry?.mergeQueue?.at).toBe('2026-12-29T14:00:00Z');
+    });
+
+    it('dates a retry by its removal', () => {
+      const entry = parseWatch({
+        'COD-1': {
+          ...full,
+          removedAt: '2026-12-29T14:00:00Z',
+          autoMerge: {
+            tries: 1,
+            removed: { at: '2026-12-29T12:00:00Z', reason: 'checks failed' }
+          }
+        }
+      }).get('COD-1');
+      expect(entry?.mergeQueue?.at).toBe('2026-12-29T12:00:00Z');
+    });
+
     it('reads a hold without a removal by its words', () => {
       expect(
         read({ held: 'merge queue refused: ruleset' })?.mergeQueue
