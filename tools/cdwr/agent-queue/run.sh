@@ -25,6 +25,13 @@ SUGGEST_BUDGET_USD="${AGENT_QUEUE_SUGGEST_BUDGET_USD:-10}"
 SUGGEST_HOUR="${AGENT_QUEUE_SUGGEST_HOUR:-6}"
 # Days between suggest sessions; 0 switches the feature off.
 SUGGEST_DAYS="${AGENT_QUEUE_SUGGEST_DAYS:-1}"
+# Open ideas the suggest session tops each lane up to; 0 switches a lane off, and all four 0 the feature.
+SUGGEST_DESK="${AGENT_QUEUE_SUGGEST_DESK:-5}"
+SUGGEST_ADMIN="${AGENT_QUEUE_SUGGEST_ADMIN:-5}"
+SUGGEST_SITE="${AGENT_QUEUE_SUGGEST_SITE:-5}"
+SUGGEST_CODE="${AGENT_QUEUE_SUGGEST_CODE:-5}"
+# Most ideas one suggest session is told to make, shared over the lanes emptiest first.
+SUGGEST_PER_RUN="${AGENT_QUEUE_SUGGEST_PER_RUN:-8}"
 # Budget for the weekly devlog session, same reading as above.
 DEVLOG_BUDGET_USD="${AGENT_QUEUE_DEVLOG_BUDGET_USD:-5}"
 # Days between devlog sessions; 0 switches the feature off. It starts after SUGGEST_HOUR too.
@@ -3380,7 +3387,7 @@ if [[ -z "$ready" ]]; then
   if [[ "$triage" == due* ]]; then triage_run "${triage#due }"; exit 0; fi
   [[ "$triage" == unavailable* ]] && note "triage: $triage"
   case "$gate" in
-    due*) suggest_run "${${gate#*open }%)}" ;;
+    due*) suggest_run "${${gate#*want }%%;*}" ;;
     skipped*)
       date +%F > "$HOME_DIR/suggest-ran-on"
       record skip "" "suggest: ${gate#skipped, }"

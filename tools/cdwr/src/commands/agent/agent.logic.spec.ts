@@ -476,6 +476,17 @@ describe('targets', () => {
   });
 });
 
+const suggestDefaults = {
+  budgetUsd: 10,
+  hour: 6,
+  days: 1,
+  desk: 5,
+  admin: 5,
+  site: 5,
+  code: 5,
+  perRun: 8
+};
+
 describe('renderPlist', () => {
   const input = {
     script: '/h/.cdwr/agent-queue/run.sh',
@@ -483,7 +494,7 @@ describe('renderPlist', () => {
     repo: '/w/codeware-agent',
     path: '/opt/homebrew/bin:/usr/bin',
     memoryDir: '/h/.claude/projects/-w-dev/memory',
-    suggest: { budgetUsd: 10, hour: 6, days: 1 },
+    suggest: suggestDefaults,
     devlog: { budgetUsd: 5, days: 7 },
     review: { budgetUsd: 5, days: 1 },
     refine: { budgetUsd: 5, days: 7 }
@@ -508,6 +519,14 @@ describe('renderPlist', () => {
     );
     expect(plist).toContain(
       '<key>AGENT_QUEUE_SUGGEST_DAYS</key>\n    <string>1</string>'
+    );
+    for (const lane of ['DESK', 'ADMIN', 'SITE', 'CODE']) {
+      expect(plist).toContain(
+        `<key>AGENT_QUEUE_SUGGEST_${lane}</key>\n    <string>5</string>`
+      );
+    }
+    expect(plist).toContain(
+      '<key>AGENT_QUEUE_SUGGEST_PER_RUN</key>\n    <string>8</string>'
     );
     expect(plist).toContain(
       '<key>AGENT_QUEUE_DEVLOG_BUDGET_USD</key>\n    <string>5</string>'
@@ -558,7 +577,7 @@ describe('renderPlist', () => {
       repo: '/"r"',
       path: "/it's",
       memoryDir: '/m',
-      suggest: { budgetUsd: 5, hour: 6, days: 1 },
+      suggest: suggestDefaults,
       devlog: { budgetUsd: 5, days: 7 },
       review: { budgetUsd: 5, days: 1 },
       refine: { budgetUsd: 5, days: 7 }
@@ -981,10 +1000,14 @@ describe('parseLinear', () => {
 
 describe('parseSuggest', () => {
   it.each([
-    ['due (open 0)', 'due'],
+    [
+      'due (want desk:5,admin:3,site:0,code:0; open desk:0,admin:2,site:5,code:5)',
+      'due'
+    ],
     ['due (open 4)', 'due'],
     ['done today', 'done'],
     ['not before 06:00', 'early'],
+    ['skipped, every lane full (open desk:5,admin:5,site:5,code:5)', 'skipped'],
     ['skipped, 5 ideas open', 'skipped'],
     ['off', 'off'],
     ['due (focus dx)', 'unknown'],
@@ -1093,7 +1116,7 @@ describe('devlogSettings', () => {
 
 describe('suggestSettings', () => {
   it('defaults without the environment', () => {
-    expect(suggestSettings({})).toEqual({ budgetUsd: 10, hour: 6, days: 1 });
+    expect(suggestSettings({})).toEqual(suggestDefaults);
   });
 
   it('takes the environment, 0 days switching it off', () => {
@@ -1103,7 +1126,29 @@ describe('suggestSettings', () => {
         AGENT_QUEUE_SUGGEST_HOUR: '7',
         AGENT_QUEUE_SUGGEST_DAYS: '0'
       })
-    ).toEqual({ budgetUsd: 3, hour: 7, days: 0 });
+    ).toEqual({ ...suggestDefaults, budgetUsd: 3, hour: 7, days: 0 });
+  });
+
+  it('takes the lane quotas and the per-run cap, 0 switching a lane off', () => {
+    expect(
+      suggestSettings({
+        AGENT_QUEUE_SUGGEST_DESK: '0',
+        AGENT_QUEUE_SUGGEST_ADMIN: '2',
+        AGENT_QUEUE_SUGGEST_SITE: '3',
+        AGENT_QUEUE_SUGGEST_CODE: '4',
+        AGENT_QUEUE_SUGGEST_PER_RUN: '6'
+      })
+    ).toEqual({
+      ...suggestDefaults,
+      desk: 0,
+      admin: 2,
+      site: 3,
+      code: 4,
+      perRun: 6
+    });
+    expect(() => suggestSettings({ AGENT_QUEUE_SUGGEST_SITE: 'many' })).toThrow(
+      'AGENT_QUEUE_SUGGEST_SITE'
+    );
   });
 
   it('names the variable that is not a non-negative integer', () => {
@@ -1131,7 +1176,7 @@ describe('installedEnv', () => {
       repo: '/w/codeware-agent',
       path: '/opt/homebrew/bin:/usr/bin',
       memoryDir: '/h/.claude/projects/-w-dev/memory',
-      suggest: { budgetUsd: 3, hour: 7, days: 0 },
+      suggest: { ...suggestDefaults, budgetUsd: 3, hour: 7, days: 0 },
       devlog: { budgetUsd: 5, days: 7 },
       review: { budgetUsd: 5, days: 1 },
       refine: { budgetUsd: 5, days: 7 }
@@ -1912,7 +1957,7 @@ describe('implement spend', () => {
       repo: '/r',
       path: '/a&b/bin:/usr/bin',
       memoryDir: '/m',
-      suggest: { budgetUsd: 5, hour: 6, days: 1 },
+      suggest: suggestDefaults,
       devlog: { budgetUsd: 5, days: 7 },
       review: { budgetUsd: 5, days: 1 },
       refine: { budgetUsd: 5, days: 7 }

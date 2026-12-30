@@ -2265,7 +2265,7 @@ describe('run.sh without Linear documents', () => {
 
   it('gives the suggest session the runs file and no document tools', () => {
     expect(code).toContain(
-      '/suggest-improvement open=$open reel=$reel memory=${MEMORY_DIR:-none} runs=$RUNS'
+      '/suggest-improvement want=$want reel=$reel memory=${MEMORY_DIR:-none} runs=$RUNS'
     );
     expect(code).not.toContain('__list_documents');
     expect(code).not.toContain('__get_document');
@@ -14027,8 +14027,22 @@ describe('run.sh suggest session', () => {
       new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
     )?.[0] ?? '';
   requireTools('zsh', 'jq');
-  // The reel's size is one constant, shared by the gate and suggest_next
-  const reelSize = DAILY.match(/^SUGGEST_REEL=.*$/m)?.[0] ?? '';
+  // The lane quotas and the per-run cap run.sh reads from the environment, shared by the gate and suggest_next
+  type Quotas = {
+    desk?: string;
+    admin?: string;
+    site?: string;
+    code?: string;
+    perRun?: string;
+  };
+  const quotas = (q: Quotas = {}) =>
+    [
+      `SUGGEST_DESK="${q.desk ?? '5'}"`,
+      `SUGGEST_ADMIN="${q.admin ?? '5'}"`,
+      `SUGGEST_SITE="${q.site ?? '5'}"`,
+      `SUGGEST_CODE="${q.code ?? '5'}"`,
+      `SUGGEST_PER_RUN="${q.perRun ?? '8'}"`
+    ].join('; ');
   let root: string;
 
   beforeEach(() => {
@@ -14046,7 +14060,7 @@ describe('run.sh suggest session', () => {
 
   describe('the gate', () => {
     // Runs suggest_gate against a stubbed Linear answer, with no stamp and past the hour
-    const gate = (nodes: unknown[]) => {
+    const gate = (nodes: unknown[], q: Quotas = {}) => {
       writeFileSync(
         join(root, 'ideas.json'),
         JSON.stringify({
@@ -14061,8 +14075,9 @@ describe('run.sh suggest session', () => {
             `ROOT="${root}"; HOME_DIR="${root}"; SUGGEST_DAYS=1; SUGGEST_HOUR=0; IDEAS=q`,
             'linear() { cat "$ROOT/ideas.json"; }',
             'page_check() { :; }',
-            reelSize,
+            quotas(q),
             fn('stamp_age'),
+            fn('suggest_quotas'),
             fn('suggest_gate_pre'),
             fn('suggest_gate'),
             'suggest_gate'
@@ -14072,17 +14087,36 @@ describe('run.sh suggest session', () => {
       ).stdout.trim();
     };
 
-    it('is due with the count of undecided ideas', () => {
-      expect(gate([])).toBe('due (open 0)');
-      expect(gate([idea('COD-1'), idea('COD-2')])).toBe('due (open 2)');
+    // n undecided ideas in a lane
+    const lane = (name: string, n: number, ...more: string[]) =>
+      Array.from({ length: n }, (_, i) =>
+        idea(`COD-${name}${i}`, 'agent-idea', `idea:${name}`, ...more)
+      );
+
+    it('wants every lane to its quota when nothing is open', () => {
+      expect(gate([], { perRun: '20' })).toBe(
+        'due (want desk:5,admin:5,site:5,code:5; open desk:0,admin:0,site:0,code:0)'
+      );
     });
 
-    it('skips at five undecided ideas', () => {
-      const five = ['COD-1', 'COD-2', 'COD-3', 'COD-4', 'COD-5'].map((id) =>
-        idea(id)
+    it('counts the open ideas per lane label', () => {
+      expect(
+        gate([...lane('desk', 2), ...lane('admin', 4), ...lane('code', 1)], {
+          perRun: '20'
+        })
+      ).toBe(
+        'due (want desk:3,admin:1,site:5,code:4; open desk:2,admin:4,site:0,code:1)'
       );
-      expect(gate(five.slice(0, 4))).toBe('due (open 4)');
-      expect(gate(five)).toBe('skipped, 5 ideas open');
+    });
+
+    it('counts an idea without a lane label against no lane', () => {
+      expect(
+        gate([idea('COD-1', 'agent-idea'), idea('COD-2', 'agent-idea', 'x')], {
+          perRun: '20'
+        })
+      ).toBe(
+        'due (want desk:5,admin:5,site:5,code:5; open desk:0,admin:0,site:0,code:0)'
+      );
     });
 
     it('does not count an idea the queue has taken up', () => {
@@ -14092,9 +14126,82 @@ describe('run.sh suggest session', () => {
         'working',
         'needs-input',
         'review'
-      ].map((label, i) => idea(`COD-${i + 10}`, `agent:${label}`));
-      const open = ['COD-1', 'COD-2'].map((id) => idea(id, 'agent-idea'));
-      expect(gate([...open, ...taken])).toBe('due (open 2)');
+      ].map((label, i) =>
+        idea(`COD-${i + 10}`, 'agent-idea', 'idea:desk', `agent:${label}`)
+      );
+      expect(gate([...lane('desk', 2), ...taken], { perRun: '20' })).toBe(
+        'due (want desk:3,admin:5,site:5,code:5; open desk:2,admin:0,site:0,code:0)'
+      );
+    });
+
+    it('shares the per-run cap out emptiest lane first, ties in lane order', () => {
+      // admin is emptiest, then desk and code tie on 1 and desk goes first, then site
+      expect(
+        gate([...lane('desk', 1), ...lane('code', 1), ...lane('site', 3)], {
+          perRun: '9'
+        })
+      ).toBe(
+        'due (want desk:4,admin:5,site:0,code:0; open desk:1,admin:0,site:3,code:1)'
+      );
+      expect(
+        gate([...lane('desk', 1), ...lane('code', 1), ...lane('site', 3)], {
+          perRun: '12'
+        })
+      ).toBe(
+        'due (want desk:4,admin:5,site:0,code:3; open desk:1,admin:0,site:3,code:1)'
+      );
+    });
+
+    it('lets a lane take its whole want before the next one starts', () => {
+      expect(gate([], { perRun: '7' })).toBe(
+        'due (want desk:5,admin:2,site:0,code:0; open desk:0,admin:0,site:0,code:0)'
+      );
+    });
+
+    it('skips the day when every lane is full', () => {
+      expect(
+        gate([
+          ...lane('desk', 5),
+          ...lane('admin', 6),
+          ...lane('site', 5),
+          ...lane('code', 5)
+        ])
+      ).toBe('skipped, every lane full (open desk:5,admin:6,site:5,code:5)');
+    });
+
+    it('wants nothing from a lane with quota 0', () => {
+      expect(gate([], { site: '0', perRun: '20' })).toBe(
+        'due (want desk:5,admin:5,site:0,code:5; open desk:0,admin:0,site:0,code:0)'
+      );
+      // Ideas in the lane that is off do not make the others full
+      expect(
+        gate(
+          [
+            ...lane('desk', 5),
+            ...lane('admin', 5),
+            ...lane('code', 5),
+            ...lane('site', 2)
+          ],
+          { site: '0' }
+        )
+      ).toBe('skipped, every lane full (open desk:5,admin:5,site:2,code:5)');
+    });
+
+    it('treats a quota that is not a number as 0', () => {
+      expect(gate([], { desk: 'lots', perRun: '20' })).toBe(
+        'due (want desk:0,admin:5,site:5,code:5; open desk:0,admin:0,site:0,code:0)'
+      );
+    });
+
+    it('is off when every lane quota is 0', () => {
+      expect(gate([], { desk: '0', admin: '0', site: '0', code: '0' })).toBe(
+        'off'
+      );
+    });
+
+    it('is off when the per-run cap is 0', () => {
+      expect(gate([], { perRun: '0' })).toBe('off');
+      expect(gate([], { perRun: '00' })).toBe('off');
     });
   });
 
@@ -14117,7 +14224,7 @@ describe('run.sh suggest session', () => {
 
     // The stamp and the cached gate are files in the queue home; none is written unless given
     const run = (
-      env: { days?: string; hour: string },
+      env: { days?: string; hour: string; quotas?: Quotas },
       files: { stamp?: string; gate?: string },
       call: string
     ) => {
@@ -14133,12 +14240,13 @@ describe('run.sh suggest session', () => {
             `HOME_DIR="${root}"`,
             `SUGGEST_DAYS="${env.days ?? '1'}"`,
             `SUGGEST_HOUR="${env.hour}"`,
-            reelSize,
+            quotas(env.quotas),
             // Past the pre-Linear checks the gate would ask Linear: here it never answers
             'linear() { return 1; }',
             'page_check() { :; }',
             'IDEAS=q',
             fn('stamp_age'),
+            fn('suggest_quotas'),
             fn('suggest_gate_pre'),
             fn('suggest_gate'),
             fn('suggest_next'),
@@ -14149,9 +14257,20 @@ describe('run.sh suggest session', () => {
       ).stdout.trim();
     };
     const next = (
-      env: { days?: string; hour: string },
+      env: { days?: string; hour: string; quotas?: Quotas },
       files: { stamp?: string; gate?: string } = {}
     ) => JSON.parse(run(env, files, 'suggest_next')) as Record<string, unknown>;
+
+    // The gate's cached text for a read, and the lanes suggest_next reads out of it
+    const DUE =
+      'due (want desk:3,admin:1,site:0,code:0; open desk:2,admin:4,site:5,code:5)';
+    const FULL = 'skipped, every lane full (open desk:5,admin:6,site:5,code:5)';
+    const lanes = (open: number[], quota = [5, 5, 5, 5]) =>
+      ['desk', 'admin', 'site', 'code'].map((name, i) => ({
+        lane: name,
+        open: open[i],
+        quota: quota[i]
+      }));
 
     it('is off without a date when the interval is 0 or not a number', () => {
       const off = {
@@ -14160,48 +14279,54 @@ describe('run.sh suggest session', () => {
         hour: 6,
         open: null,
         cards: null,
+        lanes: null,
         text: 'off'
       };
       expect(next({ days: '0', hour: '6' })).toEqual(off);
       expect(next({ days: 'daily', hour: '6' })).toEqual(off);
     });
 
+    it('is off when every lane quota is 0', () => {
+      expect(
+        next({
+          hour: '6',
+          quotas: { desk: '0', admin: '0', site: '0', code: '0' }
+        })
+      ).toMatchObject({ state: 'off', next: null, text: 'off' });
+    });
+
     it('is done until tomorrow after a run today', () => {
       expect(
-        next({ hour: '0' }, { stamp: day(0), gate: `${day(0)} · due (open 3)` })
+        next({ hour: '0' }, { stamp: day(0), gate: `${day(0)} · ${DUE}` })
       ).toEqual({
         state: 'done',
         next: day(-1),
         hour: 0,
         open: null,
         cards: null,
+        lanes: null,
         text: 'done today'
       });
     });
 
     it('is skipped for the day when the cached gate skipped, with no new cards', () => {
       expect(
-        next(
-          { hour: '0' },
-          { stamp: day(0), gate: `${day(0)} · skipped, 5 ideas open` }
-        )
+        next({ hour: '0' }, { stamp: day(0), gate: `${day(0)} · ${FULL}` })
       ).toEqual({
         state: 'skipped',
         next: day(-1),
         hour: 0,
-        open: 5,
+        open: 21,
         cards: 0,
-        text: 'skipped, 5 ideas open'
+        lanes: lanes([5, 6, 5, 5]),
+        text: FULL
       });
     });
 
     it('is done, not skipped, when the cached skip is from an earlier day', () => {
       expect(
-        next(
-          { hour: '0' },
-          { stamp: day(0), gate: `${day(1)} · skipped, 5 ideas open` }
-        )
-      ).toMatchObject({ state: 'done', open: null, cards: null });
+        next({ hour: '0' }, { stamp: day(0), gate: `${day(1)} · ${FULL}` })
+      ).toMatchObject({ state: 'done', open: null, cards: null, lanes: null });
     });
 
     it('counts the stamp date plus the interval when it is more than a day', () => {
@@ -14209,52 +14334,88 @@ describe('run.sh suggest session', () => {
         state: 'done',
         next: day(-2),
         open: null,
-        cards: null
+        cards: null,
+        lanes: null
       });
     });
 
     it('is early today before the hour', () => {
-      expect(next({ hour: '24' }, { gate: `${at(0)} · due (open 4)` })).toEqual(
-        {
-          state: 'early',
-          next: day(0),
-          hour: 24,
-          open: 4,
-          cards: 1,
-          text: 'not before 24:00'
-        }
-      );
+      expect(next({ hour: '24' }, { gate: `${at(0)} · ${DUE}` })).toEqual({
+        state: 'early',
+        next: day(0),
+        hour: 24,
+        open: 16,
+        cards: 4,
+        lanes: lanes([2, 4, 5, 5]),
+        text: 'not before 24:00'
+      });
     });
 
-    it('takes no count from a read made on an earlier day', () => {
+    it('takes no lanes from an early cache with a malformed want part', () => {
       expect(
-        next({ hour: '24' }, { gate: `${day(1)} · due (open 3)` })
-      ).toMatchObject({ state: 'early', open: null, cards: null });
+        next(
+          { hour: '24' },
+          {
+            gate: `${at(0)} · due (want desk:3; open desk:2,admin:4,site:5,code:5)`
+          }
+        )
+      ).toMatchObject({ state: 'early', open: null, cards: null, lanes: null });
+    });
+
+    it('takes no lanes from a read made on an earlier day', () => {
       expect(
-        next({ hour: '0' }, { gate: `${day(1)} 06:00 · due (open 3)` })
-      ).toEqual({
-        state: 'due',
-        next: day(0),
-        hour: 0,
-        open: null,
-        cards: null,
-        text: 'due'
-      });
+        next({ hour: '24' }, { gate: `${day(1)} · ${DUE}` })
+      ).toMatchObject({ state: 'early', open: null, cards: null, lanes: null });
+      expect(next({ hour: '0' }, { gate: `${day(1)} 06:00 · ${DUE}` })).toEqual(
+        {
+          state: 'due',
+          next: day(0),
+          hour: 0,
+          open: null,
+          cards: null,
+          lanes: null,
+          text: 'due'
+        }
+      );
     });
 
     it('keeps the skip until the next run when the interval is longer than a day', () => {
       expect(
         next(
           { days: '7', hour: '0' },
-          { stamp: day(1), gate: `${day(1)} 06:00 · skipped, 5 ideas open` }
+          { stamp: day(1), gate: `${day(1)} 06:00 · ${FULL}` }
         )
       ).toEqual({
         state: 'skipped',
         next: day(-6),
         hour: 0,
-        open: 5,
+        open: 21,
         cards: 0,
-        text: 'skipped, 5 ideas open'
+        lanes: lanes([5, 6, 5, 5]),
+        text: FULL
+      });
+    });
+
+    it('reads the quota of each lane from the config', () => {
+      expect(
+        next(
+          { hour: '0', quotas: { desk: '2', site: '0' } },
+          { gate: `${day(0)} · ${DUE}` }
+        )
+      ).toMatchObject({ lanes: lanes([2, 4, 5, 5], [2, 5, 0, 5]) });
+    });
+
+    it('has no lanes from a skip cached before the lanes', () => {
+      expect(
+        next(
+          { hour: '0' },
+          { stamp: day(0), gate: `${day(0)} · skipped, 5 ideas open` }
+        )
+      ).toMatchObject({
+        state: 'skipped',
+        open: null,
+        cards: null,
+        lanes: null
       });
     });
 
@@ -14275,26 +14436,28 @@ describe('run.sh suggest session', () => {
       }
     });
 
-    it('is due today past the hour with the cached open count', () => {
+    it('is due today past the hour with the cached lanes', () => {
       expect(
-        next({ hour: '0' }, { stamp: day(2), gate: `${day(0)} · due (open 0)` })
+        next({ hour: '0' }, { stamp: day(2), gate: `${day(0)} · ${DUE}` })
       ).toEqual({
         state: 'due',
         next: day(0),
         hour: 0,
-        open: 0,
-        cards: 5,
-        text: 'due (open 0)'
+        open: 16,
+        cards: 4,
+        lanes: lanes([2, 4, 5, 5]),
+        text: DUE
       });
     });
 
-    it('is due without a count before any read', () => {
+    it('is due without lanes before any read', () => {
       expect(next({ hour: '0' })).toEqual({
         state: 'due',
         next: day(0),
         hour: 0,
         open: null,
         cards: null,
+        lanes: null,
         text: 'due'
       });
     });
@@ -14311,6 +14474,7 @@ describe('run.sh suggest session', () => {
         hour: 0,
         open: null,
         cards: null,
+        lanes: null,
         text: 'unavailable, Linear did not answer'
       });
     });
@@ -14342,6 +14506,7 @@ describe('run.sh suggest session', () => {
         hour: 0,
         open: null,
         cards: null,
+        lanes: null,
         text: 'due'
       });
     });
@@ -14354,9 +14519,9 @@ describe('run.sh suggest session', () => {
       run.indexOf(') > "$result"')
     );
 
-    it('gets the open count, the reel directory, memory and runs', () => {
+    it('gets the lane want, the reel directory, memory and runs', () => {
       expect(run).toContain(
-        '-p "/suggest-improvement open=$open reel=$reel memory=${MEMORY_DIR:-none} runs=$RUNS"'
+        '-p "/suggest-improvement want=$want reel=$reel memory=${MEMORY_DIR:-none} runs=$RUNS"'
       );
     });
 
@@ -14461,7 +14626,7 @@ describe('run.sh suggest session', () => {
         rc?: number;
         subtype?: string;
         host?: string;
-        open?: number;
+        want?: string;
         plant?: string;
       } = {}
     ) => {
@@ -14542,7 +14707,7 @@ describe('run.sh suggest session', () => {
         fn('with_deadline'),
         fn('run_outcome'),
         fn('suggest_run'),
-        `suggest_run ${opts.open ?? 2}`
+        `suggest_run ${opts.want ?? 'desk:2,admin:1,site:0,code:0'}`
       ].join('\n');
       // with_deadline runs executables, so pnpm is one, found first on the PATH
       const bin = join(root, 'bin');
@@ -14639,8 +14804,11 @@ describe('run.sh suggest session', () => {
       expect(read('store-env')).toBe('https://db.test svc-key\n');
     });
 
-    it('records and stores at most the reel top-up, the oldest first', () => {
-      suggest('x', { made: [...THREE, ['COD-4', 'Fourth idea']], open: 3 });
+    it('records and stores at most the lanes want, the oldest first', () => {
+      suggest('x', {
+        made: [...THREE, ['COD-4', 'Fourth idea']],
+        want: 'desk:1,admin:0,site:1,code:0'
+      });
       expect(read('records').trim().split('\n')).toEqual([
         'suggested COD-1 First idea · $1.50 in 7 turns',
         'suggested COD-2 Second idea'

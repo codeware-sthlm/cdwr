@@ -212,11 +212,19 @@ export const IMPLEMENT_BUDGET_USD = 15;
 export const SUGGEST_BUDGET_USD = 10;
 export const SUGGEST_HOUR = 6;
 export const SUGGEST_DAYS = 1;
+/** Open ideas each lane is topped up to, and the most ideas one run makes over the lanes */
+export const SUGGEST_LANE_QUOTA = 5;
+export const SUGGEST_PER_RUN = 8;
 
 export interface SuggestSettings {
   budgetUsd: number;
   hour: number;
   days: number;
+  desk: number;
+  admin: number;
+  site: number;
+  code: number;
+  perRun: number;
 }
 
 const readNonNegativeInt = (
@@ -244,7 +252,20 @@ export const suggestSettings = (env: NodeJS.ProcessEnv): SuggestSettings => ({
     SUGGEST_BUDGET_USD
   ),
   hour: readNonNegativeInt(env, 'AGENT_QUEUE_SUGGEST_HOUR', SUGGEST_HOUR, 23),
-  days: readNonNegativeInt(env, 'AGENT_QUEUE_SUGGEST_DAYS', SUGGEST_DAYS)
+  days: readNonNegativeInt(env, 'AGENT_QUEUE_SUGGEST_DAYS', SUGGEST_DAYS),
+  desk: readNonNegativeInt(env, 'AGENT_QUEUE_SUGGEST_DESK', SUGGEST_LANE_QUOTA),
+  admin: readNonNegativeInt(
+    env,
+    'AGENT_QUEUE_SUGGEST_ADMIN',
+    SUGGEST_LANE_QUOTA
+  ),
+  site: readNonNegativeInt(env, 'AGENT_QUEUE_SUGGEST_SITE', SUGGEST_LANE_QUOTA),
+  code: readNonNegativeInt(env, 'AGENT_QUEUE_SUGGEST_CODE', SUGGEST_LANE_QUOTA),
+  perRun: readNonNegativeInt(
+    env,
+    'AGENT_QUEUE_SUGGEST_PER_RUN',
+    SUGGEST_PER_RUN
+  )
 });
 
 /** Weekly devlog session: budget in USD, days between runs; it starts after SUGGEST_HOUR */
@@ -626,6 +647,16 @@ export const renderPlist = ({
     <string>${suggest.hour}</string>
     <key>AGENT_QUEUE_SUGGEST_DAYS</key>
     <string>${suggest.days}</string>
+    <key>AGENT_QUEUE_SUGGEST_DESK</key>
+    <string>${suggest.desk}</string>
+    <key>AGENT_QUEUE_SUGGEST_ADMIN</key>
+    <string>${suggest.admin}</string>
+    <key>AGENT_QUEUE_SUGGEST_SITE</key>
+    <string>${suggest.site}</string>
+    <key>AGENT_QUEUE_SUGGEST_CODE</key>
+    <string>${suggest.code}</string>
+    <key>AGENT_QUEUE_SUGGEST_PER_RUN</key>
+    <string>${suggest.perRun}</string>
     <key>AGENT_QUEUE_DEVLOG_BUDGET_USD</key>
     <string>${devlog.budgetUsd}</string>
     <key>AGENT_QUEUE_DEVLOG_DAYS</key>
@@ -1306,6 +1337,14 @@ export const parseSuggest = (line: string): SuggestCheck => {
   if (text === 'off') return { kind: 'off', text };
   if (text === 'done today') return { kind: 'done', text };
   if (text.startsWith('not before ')) return { kind: 'early', text };
+  const lanes = String.raw`desk:\d+,admin:\d+,site:\d+,code:\d+`;
+  if (new RegExp(`^due \\(want ${lanes}; open ${lanes}\\)$`).test(text)) {
+    return { kind: 'due', text };
+  }
+  if (new RegExp(`^skipped, every lane full \\(open ${lanes}\\)$`).test(text)) {
+    return { kind: 'skipped', text };
+  }
+  // A host still on the run.sh from before the lanes
   if (/^due \(open \d+\)$/.test(text)) return { kind: 'due', text };
   if (/^skipped, \d+ ideas open$/.test(text)) return { kind: 'skipped', text };
   return { kind: 'unknown', text };
