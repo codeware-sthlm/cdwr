@@ -33,6 +33,7 @@ import { isTicketId } from '../view/ids';
 
 import { PaneList, PaneRow } from './detail-pane';
 import { IdLink, Inline } from './links';
+import { NightTab } from './night-tab';
 import { StatusBadge } from './status-badge';
 import { TabPanel, TabStrip } from './tab-panel';
 
@@ -329,7 +330,7 @@ const NoticesTable = ({
   );
 };
 
-/** The Activity page: the agent's activity and the Slack notices on two tabs, and the pane of the selected ticket beside them */
+/** The Activity page: the agent's activity, the Slack notices and the last 12 hours of flow on three tabs, and the pane of the selected ticket beside them */
 export const ActivityPage = ({
   m,
   state,
@@ -373,6 +374,13 @@ export const ActivityPage = ({
                 state={state}
                 selected={selected}
                 onFilter={onFilter}
+                onSelect={onSelect}
+              />
+            ) : tab === 'night' ? (
+              <NightTab
+                state={state}
+                now={now}
+                selected={selected}
                 onSelect={onSelect}
               />
             ) : (
