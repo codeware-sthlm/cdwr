@@ -92,7 +92,6 @@ describe('Shell sidebar', () => {
     expect(rows.map((r) => r.dataset.view)).toEqual(pagesOn('desktop'));
     expect(rows.map((r) => r.textContent)).toEqual([
       'Overview',
-      'Needs you',
       'Queue',
       'Cinema',
       'Chat',
@@ -141,7 +140,7 @@ describe('Shell sidebar', () => {
       container.querySelector(`[data-count="${page}"]`)?.textContent;
     expect(count('queue')).toBe(String(m.all.length));
     expect(count('sentry')).toBe('0');
-    expect(count('needs')).toMatch(/^[1-9]/);
+    expect(count('overview')).toMatch(/^[1-9]/);
     // No tenants arrived: no count on Sites
     expect(count('sites')).toBeUndefined();
   });
@@ -187,13 +186,13 @@ describe('Shell header', () => {
 
   it('says Queue / tab on the Queue page, and Queue / tab / ticket with a pane', () => {
     const s = filled();
-    s.ui.queueTab = 'needs';
-    const bare = mount(s, 'needs');
+    s.ui.queueTab = 'loops';
+    const bare = mount(s, 'queue');
     const crumbs = (c: HTMLElement) =>
       [...c.querySelectorAll('[data-slot^="breadcrumb-"]')]
         .filter((e) => /link|page/.test(e.getAttribute('data-slot') ?? ''))
         .map((e) => e.textContent);
-    expect(crumbs(bare.container)).toEqual(['Queue', 'Needs you']);
+    expect(crumbs(bare.container)).toEqual(['Queue', 'Loops']);
     cleanup();
     const t = filled();
     t.ui.queueTab = 'table';
@@ -353,7 +352,7 @@ describe('Shell on a phone', () => {
       [...bar.querySelectorAll('button')].map((b) => b.dataset.tab)
     ).toEqual(['home', 'waiting', 'not-ready', 'tickets', 'more']);
     expect(bar.querySelector('[data-count="waiting"]')).not.toBeNull();
-    expect(bar.querySelector('[data-count="needs"]')).toBeNull();
+    expect(bar.querySelector('[data-count="overview"]')).toBeNull();
     fireEvent.click(bar.querySelector('[data-tab="tickets"]') as HTMLElement);
     expect(a.onPage).toHaveBeenCalledWith('tickets', 'keep');
     expect(container.querySelector('[data-mobile="true"]')).toBeNull();
@@ -439,7 +438,6 @@ describe('Shell bottom bar between the phone and the desktop widths', () => {
     expect(views).toEqual([
       'cinema',
       'chat',
-      'tickets',
       'refinement',
       'agent',
       'database',
@@ -451,13 +449,13 @@ describe('Shell bottom bar between the phone and the desktop widths', () => {
     expect(views).toContain('database');
   });
 
-  it('keeps the four desktop pages, and Needs you carries its count', () => {
+  it('keeps the four desktop pages, and the Overview carries the count of loops waiting on you', () => {
     mount();
     const bar = screen.getByRole('navigation', { name: 'Sections' });
     expect(
       [...bar.querySelectorAll('button')].map((b) => b.dataset.tab)
-    ).toEqual(['overview', 'needs', 'queue', 'sites', 'more']);
-    expect(bar.querySelector('[data-count="needs"]')).not.toBeNull();
+    ).toEqual(['overview', 'queue', 'tickets', 'sites', 'more']);
+    expect(bar.querySelector('[data-count="overview"]')).not.toBeNull();
     expect(bar.querySelector('[data-count="waiting"]')).toBeNull();
   });
 });

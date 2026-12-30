@@ -12,6 +12,7 @@ import { model } from '../model';
 import { PAGES, createState, pagesOn } from '../state';
 
 import { NOW, filled, ticketDesk } from './fixtures';
+import { loopsOf } from './loops';
 import { BARS, PAGE_TITLE, barOf, navCounts, sidebarPages, tabOf } from './nav';
 import { waitRows } from './waiting';
 
@@ -35,7 +36,7 @@ describe('tabOf', () => {
   it('lights More for the views a bar leaves out', () => {
     expect(tabOf('phone', 'platform')).toBe('more');
     expect(tabOf('phone', 'overview')).toBe('more');
-    expect(tabOf('tablet', 'tickets')).toBe('more');
+    expect(tabOf('tablet', 'cinema')).toBe('more');
     expect(tabOf('tablet', 'pile')).toBe('more');
   });
 });
@@ -128,6 +129,27 @@ describe('navCounts: Waiting on me', () => {
   });
 });
 
+describe('navCounts: Overview', () => {
+  const tenants = { kind: 'loading' } as const;
+
+  it('counts the open loops that wait on you, warn, and shows none at zero', () => {
+    const s = filled();
+    const m = model(s, NOW);
+    const waits = waitRows(m, s.details, NOW);
+    const waiting = loopsOf(m, s.details, NOW, [], waits).filter(
+      (l) => l.group === 'waiting'
+    ).length;
+    expect(waiting).toBeGreaterThan(0);
+    expect(navCounts(m, waits, tenants).overview).toEqual({
+      text: String(waiting),
+      tone: 'warn'
+    });
+    expect(
+      navCounts(model(createState(), NOW), [], tenants).overview
+    ).toBeUndefined();
+  });
+});
+
 describe('navCounts: Platform and In progress', () => {
   const FAILING = {
     ok: false,
@@ -201,7 +223,6 @@ describe('sidebarPages', () => {
     expect(sidebarPages('desktop', 'tablet')).toEqual([
       'cinema',
       'chat',
-      'tickets',
       'refinement',
       'agent',
       'database',

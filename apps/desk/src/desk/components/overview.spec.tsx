@@ -269,7 +269,7 @@ describe('Overview Open loops', () => {
     const { container, a } = mount();
     const loops = card(container, 'Open loops');
     fireEvent.click(within(loops).getByRole('button', { name: 'Needs you →' }));
-    expect(a.onPage).toHaveBeenLastCalledWith('needs');
+    expect(a.onQueue).toHaveBeenLastCalledWith('loops');
     const row = loops.querySelector('[data-loop]') as HTMLElement;
     fireEvent.click(within(row).getAllByRole('button')[0]);
     expect(a.onTicket).toHaveBeenCalledTimes(1);

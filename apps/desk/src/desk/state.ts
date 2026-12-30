@@ -128,12 +128,12 @@ export const treeFilterOf = (value: unknown): TreeFilter | null => {
 
 /** The hashes of the sheets the desk had before its pages, and the route that took each one's place; `ticket/<COD-n>` is read apart */
 export const OLD_SHEET_IDS: ReadonlyMap<string, string> = new Map([
-  ['before', '/needs'],
+  ['before', ''],
   ['next', '/queue/table'],
   ['review', '/queue/prs'],
   ['after', '/queue/prs'],
   ['limit', '/queue/prs'],
-  ['handoffs', '/queue/handoffs'],
+  ['handoffs', '/queue/loops'],
   ['all', '/queue'],
   ['ideas', '/cinema'],
   ['tree', '/tickets'],
@@ -162,10 +162,23 @@ const OLD_IDEAS_HASH = /^\/queue\/ideas(?=\/|$)/;
 /** The older Tree tab's hash, `/queue/tree[/<COD-n>]` */
 const OLD_TREE_HASH = /^\/queue\/tree(?=\/|$)/;
 
-/** A start hash with an older one replaced by the route that took its place: a sheet id, the Suggestions tab or the Tree tab */
-export const redirectOf = (hash: string): string =>
-  OLD_SHEET_IDS.get(hash) ??
-  hash.replace(OLD_IDEAS_HASH, '/cinema').replace(OLD_TREE_HASH, '/tickets');
+/** The older Hand-offs tab's hash, `/queue/handoffs[/<COD-n>]`, which became Loops */
+const OLD_HANDOFFS_HASH = /^\/queue\/handoffs(?=\/|$)/;
+
+/** The older Needs you tab's hash with a ticket, `/queue/needs/<COD-n>`, whose pane Loops carries now */
+const OLD_NEEDS_TICKET_HASH = /^\/queue\/needs(?=\/)/;
+
+/** A start hash with an older one replaced by the route that took its place: a sheet id, the Suggestions tab, the Tree tab, Hand-offs, or Needs you (the Overview, or Loops with a ticket) */
+export const redirectOf = (hash: string): string => {
+  const sheet = OLD_SHEET_IDS.get(hash);
+  if (sheet !== undefined) return sheet;
+  if (hash === '/needs' || hash === '/queue/needs') return '';
+  return hash
+    .replace(OLD_IDEAS_HASH, '/cinema')
+    .replace(OLD_TREE_HASH, '/tickets')
+    .replace(OLD_HANDOFFS_HASH, '/queue/loops')
+    .replace(OLD_NEEDS_TICKET_HASH, '/queue/loops');
+};
 
 /** The sidebar's pages, in its order */
 export const PAGES = [
@@ -176,7 +189,6 @@ export const PAGES = [
   'pile',
   'platform',
   'progress',
-  'needs',
   'queue',
   'cinema',
   'chat',
@@ -225,7 +237,6 @@ export const PAGE_TARGET: Record<View, PageTarget> = {
   pile: { surface: 'pile' },
   platform: { surface: 'platform' },
   progress: { surface: 'progress' },
-  needs: { surface: 'queue' },
   queue: { surface: 'queue' },
   cinema: { surface: 'cinema' },
   chat: { surface: 'chat' },
@@ -292,11 +303,10 @@ export const hashOfWaiting = (item: string | null): string =>
 
 /** The Queue page's tabs, in order */
 export const QUEUE_TABS = [
-  'needs',
   'table',
   'board',
   'prs',
-  'handoffs',
+  'loops',
   'not-ready',
   'all'
 ] as const;
@@ -307,11 +317,10 @@ export type QueueTab = (typeof QUEUE_TABS)[number];
 export type TableTab = Exclude<QueueTab, 'board' | 'not-ready'>;
 
 export const QUEUE_TAB_TITLE: Record<QueueTab, string> = {
-  needs: 'Needs you',
   table: 'On the table',
   board: 'Board',
   prs: 'Open PRs',
-  handoffs: 'Hand-offs',
+  loops: 'Loops',
   'not-ready': 'Not ready',
   all: 'All open'
 };
@@ -322,30 +331,28 @@ export const isQueueTab = (value: unknown): value is QueueTab =>
 /** A tab and the ticket whose pane is open on it */
 export type QueueTarget = { tab: QueueTab; ticket: string | null };
 
-/** The view that shows a tab: Needs you has its own sidebar row, every other tab is Queue */
-export const viewOfQueue = (tab: QueueTab): View =>
-  tab === 'needs' ? 'needs' : 'queue';
+/** The view that shows a tab: every tab is Queue */
+export const viewOfQueue = (_tab: QueueTab): View => 'queue';
 
-/** The URL hash of a tab, without the `#`: `/needs` and `/queue` for the two defaults, else `/queue/<tab>`, and `/queue/<tab>/<COD-n>` with a pane */
+/** The URL hash of a tab, without the `#`: `/queue` for the default, else `/queue/<tab>`, and `/queue/<tab>/<COD-n>` with a pane */
 export const hashOfQueue = ({ tab, ticket }: QueueTarget): string =>
   ticket
     ? `/queue/${tab}/${ticket}`
-    : tab === 'needs'
-      ? '/needs'
-      : tab === 'all'
-        ? '/queue'
-        : `/queue/${tab}`;
+    : tab === 'all'
+      ? '/queue'
+      : `/queue/${tab}`;
 
-/** The tabs' older ids: Up next became On the table, In flight became Open PRs */
+/** The tabs' older ids: Up next became On the table, In flight became Open PRs, Hand-offs and Needs you became Loops */
 const OLD_QUEUE_TABS: Readonly<Record<string, QueueTab>> = {
   next: 'table',
-  flight: 'prs'
+  flight: 'prs',
+  handoffs: 'loops',
+  needs: 'loops'
 };
 
-/** The tab and pane a URL hash names: the hashes `hashOfQueue` writes, and the older tab ids `next` and `flight`; null for anything else */
+/** The tab and pane a URL hash names: the hashes `hashOfQueue` writes, and the older tab ids `next`, `flight`, `handoffs` and `needs`; null for anything else */
 export const queueOf = (value: unknown): QueueTarget | null => {
   if (typeof value !== 'string') return null;
-  if (value === '/needs') return { tab: 'needs', ticket: null };
   if (value === '/queue') return { tab: 'all', ticket: null };
   const [, root, id, raw, ...rest] = value.split('/');
   const tab =
@@ -603,7 +610,6 @@ export const PAGE_DEVICE = {
   pile: 'phone',
   platform: 'phone',
   progress: 'phone',
-  needs: 'desktop',
   queue: 'desktop',
   cinema: 'desktop',
   // Waiting's Ask button opens it
@@ -636,8 +642,7 @@ export const landingOf = (device: Device): View =>
 const COUNTERPART: Partial<Record<View, View>> = {
   home: 'overview',
   overview: 'home',
-  waiting: 'needs',
-  needs: 'waiting',
+  waiting: 'overview',
   sites: 'platform',
   platform: 'sites'
 };

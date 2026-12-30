@@ -115,7 +115,6 @@ describe('homeItemOf', () => {
 describe('viewOf', () => {
   it.each([
     ['/overview', 'overview'],
-    ['/needs', 'needs'],
     ['/queue', 'queue'],
     ['/cinema', 'cinema'],
     ['/sites', 'sites'],
@@ -149,6 +148,7 @@ describe('viewOf', () => {
       'tree',
       '/queue/tree',
       '/nope',
+      '/needs',
       '/',
       '',
       null
@@ -176,9 +176,8 @@ describe('hashOfView', () => {
 
 describe('queueOf', () => {
   it.each([
-    ['/needs', 'needs', null],
     ['/queue', 'all', null],
-    ['/queue/needs', 'needs', null],
+    ['/queue/needs', 'loops', null],
     ['/queue/table', 'table', null],
     ['/queue/board', 'board', null],
     ['/queue/board/COD-3', 'board', 'COD-3'],
@@ -189,10 +188,13 @@ describe('queueOf', () => {
     ['/queue/flight', 'prs', null],
     ['/queue/next/COD-3', 'table', 'COD-3'],
     ['/queue/flight/COD-3', 'prs', 'COD-3'],
-    ['/queue/handoffs', 'handoffs', null],
+    ['/queue/loops', 'loops', null],
+    ['/queue/loops/COD-3', 'loops', 'COD-3'],
+    ['/queue/handoffs', 'loops', null],
+    ['/queue/handoffs/COD-3', 'loops', 'COD-3'],
     ['/queue/all', 'all', null],
     ['/queue/all/COD-12', 'all', 'COD-12'],
-    ['/queue/needs/COD-3', 'needs', 'COD-3'],
+    ['/queue/needs/COD-3', 'loops', 'COD-3'],
     ['/queue/table/cod-7', 'table', 'COD-7'],
     ['/queue/table/7', 'table', 'COD-7'],
     ['/queue/all/', 'all', null],
@@ -212,6 +214,7 @@ describe('queueOf', () => {
       '/tree',
       'tree',
       '/queue/tree',
+      '/needs',
       '',
       null
     ])
@@ -220,8 +223,8 @@ describe('queueOf', () => {
 });
 
 describe('hashOfQueue', () => {
-  it('writes the two defaults short, and the rest in full', () => {
-    expect(hashOfQueue({ tab: 'needs', ticket: null })).toBe('/needs');
+  it('writes the default short, and the rest in full', () => {
+    expect(hashOfQueue({ tab: 'loops', ticket: null })).toBe('/queue/loops');
     expect(hashOfQueue({ tab: 'all', ticket: null })).toBe('/queue');
     expect(hashOfQueue({ tab: 'table', ticket: null })).toBe('/queue/table');
     expect(hashOfQueue({ tab: 'prs', ticket: 'COD-4' })).toBe(
@@ -327,16 +330,13 @@ describe('hashOfAgent', () => {
 });
 
 describe('viewOfQueue', () => {
-  it('lights Needs you for its tab and Queue for the others', () => {
-    expect(viewOfQueue('needs')).toBe('needs');
-    for (const tab of QUEUE_TABS.filter((t) => t !== 'needs'))
-      expect(viewOfQueue(tab)).toBe('queue');
+  it('lights Queue for every tab', () => {
+    for (const tab of QUEUE_TABS) expect(viewOfQueue(tab)).toBe('queue');
   });
 });
 
 describe('PAGE_TARGET', () => {
   it('maps the pages onto what draws them', () => {
-    expect(PAGE_TARGET.needs).toEqual({ surface: 'queue' });
     expect(PAGE_TARGET.activity).toEqual({ surface: 'activity' });
     expect(PAGE_TARGET.queue.surface).toBe('queue');
     expect(PAGE_TARGET.tickets).toEqual({ surface: 'tickets' });
@@ -351,12 +351,12 @@ describe('PAGE_TARGET', () => {
 
 describe('OLD_SHEET_IDS', () => {
   const ROUTES: [string, string][] = [
-    ['before', '/needs'],
+    ['before', ''],
     ['next', '/queue/table'],
     ['review', '/queue/prs'],
     ['after', '/queue/prs'],
     ['limit', '/queue/prs'],
-    ['handoffs', '/queue/handoffs'],
+    ['handoffs', '/queue/loops'],
     ['all', '/queue'],
     ['ideas', '/cinema'],
     ['tree', '/tickets'],
@@ -387,7 +387,8 @@ describe('OLD_SHEET_IDS', () => {
     expect([...OLD_SHEET_IDS.keys()].sort()).toEqual(
       ROUTES.map(([old]) => old).sort()
     );
-    for (const route of OLD_SHEET_IDS.values())
+    // The empty route is the Overview, which a start hash with none opens
+    for (const route of [...OLD_SHEET_IDS.values()].filter((r) => r !== ''))
       expect(
         queueOf(route) ??
           agentOf(route) ??
@@ -477,6 +478,18 @@ describe('redirectOf', () => {
     ['/queue/tree', '/tickets'],
     ['/queue/tree/COD-5', '/tickets/COD-5']
   ])('maps the older Tree tab hash %s onto %s', (old, route) => {
+    expect(redirectOf(old)).toBe(route);
+  });
+
+  it.each([
+    ['before', ''],
+    ['/needs', ''],
+    ['/queue/needs', ''],
+    ['/queue/needs/COD-12', '/queue/loops/COD-12'],
+    ['handoffs', '/queue/loops'],
+    ['/queue/handoffs', '/queue/loops'],
+    ['/queue/handoffs/COD-12', '/queue/loops/COD-12']
+  ])('maps the older Needs you and Hand-offs hash %j onto %j', (old, route) => {
     expect(redirectOf(old)).toBe(route);
   });
 
@@ -634,7 +647,6 @@ describe('pages per device', () => {
   it('shows the desktop pages and the shared ones on the desktop', () => {
     expect(pagesOn('desktop')).toEqual([
       'overview',
-      'needs',
       'queue',
       'cinema',
       'chat',
@@ -664,8 +676,7 @@ describe('pages per device', () => {
   it.each([
     ['home', 'desktop', 'overview'],
     ['overview', 'phone', 'home'],
-    ['waiting', 'desktop', 'needs'],
-    ['needs', 'phone', 'waiting'],
+    ['waiting', 'desktop', 'overview'],
     ['not-ready', 'desktop', 'overview'],
     ['pile', 'desktop', 'overview'],
     ['queue', 'phone', 'home'],
@@ -700,10 +711,8 @@ describe('hashForDevice', () => {
     }
   );
 
-  it('swaps Waiting and Needs you between the devices', () => {
-    expect(hashForDevice('/needs', 'phone')).toBe('/waiting');
-    expect(hashForDevice('/waiting', 'desktop')).toBe('/needs');
-    expect(hashForDevice('/needs', 'desktop')).toBe('/needs');
+  it('swaps Waiting and the Overview between the devices', () => {
+    expect(hashForDevice('/waiting', 'desktop')).toBe('');
     expect(hashForDevice('/waiting', 'phone')).toBe('/waiting');
   });
 

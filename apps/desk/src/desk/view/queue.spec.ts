@@ -51,10 +51,9 @@ const ids = (rows: readonly QueueRow[]) => rows.map((r) => r.ticket);
 
 describe('queueRows', () => {
   it.each([
-    ['needs', ['COD-3', 'COD-5', 'COD-4', 'COD-6']],
     ['table', ['COD-2', 'COD-3', 'COD-1']],
     ['prs', ['COD-3', 'COD-2']],
-    ['handoffs', ['COD-5']],
+    ['loops', ['COD-5']],
     ['all', ['COD-1', 'COD-2', 'COD-3', 'COD-4']]
   ] as const)('lists %s in the sheet order', (tab, expected) => {
     expect(ids(rowsOf(tab))).toEqual(expected);
@@ -65,21 +64,10 @@ describe('queueRows', () => {
       (t): t is TableTab => t !== 'board' && t !== 'not-ready'
     ))
       for (const r of rowsOf(tab)) expect(r.status.label).not.toBe('');
-    expect(rowsOf('handoffs')[0]?.status).toEqual({
+    expect(rowsOf('loops')[0]?.status).toEqual({
       label: 'Merged',
       tone: 'ok'
     });
-  });
-
-  it('reads a Needs you row from its wait, with the row for its button', () => {
-    const review = rowsOf('needs').find((r) => r.ticket === 'COD-3');
-    expect(review).toMatchObject({
-      kind: 'review',
-      status: { label: 'Review', tone: 'review' },
-      pr: { number: 7 },
-      host: 'nuc'
-    });
-    expect(review?.needs?.action.kind).toBe('merge');
   });
 
   it('groups On the table into waiting, then next, with what each waits for', () => {
@@ -414,9 +402,6 @@ describe('queueRows', () => {
   it('is empty before the queue view has loaded', () => {
     const s = filled();
     s.data.runs = null;
-    expect(
-      queueRows('needs', model(s, NOW), s.details, NOW, waitsOf(s))
-    ).toEqual([]);
     expect(queueRows('prs', model(s, NOW), s.details, NOW, waitsOf(s))).toEqual(
       []
     );
@@ -617,21 +602,14 @@ describe('queueCounts', () => {
     const counts = queueCounts(model(s, NOW), waitsOf(s));
     expect(counts).toMatchObject({
       prs: 2,
-      handoffs: 1,
+      loops: 1,
       all: 4
     });
-    expect(counts.needs).toBeGreaterThan(0);
     expect(counts.table).toBe(rowsOf('table').length);
     const cards = boardColumns(model(s, NOW), s.details, NOW).flatMap(
       (c) => c.rows
     );
     expect(counts.board).toBe(cards.length);
-  });
-
-  it('counts a Needs you row only once the view is in', () => {
-    const s = filled();
-    s.data.runs = null;
-    expect(queueCounts(model(s, NOW), waitsOf(s)).needs).toBe(0);
   });
 });
 

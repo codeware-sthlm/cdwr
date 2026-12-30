@@ -223,14 +223,11 @@ const VIEW_KEY = 'aq-view';
 /** Pages kept for the next visit; only Sites is restored, so the others clear it. The rest follow from a link */
 const REMEMBERED: readonly View[] = ['overview', 'agent', 'sites'];
 
-/** The tab and pane a Queue view opens on: Needs you has its own, Queue keeps its last tab */
-const queueTargetOf = (view: View): QueueTarget =>
-  view === 'needs'
-    ? { tab: 'needs', ticket: null }
-    : {
-        tab: state.ui.queueTab === 'needs' ? 'all' : state.ui.queueTab,
-        ticket: null
-      };
+/** The tab and pane a Queue view opens on: Queue keeps its last tab */
+const queueTargetOf = (): QueueTarget => ({
+  tab: state.ui.queueTab,
+  ticket: null
+});
 
 /**
  * Shows a page. The new page's title takes
@@ -316,7 +313,7 @@ export function showPage(
     if (target.ticket) loadNote(target.ticket);
   }
   if (PAGE_TARGET[view].surface === 'queue') {
-    const target = queue ?? queueTargetOf(view);
+    const target = queue ?? queueTargetOf();
     state.ui.queueTab = target.tab;
     state.ui.queueTicket = target.ticket;
     view = viewOfQueue(target.tab);
@@ -744,7 +741,7 @@ export function openStartHash(): void {
   const asked = redirectOf(raw);
   const startHash = hashForDevice(asked, device);
   // Sent to a counterpart: the Overview's empty hash names it, not the remembered view
-  const moved = startHash !== asked;
+  const moved = startHash !== asked || asked !== raw;
   const queue = queueOf(startHash);
   const cinema = cinemaOf(startHash);
   const tickets = ticketsOf(startHash);

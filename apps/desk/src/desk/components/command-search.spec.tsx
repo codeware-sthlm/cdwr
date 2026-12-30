@@ -149,7 +149,6 @@ describe('CommandSearch', () => {
     mount();
     expect(options()).toEqual([
       'Overview',
-      'Needs you',
       'Queue',
       'Cinema',
       'Chat',

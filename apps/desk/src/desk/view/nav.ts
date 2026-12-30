@@ -5,10 +5,11 @@ import { type Model, agentState } from '../model';
 import { PAGES, PAGE_DEVICE, type View, pagesOn } from '../state';
 
 import { health } from './header';
+import { loopsOf } from './loops';
 import { phoneItems, phonePlatform, phoneWaiting } from './phone';
 import { unseenAgentRows } from './seen';
 import { filterTree, treeContext } from './tree';
-import { type WaitRow, countedRows } from './waiting';
+import { type WaitRow } from './waiting';
 
 // The sidebar's rows: which page a view belongs to, its title, and the counts the rows carry. Pure.
 
@@ -22,7 +23,6 @@ export const PAGE_TITLE: Record<Page, string> = {
   pile: 'Dismiss pile',
   platform: 'Platform',
   progress: 'In progress',
-  needs: 'Needs you',
   queue: 'Queue',
   cinema: 'Cinema',
   chat: 'Chat',
@@ -53,7 +53,10 @@ export const BARS = {
     tabs: ['home', 'waiting', 'not-ready', 'tickets'],
     needs: 'waiting'
   },
-  tablet: { tabs: ['overview', 'needs', 'queue', 'sites'], needs: 'needs' }
+  tablet: {
+    tabs: ['overview', 'queue', 'tickets', 'sites'],
+    needs: 'overview'
+  }
 } as const satisfies {
   phone: BarDef<PageOn<'phone'>>;
   tablet: BarDef<PageOn<'desktop'>>;
@@ -112,8 +115,11 @@ export const navCounts = (
     counts['not-ready'] = { text: String(deck.notReady), tone: 'muted' };
   if (deck.pile) counts.pile = { text: String(deck.pile), tone: 'muted' };
   if (m.runs) {
-    const needs = countedRows(waits).length;
-    if (needs) counts.needs = { text: String(needs), tone: 'warn' };
+    // The loops that wait on you, which the Overview lists
+    const needs = loopsOf(m, new Map(), new Date(), [], waits).filter(
+      (l) => l.group === 'waiting'
+    ).length;
+    if (needs) counts.overview = { text: String(needs), tone: 'warn' };
     // Only what you must act on; what the agent handles itself is no count
     const waiting = phoneWaiting(phoneItems(m, waits, tenants)).count;
     if (waiting) counts.waiting = { text: String(waiting), tone: 'warn' };
