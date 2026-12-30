@@ -1,4 +1,10 @@
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync
+} from 'fs';
 import { dirname, join, resolve } from 'path';
 import { cwd } from 'process';
 
@@ -116,6 +122,75 @@ const TRANSIENT_RETRY_DELAYS_MS: ReadonlyArray<number> = [10_000, 30_000];
 const MACHINE_STATE_INTERVAL_MS = 2_000;
 /** How long to wait for a machine to reach a state */
 const MACHINE_STATE_TIMEOUT_MS = 120_000;
+
+/** The string keys of fly's `[build]` section, camel-cased as `config show` gives them */
+const BUILD_TOML_KEYS: Readonly<Record<string, string>> = {
+  builder: 'builder',
+  buildTarget: 'build-target',
+  dockerfile: 'dockerfile',
+  ignorefile: 'ignorefile',
+  image: 'image'
+};
+
+/**
+ * Write a config's `build` section as TOML tables, to complete a saved remote
+ * config that lacks one. A manual `fly deploy --image` leaves the remote
+ * config without it, and building from that config fails.
+ *
+ * Only known keys with string values are written: `JSON.stringify` quotes
+ * them as valid TOML basic strings, so no TOML library is needed. Keys come
+ * camel-cased from `config show` and go back to the names fly reads.
+ *
+ * @returns The TOML, or `null` when the section is missing, empty or holds a
+ * key or value that can't be written this way (such as the `buildpacks` list)
+ */
+const buildSectionToToml = (
+  build: ShowConfigResponse['build']
+): string | null => {
+  if (!build || Object.keys(build).length === 0) {
+    return null;
+  }
+  const { args, ...rest } = build as Record<string, unknown>;
+
+  /** A basic string, or `null` for a value TOML can't take that way (raw DEL) */
+  const tomlString = (value: unknown) =>
+    typeof value === 'string' && !value.includes('\u007f')
+      ? JSON.stringify(value)
+      : null;
+
+  const lines = ['[build]'];
+  for (const [key, value] of Object.entries(rest)) {
+    const tomlKey = BUILD_TOML_KEYS[key];
+    const tomlValue = tomlString(value);
+    if (!tomlKey || !tomlValue) {
+      return null;
+    }
+    lines.push(`  ${tomlKey} = ${tomlValue}`);
+  }
+
+  if (args !== undefined) {
+    if (typeof args !== 'object' || args === null) {
+      return null;
+    }
+    lines.push('', '[build.args]');
+    for (const [key, value] of Object.entries(args)) {
+      const tomlKey = tomlString(key);
+      const tomlValue = tomlString(value);
+      if (!tomlKey || !tomlValue) {
+        return null;
+      }
+      lines.push(`  ${tomlKey} = ${tomlValue}`);
+    }
+  }
+
+  return `${lines.join('\n')}\n`;
+};
+
+/**
+ * Whether a saved TOML config holds a `[build]` table or one under it
+ * (`[build.args]`): appending another would define it twice
+ */
+const hasBuildTable = (toml: string) => /^\s*\[build(\.[^\]]*)?\]/m.test(toml);
 
 /**
  * Manages deployments to Fly.io using the `flyctl` CLI tool.
@@ -968,14 +1043,36 @@ export class Fly {
           app: appName,
           config: remoteConfigPath
         });
-        // Override deploy config to use the remote config
-        deployConfig = remoteConfigPath;
-        this.logger.info(
-          `Using remote config for existing app '${appName}' (saved to ${remoteConfigPath})`
-        );
+        // Read as text, not through `config show`: only the build tables
+        // matter here, and they are what an appended section would clash with
+        const remoteToml = readFileSync(remoteConfigPath, 'utf8');
+
+        if (hasBuildTable(remoteToml)) {
+          // Override deploy config to use the remote config
+          deployConfig = remoteConfigPath;
+          this.logger.info(
+            `Using remote config for existing app '${appName}' (saved to ${remoteConfigPath})`
+          );
+        } else {
+          const buildToml = buildSectionToToml(appConfig.build);
+          if (buildToml) {
+            appendFileSync(remoteConfigPath, `\n${buildToml}`);
+            deployConfig = remoteConfigPath;
+            this.logger.info(
+              `Remote config for '${appName}' has no build section, copied it from ${lookupConfig}`
+            );
+            this.logger.info(
+              `Using remote config for existing app '${appName}' (saved to ${remoteConfigPath})`
+            );
+          } else {
+            this.logger.info(
+              `Remote config for '${appName}' has no build section and the one in ${lookupConfig} can't be copied to it, will use local config`
+            );
+          }
+        }
       } catch (error) {
         this.logger.info(
-          `Failed to save remote config, will use local config: ${error}`
+          `Failed to save or read remote config, will use local config: ${error}`
         );
         // deployConfig remains as the original local config
       }
