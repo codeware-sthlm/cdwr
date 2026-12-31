@@ -34,6 +34,8 @@ type Options = {
   drafts?: unknown[];
   /** desk_commands rows of an earlier chat-file for the same draft; none by default */
   filed?: unknown[];
+  /** desk_commands rows a command-dismiss finds by id; none by default */
+  named?: unknown[];
   /** The first desk_commands insert meets a unique index, as a concurrent chat-file would */
   conflictOnce?: boolean;
   fail?: boolean;
@@ -61,6 +63,8 @@ const setup = async (options: Options = {}) => {
         return json(options.reviews ?? []);
       if (path.startsWith('chat_events?') && method === 'GET')
         return json(options.drafts ?? [{ id: 41 }]);
+      if (path.startsWith('desk_commands?id=eq.') && method === 'GET')
+        return json(options.named ?? []);
       if (path.startsWith('desk_commands?') && method === 'GET')
         return json(options.filed ?? []);
       if (path.startsWith('rpc/desk_') && method === 'POST') {
@@ -600,6 +604,53 @@ describe('parseCommand', () => {
   ])('refuses sentry-dismiss with %j', (args) => {
     expect(parseCommand({ host: 'nuc', kind: 'sentry-dismiss', args })).toBe(
       "sentry-dismiss takes a ticket and a reason: expected, won't fix, not a bug"
+    );
+  });
+
+  it('accepts apply-retry with a ticket', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'apply-retry',
+        args: { ticket: 'COD-9' }
+      })
+    ).toEqual({ host: 'nuc', kind: 'apply-retry', args: { ticket: 'COD-9' } });
+  });
+
+  it.each([
+    undefined,
+    {},
+    { ticket: 'ENG-9' },
+    { ticket: 9 },
+    { ticket: 'COD-9', item: 'x' }
+  ])('refuses apply-retry with %j', (args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'apply-retry', args })).toBe(
+      'apply-retry takes a ticket'
+    );
+  });
+
+  it('accepts command-dismiss with a command id', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'command-dismiss',
+        args: { command: 12 }
+      })
+    ).toEqual({ host: 'nuc', kind: 'command-dismiss', args: { command: 12 } });
+  });
+
+  it.each([
+    undefined,
+    {},
+    { command: 0 },
+    { command: -3 },
+    { command: 1.5 },
+    { command: '12' },
+    { command: 2 ** 53 },
+    { command: 12, ticket: 'COD-9' }
+  ])('refuses command-dismiss with %j', (args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'command-dismiss', args })).toBe(
+      'command-dismiss takes a command id'
     );
   });
 
@@ -1974,6 +2025,103 @@ describe('createHandler', () => {
       status: 'pending'
     });
     expect(callsTo(fetch, 'activity')).toHaveLength(0);
+  });
+
+  it('stores an apply-retry pending for a known host, with no RPC and no activity', async () => {
+    const { handle, fetch } = await setup();
+    const res = await handle(
+      post({ host: 'nuc', kind: 'apply-retry', args: { ticket: 'COD-9' } })
+    );
+    expect(res.status).toBe(202);
+    expect(callsTo(fetch, 'rpc/')).toHaveLength(0);
+    expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toMatchObject({
+      kind: 'apply-retry',
+      args: { ticket: 'COD-9' },
+      status: 'pending'
+    });
+    expect(callsTo(fetch, 'activity')).toHaveLength(0);
+  });
+
+  it('refuses an apply-retry for a host no scheduler reports from', async () => {
+    const { handle, fetch } = await setup({ queue: [] });
+    const res = await handle(
+      post({ host: 'nuc', kind: 'apply-retry', args: { ticket: 'COD-9' } })
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id: 7,
+      status: 'refused',
+      note: 'no scheduler reports from nuc'
+    });
+    expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
+      ticket: 'COD-9'
+    });
+  });
+
+  const DISMISS = {
+    host: 'nuc',
+    kind: 'command-dismiss',
+    args: { command: 12 }
+  };
+
+  it('applies a command-dismiss of a refused command on the same host', async () => {
+    const { handle, fetch } = await setup({
+      queue: [],
+      named: [
+        {
+          id: 12,
+          host: 'nuc',
+          status: 'refused',
+          kind: 'apply-retry',
+          args: { ticket: 'COD-9' }
+        }
+      ]
+    });
+    const res = await handle(post(DISMISS));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: 7, status: 'applied', note: null });
+    expect(callsTo(fetch, 'queue_state')).toHaveLength(0);
+    expect(callsTo(fetch, 'rpc/')).toHaveLength(0);
+    expect(callsTo(fetch, 'desk_commands', 'GET')[0][0]).toBe(
+      `${BASE}/desk_commands?id=eq.12&select=id,host,status,kind,args`
+    );
+    expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toEqual({
+      ...DISMISS,
+      at: AT,
+      actor: 'mac',
+      status: 'applied',
+      applied_at: AT,
+      note: null
+    });
+    expect(bodyOf(callsTo(fetch, 'activity')[0])).toMatchObject({
+      event_id: 'desk:7',
+      ticket: 'COD-9',
+      change: 'dismissal of refused command 12 from the desk (mac)'
+    });
+  });
+
+  it.each([
+    ['a missing row', [], 'no command 12'],
+    [
+      'another host',
+      [{ id: 12, host: 'pi', status: 'refused', kind: 'run', args: {} }],
+      'command 12 is on pi'
+    ],
+    [
+      'a row that is not refused',
+      [{ id: 12, host: 'nuc', status: 'pending', kind: 'run', args: {} }],
+      'command 12 is not refused'
+    ]
+  ])('refuses a command-dismiss naming %s', async (_name, named, note) => {
+    const { handle, fetch } = await setup({ named });
+    const res = await handle(post(DISMISS));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: 7, status: 'refused', note });
+    expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toMatchObject({
+      status: 'refused',
+      applied_at: null,
+      note
+    });
   });
 
   const CHAT_FILE = {

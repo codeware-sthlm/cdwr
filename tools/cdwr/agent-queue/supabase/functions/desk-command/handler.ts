@@ -48,7 +48,9 @@ export const KINDS = [
   'later-clear',
   'pile',
   'dismiss-batch',
-  'sentry-dismiss'
+  'sentry-dismiss',
+  'apply-retry',
+  'command-dismiss'
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -184,7 +186,8 @@ export type Command = {
    * chat-edit, never the draft or the edit itself, since anon reads this table; `ticket` for ready and later-clear, with `until` (a date or
    * null) and the ticket's `updatedAt` for later; `op` add with `ticket` and `reason`, or remove
    * with `ticket`, for pile; `items`, each a `ticket` and `reason`, for dismiss-batch; `ticket` and
-   * a `reason` from SENTRY_REASONS for sentry-dismiss
+   * a `reason` from SENTRY_REASONS for sentry-dismiss; `ticket` for apply-retry; `command`, a
+   * desk_commands row id, for command-dismiss
    */
   args: {
     thread?: string;
@@ -215,6 +218,7 @@ export type Command = {
     level?: NotifyLevel | GuardLevel;
     muteUntil?: string | null;
     id?: number;
+    command?: number;
     shortId?: string;
     word?: DiscardWord;
   };
@@ -303,6 +307,29 @@ export const parseCommand = (payload: unknown): Command | string => {
     )
       return `sentry-dismiss takes a ticket and a reason: ${SENTRY_REASONS.join(', ')}`;
     return { host, kind, args: { ticket, reason: reason as SentryReason } };
+  }
+  if (kind === 'apply-retry') {
+    const ticket = isRecord(args) ? args['ticket'] : undefined;
+    if (
+      !isRecord(args) ||
+      Object.keys(args).length !== 1 ||
+      typeof ticket !== 'string' ||
+      !TICKET.test(ticket)
+    )
+      return 'apply-retry takes a ticket';
+    return { host, kind, args: { ticket } };
+  }
+  if (kind === 'command-dismiss') {
+    const target = isRecord(args) ? args['command'] : undefined;
+    if (
+      !isRecord(args) ||
+      Object.keys(args).length !== 1 ||
+      typeof target !== 'number' ||
+      !Number.isSafeInteger(target) ||
+      target < 1
+    )
+      return 'command-dismiss takes a command id';
+    return { host, kind, args: { command: target } };
   }
   if (kind === 'chat-file') {
     const thread = isRecord(args) ? args['thread'] : undefined;
@@ -729,7 +756,13 @@ export const changeText = (
                                                         : command.kind ===
                                                             'sentry-dismiss'
                                                           ? `dismiss of ${ticket} (${command.args.reason}) asked from the desk (${device})`
-                                                          : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                                                          : command.kind ===
+                                                              'apply-retry'
+                                                            ? `retry of ${ticket}'s apply list asked on ${command.host} from the desk (${device})`
+                                                            : command.kind ===
+                                                                'command-dismiss'
+                                                              ? `dismissal of refused command ${command.args.command} from the desk (${device})`
+                                                              : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -1028,6 +1061,41 @@ export const createHandler = ({
                 p_event_at: command.args.eventAt ?? null
               })
             : await rpc('desk_wake', params));
+      } else if (command.kind === 'command-dismiss') {
+        // A refused command is the desk's own row, so no scheduler applies this and a silent host
+        // doesn't refuse it
+        const target = command.args.command ?? 0;
+        const [named] = await read<{
+          id: unknown;
+          host: unknown;
+          status: unknown;
+          kind: unknown;
+          args: unknown;
+        }>(`desk_commands?id=eq.${target}&select=id,host,status,kind,args`);
+        if (!named) {
+          status = 'refused';
+          note = `no command ${target}`;
+        } else if (named.host !== command.host) {
+          status = 'refused';
+          note = `command ${target} is on ${String(named.host)}`;
+        } else if (named.status !== 'refused') {
+          status = 'refused';
+          note = `command ${target} is not refused`;
+        } else {
+          status = 'applied';
+          const namedTicket = isRecord(named.args)
+            ? named.args['ticket']
+            : undefined;
+          if (typeof namedTicket === 'string') ticket = namedTicket;
+        }
+        id = await insert({
+          ...command,
+          at,
+          actor: device,
+          status,
+          applied_at: status === 'applied' ? at : null,
+          note
+        });
       } else {
         const { known, session } = await queueSession(
           command.host,
@@ -1042,6 +1110,7 @@ export const createHandler = ({
           command.kind === 'idea-accept' ||
           command.kind === 'idea-decline' ||
           command.kind === 'sentry-dismiss' ||
+          command.kind === 'apply-retry' ||
           command.kind === 'ready'
         )
           ticket = command.args.ticket ?? null;
