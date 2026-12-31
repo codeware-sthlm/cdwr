@@ -152,6 +152,7 @@ describe('sendCommand', () => {
   it.each([
     [401, { error: 'Bad token' }, 'unauthorized'],
     [400, { error: 'Bad host' }, 'bad_request'],
+    [400, { error: 'Bad kind' }, 'not_live'],
     [500, { error: 'Write failed' }, 'server'],
     [202, { status: 'pending' }, 'server'],
     [200, { id: 1, status: 'done' }, 'server']
@@ -159,6 +160,14 @@ describe('sendCommand', () => {
     expect(
       await codeOf(sendCommand(target(answering(status, body)), 'nuc', 'run'))
     ).toBe(code);
+  });
+
+  it('says an unknown kind is not live yet', async () => {
+    await expect(
+      sendCommand(target(answering(400, { error: 'Bad kind' })), 'nuc', 'run')
+    ).rejects.toThrow(
+      "Not live yet: the desk-command function doesn't know this button. It deploys after the merge, so try again in a few minutes; if it lasts, its deploy is missing."
+    );
   });
 
   it('carries the function’s error text', async () => {

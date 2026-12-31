@@ -160,7 +160,7 @@ export type CommandReply = {
 };
 
 export type CommandErrorCode =
-  'unauthorized' | 'network' | 'bad_request' | 'server';
+  'unauthorized' | 'network' | 'bad_request' | 'not_live' | 'server';
 
 export class CommandError extends Error {
   readonly code: CommandErrorCode;
@@ -236,6 +236,9 @@ export const checkToken = async (target: CommandTarget): Promise<void> => {
 const isStatus = (value: unknown): value is CommandStatus =>
   value === 'pending' || value === 'applied' || value === 'refused';
 
+/** The desk-command function's `error` for a kind outside its list */
+const UNKNOWN_KIND = 'Bad kind';
+
 /** Sends one command; the reply says whether it waits for the scheduler, was applied or refused */
 export const sendCommand = async (
   target: CommandTarget,
@@ -246,8 +249,16 @@ export const sendCommand = async (
   const res = await post(target, JSON.stringify({ host, kind, args }));
   if (res.status === 401)
     throw new CommandError('unauthorized', 'The control token was rejected.');
-  if (res.status === 400)
-    throw new CommandError('bad_request', await errorText(res));
+  if (res.status === 400) {
+    const error = await errorText(res);
+    // The function answers 400 `Bad kind` for a kind it does not know yet: the button ships before the deploy
+    if (error === UNKNOWN_KIND)
+      throw new CommandError(
+        'not_live',
+        "Not live yet: the desk-command function doesn't know this button. It deploys after the merge, so try again in a few minutes; if it lasts, its deploy is missing."
+      );
+    throw new CommandError('bad_request', error);
+  }
   if (!res.ok) throw new CommandError('server', await errorText(res));
   let body: unknown;
   try {
