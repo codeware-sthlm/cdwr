@@ -41,8 +41,8 @@ describe('hold list', () => {
     matches([path], [{ glob, reason: '' }]).length === 1;
 
   describe('hold_globs', () => {
-    it('parses the real hold-paths.txt into 35 globs with reasons', () => {
-      expect(holds).toHaveLength(35);
+    it('parses the real hold-paths.txt into 37 globs with reasons', () => {
+      expect(holds).toHaveLength(37);
       expect(holds[0]).toEqual({
         glob: 'apps/cms/src/migrations/**',
         reason: 'one-way on tenant data'

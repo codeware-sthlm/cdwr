@@ -286,7 +286,12 @@ describe('chat.sh', () => {
       copyFileSync(join(QUEUE_DIR, 'chat.sh'), join(scripts, 'chat.sh'));
       copyFileSync(join(QUEUE_DIR, 'chat.jq'), join(scripts, 'chat.jq'));
       libWithTempLauncher(scripts);
-      for (const file of ['telemetry.sh', 'linear-tools.txt']) {
+      for (const file of [
+        'telemetry.sh',
+        'plan-usage.sh',
+        'plan-limits.jq',
+        'linear-tools.txt'
+      ]) {
         copyFileSync(join(QUEUE_DIR, file), join(scripts, file));
       }
       // github-app.sh beside the script, stubbed: the real one has its own spec

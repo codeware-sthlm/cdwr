@@ -68,6 +68,7 @@ trap '[[ "$(cat "$PIDFILE" 2>/dev/null)" == "$$" ]] && rm -f "$PIDFILE"' EXIT
 QUEUE_DIR="${0:A:h}"
 source "$QUEUE_DIR/github-app.sh"
 source "$QUEUE_DIR/telemetry.sh"
+source "$QUEUE_DIR/plan-usage.sh"
 source "$QUEUE_DIR/lib.sh"
 telemetry_env "${AGENT_QUEUE_VAULT_FILE:-}"
 telemetry_env "$REPO/tools/cdwr/.env"
@@ -125,7 +126,7 @@ DENY=(
 # turn <upto> <prompt> <session flag> <log>: one claude turn as the session user, streamed through
 # chat.jq into rows; sets rc and result (the stream's last `result` line)
 turn() {
-  local upto=$1 prompt=$2 flag=$3 tlog=$4 fifo="$HOME_DIR/chat/$THREAD.stream" line out
+  local upto=$1 prompt=$2 flag=$3 tlog=$4 fifo="$HOME_DIR/chat/$THREAD.stream" line out limits
   rm -f "$fifo"; mkfifo "$fifo"
   local -a session_args=("$flag" "$THREAD")
   "${claude_env[@]}" ENABLE_TOOL_SEARCH=false "${claude_launch[@]}" -p "$prompt" \
@@ -146,6 +147,11 @@ turn() {
   result='{}'
   while IFS= read -r line; do
     [[ "$(jq -r '.type // empty' <<<"$line" 2>/dev/null)" == result ]] && result="$line"
+    # The plan's windows, as the status line records them (plan-usage.sh)
+    if [[ "$line" == *'"rate_limit_event"'* ]]; then
+      limits="$(jq -cS -f "$QUEUE_DIR/plan-limits.jq" <<<"$line" 2>/dev/null)" &&
+        [[ -n "$limits" && "$limits" != '{}' ]] && plan_usage_record "$limits"
+    fi
     out="$(jq -c --arg thread "$THREAD" -f "$QUEUE_DIR/chat.jq" <<<"$line" 2>/dev/null)" || continue
     post "$out" || note "warn: ${THREAD[1,8]}: rows not stored"
   done < "$fifo"
