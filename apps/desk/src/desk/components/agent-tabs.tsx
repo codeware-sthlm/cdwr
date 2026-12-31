@@ -14,6 +14,7 @@ import { REFRESH_MS } from '../../data';
 import { CLOSED_WINDOW_DAYS, IDEA_WINDOW_DAYS } from '../../linear';
 import { ACTIVITY_STALE_MIN, GH_COMMIT, LIMIT, STUCK_MIN } from '../constants';
 import { NONE, ageText, hhmm, planWhen, seenAgo, usd } from '../format';
+import type { LiveSession } from '../live';
 import { DETAIL_STALE_MS, HANDOFF_STALE_MS, REASON_STALE_MS } from '../load';
 import { BURN_ROLES, type Model, type PlanWindow } from '../model';
 import type { DeskState } from '../state';
@@ -22,9 +23,10 @@ import { hostName, sessionLabel } from '../view/labels';
 import { type Part, headline } from '../view/session';
 
 import { Gauge, Sparkline } from './charts';
-import { type DeskColumn, cells, heads } from './desk-table';
+import { type DeskColumn, OpenRow, cells, heads } from './desk-table';
 import { IdLink, Inline, PrLink, Prn } from './links';
 import { Loading, Nothing } from './states';
+import { StatusBadge } from './status-badge';
 
 // The Agent page's session, scheduler, timers and plan usage bodies
 
@@ -115,7 +117,65 @@ const ShaLink = ({ sha }: { sha: string }) => (
   </a>
 );
 
-export const SessionBody = ({ m, state, now }: BodyProps) => {
+/** A host's live session, or the host alone when it runs nothing */
+type HostSessionRow = { host: string; session: LiveSession | null };
+
+export const hostColumns: DeskColumn<HostSessionRow>[] = [
+  {
+    key: 'host',
+    label: 'Host',
+    cellClassName: 'font-semibold',
+    cell: (r) => r.host
+  },
+  {
+    key: 'ticket',
+    label: 'Ticket',
+    cellClassName: (r) =>
+      cn('font-mono text-xs', !r.session && 'text-muted-foreground'),
+    cell: (r) =>
+      r.session ? (r.session.ticket ?? 'no ticket') : 'nothing running'
+  },
+  {
+    key: 'kind',
+    label: 'Kind',
+    hideBelow: 'sm',
+    cellClassName: 'text-xs',
+    cell: (r) => r.session?.kind
+  },
+  {
+    key: 'ran',
+    label: 'Ran',
+    hideBelow: 'sm',
+    cellClassName: 'font-mono text-xs text-muted-foreground',
+    cell: (r) =>
+      r.session &&
+      (r.session.ranMin === null ? NONE : shortAge(r.session.ranMin))
+  },
+  {
+    key: 'heartbeat',
+    label: 'Heartbeat',
+    cellClassName: 'font-mono text-xs text-muted-foreground',
+    cell: (r) => {
+      if (!r.session) return null;
+      const ago = `${shortAge(r.session.ageMin)} ago`;
+      return r.session.ageMin >= STUCK_MIN ? (
+        <StatusBadge tone="warn">{ago}</StatusBadge>
+      ) : (
+        ago
+      );
+    }
+  }
+];
+
+export const SessionBody = ({
+  m,
+  state,
+  now,
+  onTicket
+}: BodyProps & {
+  /** Opens a ticket's pane; a session row that holds one calls it */
+  onTicket: (id: string) => void;
+}) => {
   const s = m.session;
   const h = headline(m, state.details, now);
   const facts: [string, ReactNode][] = s
@@ -156,24 +216,37 @@ export const SessionBody = ({ m, state, now }: BodyProps) => {
           // Host metrics can name a host before the sessions are read; it would read as idle
           <Loading />
         ) : m.hosts.length ? (
-          <Terms>
-            {m.hosts.map((x) => (
-              <Term key={x.host} name={x.host}>
-                {x.sessions.length
-                  ? x.sessions.map((y) => (
-                      <span key={y.id} className="block">
-                        {y.ticket ? (
-                          <IdLink id={y.ticket} inline />
-                        ) : (
-                          'no ticket'
-                        )}
-                        {` · ${y.kind} · ran ${y.ranMin === null ? NONE : shortAge(y.ranMin)} · heartbeat ${shortAge(y.ageMin)} ago`}
-                      </span>
-                    ))
-                  : 'nothing running'}
-              </Term>
-            ))}
-          </Terms>
+          <Table label="Hosts">
+            <TableHeader>
+              <TableRow>{heads(hostColumns)}</TableRow>
+            </TableHeader>
+            <TableBody>
+              {m.hosts
+                .flatMap((x): HostSessionRow[] =>
+                  x.sessions.length
+                    ? x.sessions.map((session) => ({ host: x.host, session }))
+                    : [{ host: x.host, session: null }]
+                )
+                .map((row) =>
+                  row.session?.ticket ? (
+                    <OpenRow
+                      key={row.session.id}
+                      id={row.session.ticket}
+                      rowId={`agent-session-${row.session.id}`}
+                      selected={false}
+                      onSelect={onTicket}
+                      data={{ 'data-session': row.session.id }}
+                    >
+                      {cells(hostColumns, row)}
+                    </OpenRow>
+                  ) : (
+                    <TableRow key={row.session?.id ?? row.host}>
+                      {cells(hostColumns, row)}
+                    </TableRow>
+                  )
+                )}
+            </TableBody>
+          </Table>
         ) : (
           <Nothing title="No live session on any host." />
         )}
