@@ -333,13 +333,16 @@ describe('queueRows', () => {
         expect.objectContaining({ ticket: 'COD-3' }),
         expect.objectContaining({
           ticket: 'COD-2',
-          status: { label: 'waits on CI', tone: 'info' },
+          status: { label: 'waits on CI, not handed to you yet', tone: 'info' },
           pr: { number: 5, tone: 'neutral' },
           kind: 'parked'
         }),
         expect.objectContaining({
           ticket: 'COD-4',
-          status: { label: 'waits on Copilot review', tone: 'info' },
+          status: {
+            label: 'waits on Copilot review, not handed to you yet',
+            tone: 'info'
+          },
           pr: { number: 6, tone: 'neutral' },
           kind: 'parked'
         })
@@ -359,8 +362,8 @@ describe('queueRows', () => {
       ]);
       expect(rows.map((r) => r.status.label)).toEqual([
         'queued',
-        'CI done, resumes next',
-        'CI failure, resumes next'
+        'CI done, resumes next, not handed to you yet',
+        'CI failure, resumes next, not handed to you yet'
       ]);
     });
 
@@ -541,7 +544,7 @@ describe('boardColumns', () => {
     expect(columns.find((c) => c.column === 'implementing')?.rows).toEqual([
       expect.objectContaining({
         ticket: 'COD-3',
-        status: { label: 'waits on CI', tone: 'info' },
+        status: { label: 'waits on CI, not handed to you yet', tone: 'info' },
         pr: { number: 5, tone: 'neutral' },
         kind: 'parked'
       })

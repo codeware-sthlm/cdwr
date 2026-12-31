@@ -3,7 +3,7 @@ import { type Model, canStart } from '../model';
 import type { Detail } from '../state';
 import type { PrRef, SessionState } from '../types';
 
-import { parkedPlain } from './parked';
+import { waitPlain } from './parked';
 import { type PrTone, livePr, prTone, queuePr } from './pr';
 import { countedRows, waitRows } from './waiting';
 
@@ -166,7 +166,7 @@ export const headline = (
   }
   const parked: Part[][] = [...m.parked, ...m.prWaits.values()].map((p) => [
     { id: p.ticket },
-    ` ${parkedPlain(p)}`,
+    ` ${waitPlain(p)}`,
     ...(p.pr ? [' on ', { pr: p.pr }] : [])
   ]);
   const asOf = runs.last

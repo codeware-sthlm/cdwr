@@ -6,7 +6,7 @@ import type { Detail, QueueTab, TableTab } from '../state';
 import type { PrRef, QueueWaitsFor } from '../types';
 
 import { type NeedsKind, type NeedsRow, needsRowsOf } from './overview';
-import { parkedPlain } from './parked';
+import { parkedPlain, waitPlain } from './parked';
 import { type PrTone, livePr, prPillData, prTone } from './pr';
 import { isLiveState } from './tree';
 import type { WaitRow } from './waiting';
@@ -308,13 +308,17 @@ export const boardColumns = (
       column === 'implementing' || column === 'review'
         ? (m.parked.find((p) => p.ticket === i.id) ?? m.prWaits.get(i.id))
         : undefined;
+    const review = parked !== undefined && m.prWaits.has(i.id);
     return [
       {
         column,
         row: parked
           ? {
               ...base(ctx, i.id, parked),
-              status: { label: parkedPlain(parked), tone: 'info' },
+              status: {
+                label: review ? waitPlain(parked) : parkedPlain(parked),
+                tone: 'info'
+              },
               kind: 'parked'
             }
           : {
