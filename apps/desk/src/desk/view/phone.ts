@@ -12,7 +12,7 @@ import type { PrCommandState } from '../commands';
 import { CONFIRM_MS, GH_PR } from '../constants';
 import { NONE, plural } from '../format';
 import { type Model, type SentryRow, agentState } from '../model';
-import { type Detail, type SitesTab, showsPage } from '../state';
+import { type Detail, counterpartOf, landingOf, showsPage } from '../state';
 import type { CardDetails, PrRef, WatchEntry } from '../types';
 
 import type { Loop, LoopGroup } from './loops';
@@ -967,14 +967,14 @@ export const phoneTenantSheet = (
 
 // ---------- The Overview, on the phone ----------
 
-/** One state widget as a pill: its part's name, the tone and the headline, opening the page it belongs to */
+/** One state widget as a pill: its part's name, the tone and the headline, opening the phone page it belongs to */
 export type PhonePill = {
   part: StateWidget['part'];
   title: string;
   tone: StatusTone;
   headline: string;
-  page: Page;
-  tab?: SitesTab;
+  /** The page on the phone, the Platform page for Sites and Deploys; null when the phone has none */
+  page: Page | null;
 };
 
 /** The loops of one group, in the order the desktop lists them */
@@ -1038,13 +1038,14 @@ export const phoneOverview = (
 ): PhoneOverview => ({
   pills: widgets.map((w) => {
     const part = WIDGET_PART[w.part];
+    // A desktop page the phone has no counterpart of lands back on the Overview: no tap then
+    const page = counterpartOf(part.page, 'phone');
     return {
       part: w.part,
       title: part.title,
       tone: TONE[w.tone],
       headline: w.headline,
-      page: part.page,
-      ...('tab' in part ? { tab: part.tab } : {})
+      page: page === landingOf('phone') ? null : page
     };
   }),
   loops: PHONE_LOOP_GROUPS.map((g) => ({

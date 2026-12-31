@@ -1041,14 +1041,14 @@ describe('phoneOverview', () => {
     };
   };
 
-  it('has a pill for each state widget, opening the page of its part', () => {
+  it('has a pill for each state widget, opening its phone page, or none where the phone has no page', () => {
     const { view } = build(state());
-    expect(view.pills.map((p) => [p.part, p.title, p.page, p.tab])).toEqual([
-      ['sites', 'Sites', 'sites', undefined],
-      ['deploys', 'Deploys', 'sites', 'deploys'],
-      ['database', 'Database', 'database', undefined],
-      ['sentry', 'Sentry', 'sentry', undefined],
-      ['agent', 'Agent', 'agent', undefined]
+    expect(view.pills.map((p) => [p.part, p.title, p.page])).toEqual([
+      ['sites', 'Sites', 'platform'],
+      ['deploys', 'Deploys', 'platform'],
+      ['database', 'Database', null],
+      ['sentry', 'Sentry', null],
+      ['agent', 'Agent', null]
     ]);
     // Tenants not loaded: nothing is known about the sites
     expect(view.pills[0].tone).toBe('muted');
