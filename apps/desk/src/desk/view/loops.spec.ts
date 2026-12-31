@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { GH_PR } from '../constants';
 import { model } from '../model';
 import { parseApplyList } from '../parsers';
 import type { DeskState } from '../state';
@@ -251,7 +252,9 @@ describe('apply-stopped', () => {
         group: 'broken',
         ticket: 'COD-1309',
         since: '2026-12-29T12:00:00Z',
+        title: null,
         why: STOPPED,
+        detail: 'ERROR: must be owner',
         action: {
           kind: 'apply-retry',
           label: 'Retry apply',
@@ -259,6 +262,68 @@ describe('apply-stopped', () => {
         }
       }
     ]);
+  });
+
+  it('says the refused item and the items left after it', () => {
+    const s = world({
+      view: bare({
+        audit: [stopped],
+        table: { before: [], label: [], after: [handoffs()] }
+      }),
+      watch: {
+        'COD-1309': merged({
+          apply: {
+            ...refused,
+            items: [
+              { ...refused.items[0], outcome: 'dry run: must be owner' },
+              { spec: 'supabase-migration b.sql', status: 'pending' }
+            ]
+          }
+        })
+      },
+      apply: { 'COD-1309': [`- [ ] ${MIGRATION} · ERROR: must be owner`] }
+    });
+    expect(loops(s)[0].detail).toBe(
+      'dry run: must be owner · 1 item left after it'
+    );
+  });
+
+  it('falls back to the gap`s words when the refused item has no note', () => {
+    const s = world({
+      view: bare({
+        audit: [stopped],
+        table: { before: [], label: [], after: [handoffs()] }
+      }),
+      watch: {
+        'COD-1309': merged({
+          apply: {
+            ...refused,
+            items: [{ ...refused.items[0], outcome: '' }]
+          }
+        })
+      },
+      apply: { 'COD-1309': [`- [ ] ${MIGRATION} · ERROR: must be owner`] }
+    });
+    expect(loops(s)[0].detail).toBe(STOPPED);
+  });
+
+  it('leaves the items a stopped list holds up out of a hand-off`s due time', () => {
+    const s = world({
+      view: bare({
+        audit: [stopped],
+        table: { before: [], label: [], after: [handoffs()] }
+      }),
+      watch: { 'COD-1309': merged({ apply: refused }) },
+      apply: {
+        'COD-1309': [
+          `- [ ] ${MIGRATION} · ERROR: must be owner`,
+          '- [ ] scale cdwr-cms 2 after-deploy'
+        ]
+      }
+    });
+    expect(loops(s).find((l) => l.kind === 'handoff')?.detail).toBe(
+      '1 open · due after deploy'
+    );
   });
 
   it('offers no Retry apply on a list the scheduler refuses to retry', () => {
@@ -387,7 +452,9 @@ describe('after-merge', () => {
         group: 'watching',
         ticket: 'COD-5',
         since: '2026-12-29T09:00:00Z',
+        title: null,
         why: '2 checks after the merge',
+        detail: '→ closes when 2 checks after the merge are done',
         action: null
       }
     ]);
@@ -433,7 +500,9 @@ describe('deploy-failed on a ticket', () => {
         group: 'broken',
         ticket: 'COD-5',
         since: '2026-12-29T10:00:00Z',
+        title: null,
         why: 'deploy failed: cdwr-desk',
+        detail: 'cdwr-desk',
         action: null
       }
     ]);
@@ -485,7 +554,9 @@ describe('deploy-failed on a host', () => {
         group: 'watching',
         ticket: null,
         since: ago(1),
+        title: null,
         why: "nuc's desk image rolled back: unhealthy",
+        detail: null,
         action: null,
         deploy: { image: 'desk', phase: 'rolled-back' }
       }
@@ -555,7 +626,9 @@ describe('deploy-failed on a host', () => {
         group: 'broken',
         ticket: null,
         since: ago(2),
+        title: null,
         why: "nuc's apply of main failed: migration refused",
+        detail: null,
         action: null,
         deploy: { image: 'nuc', phase: 'failed' }
       }
@@ -588,7 +661,9 @@ describe('deploy-failed on a host', () => {
         group: 'watching',
         ticket: null,
         since: null,
+        title: null,
         why: problem.title,
+        detail: null,
         action: null
       }
     ]);
@@ -613,7 +688,9 @@ describe('deploy-failed on a host', () => {
         group: 'watching',
         ticket: null,
         since: null,
+        title: null,
         why: problem.title,
+        detail: null,
         action: null
       }
     ]);
@@ -642,7 +719,10 @@ describe('merge-queue', () => {
         group: 'broken',
         ticket: 'COD-3',
         since: '2026-12-29T11:00:00Z',
+        title: 'Title of COD-3',
         why: 'the merge queue dropped PR #7: checks failed',
+        detail:
+          'PR #7 · dropped by the merge queue: checks failed · handed over: merge queue refused twice',
         action: null
       }
     ]);
@@ -666,6 +746,140 @@ describe('merge-queue', () => {
       ).toEqual([]);
     }
   );
+});
+
+describe('the second line of a row', () => {
+  const review = (over: Record<string, unknown> = {}) =>
+    world({
+      view: bare({
+        table: {
+          before: [],
+          label: [],
+          after: [{ ticket: 'COD-3', kind: 'pr', pr: 7, ...over }]
+        }
+      }),
+      watch: { 'COD-3': { pr: 7, state: 'open', ci: 'SUCCESS' } }
+    });
+
+  it('names the PR, the protected path and the checks of a review, and asks for the approval on GitHub', () => {
+    const [l] = loops(
+      review({
+        reviewRequired: true,
+        reviewPaths: ['tools/cdwr/agent-queue/chat.sh'],
+        held: "needs Håkan's approval on GitHub (tools/cdwr/agent-queue/chat.sh)"
+      })
+    );
+    expect(l).toMatchObject({
+      kind: 'review',
+      detail:
+        'PR #7 · kernel path tools/cdwr/agent-queue/chat.sh · checks green',
+      action: {
+        kind: 'approve-pr',
+        label: 'Approve on GitHub',
+        target: 'https://github.com/codeware-sthlm/cdwr/pull/7'
+      }
+    });
+    expect(typeof l.title).toBe('string');
+  });
+
+  it('reads the ruleset`s hold from `held` alone in a view without reviewRequired', () => {
+    const [l] = loops(
+      review({
+        reviewPaths: ['tools/cdwr/agent-queue/chat.sh'],
+        held: "needs Håkan's approval on GitHub (tools/cdwr/agent-queue/chat.sh)"
+      })
+    );
+    expect(l).toMatchObject({
+      detail:
+        'PR #7 · kernel path tools/cdwr/agent-queue/chat.sh · checks green',
+      action: { kind: 'approve-pr', target: GH_PR + 7 }
+    });
+  });
+
+  it('reads the checks of the row`s own PR only', () => {
+    const s = world({
+      view: bare({
+        table: {
+          before: [],
+          label: [],
+          after: [{ ticket: 'COD-3', kind: 'pr', pr: 7 }]
+        }
+      }),
+      watch: { 'COD-3': { pr: 6, state: 'open', ci: 'SUCCESS' } }
+    });
+    expect(loops(s)[0].detail).toBe('PR #7');
+  });
+
+  it.each([
+    ['PENDING', 'checks running'],
+    ['TIMED_OUT', 'checks running'],
+    ['FAILURE', 'checks failing']
+  ])('says %s checks as the phone does', (ci, text) => {
+    const s = world({
+      view: bare({
+        table: {
+          before: [],
+          label: [],
+          after: [{ ticket: 'COD-3', kind: 'pr', pr: 7 }]
+        }
+      }),
+      watch: { 'COD-3': { pr: 7, state: 'open', ci } }
+    });
+    expect(loops(s)[0].detail).toBe(`PR #7 · ${text}`);
+  });
+
+  it('keeps Merge on a review the ruleset does not hold', () => {
+    expect(loops(review())[0]).toMatchObject({
+      detail: 'PR #7 · checks green',
+      action: { kind: 'merge' }
+    });
+  });
+
+  it('adds the steps due before the merge to a before-merge row', () => {
+    expect(loops(review({ before: ['run the seed'] }))[0]).toMatchObject({
+      kind: 'before-merge',
+      detail: 'PR #7 · 1 step before the merge: run the seed · checks green'
+    });
+  });
+
+  it('names the blockers an approved plan waits on without the line`s own separator', () => {
+    const s = filled();
+    s.data.runs = runs(
+      view({ blocked: [{ ticket: 'COD-8', blockers: ['COD-2'] }] })
+    );
+    const l = loops(s).find((x) => x.id === 'approved:COD-8');
+    expect(l?.detail).toMatch(/^→ closes when COD-2( PR \d+)? is done$/);
+    expect(l?.detail).not.toContain(' · ');
+  });
+
+  it('counts the hand-offs open, with when they are due', () => {
+    const s = world({
+      view: bare({
+        table: {
+          before: [],
+          label: [],
+          after: [{ ticket: 'COD-5', kind: 'handoffs', items: ['a', 'b'] }]
+        }
+      })
+    });
+    expect(loops(s)[0]).toMatchObject({
+      kind: 'handoff',
+      detail: '2 open'
+    });
+  });
+
+  it('says plan ready for a plan without a Status table', () => {
+    const s = world({
+      view: bare({
+        table: {
+          before: [{ ticket: 'COD-4', kind: 'plan' }],
+          label: [],
+          after: []
+        }
+      })
+    });
+    expect(loops(s)[0]).toMatchObject({ kind: 'plan', detail: 'plan ready' });
+  });
 });
 
 describe('command-refused', () => {
@@ -798,7 +1012,9 @@ describe('loopRows', () => {
     group,
     ticket: null,
     since,
+    title: null,
     why: id,
+    detail: null,
     action: null
   });
   const all = [

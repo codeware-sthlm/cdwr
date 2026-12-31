@@ -27,6 +27,7 @@ import {
   type FlightStage,
   sinceLabel
 } from './overview-flow';
+import { ciOf } from './pr';
 import type { StatusTone } from './queue';
 import { motionsOn, moves, siteName } from './sites';
 
@@ -68,15 +69,6 @@ const TONE: Record<Tone, StatusTone> = {
   bad: 'bad',
   unknown: 'muted'
 };
-
-const ciOf = (e: WatchEntry | undefined): PhoneProgress['ci'] =>
-  e === undefined || e.ci === null
-    ? null
-    : e.ci === 'SUCCESS'
-      ? 'green'
-      : e.ci === 'FAILURE' || e.ci === 'ERROR'
-        ? 'failing'
-        : 'running';
 
 export const prOf = (e: WatchEntry | undefined): PhoneProgressPr | null => {
   if (e === undefined) return null;

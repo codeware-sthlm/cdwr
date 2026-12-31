@@ -14,6 +14,7 @@ import type {
   GithubEventRow
 } from '../../supabase';
 import type { TenantEntry, TenantsView } from '../../tenants/status';
+import { GH_PR } from '../constants';
 import { NONE, ageText, bytes, elapsed, runTime, span } from '../format';
 import { type Model, type PlanWindow, canStart } from '../model';
 import { parseDeploy } from '../parsers';
@@ -30,6 +31,7 @@ import {
   type WaitRow,
   fixCommand,
   mergesNow,
+  needsGithubApproval,
   waitRows
 } from './waiting';
 
@@ -729,6 +731,7 @@ export type NeedsAction = {
   kind:
     | 'merge'
     | 'approve'
+    | 'approve-pr'
     | 'answer'
     | 'label'
     | 'rerun'
@@ -785,6 +788,13 @@ const needsAction = (r: WaitRow): NeedsAction => {
   if (r.rerun !== null) return { kind: 'rerun', label: 'Rerun', target: r.id };
   switch (r.kind) {
     case 'review':
+      // The ruleset wants your review on GitHub: that, not Merge, moves the row
+      if (needsGithubApproval(r) && r.pr !== null)
+        return {
+          kind: 'approve-pr',
+          label: 'Approve on GitHub',
+          target: GH_PR + r.pr
+        };
       // Steps before the merge, open blockers or a wait: Open, and the subline says why
       return mergesNow(r)
         ? { kind: 'merge', label: 'Merge', target: r.id }

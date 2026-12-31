@@ -665,7 +665,9 @@ describe('deploysWidget', () => {
     group: 'watching',
     ticket: null,
     since: '2026-10-29T10:00:00.000Z',
+    title: null,
     why: "nuc's desk image rolled back: unhealthy",
+    detail: null,
     action: null,
     deploy: { image: 'desk', phase: 'rolled-back' },
     ...over

@@ -234,6 +234,22 @@ export const forgetLabelled = (
     if (!listed.has(ticket)) labelled.delete(ticket);
 };
 
+/** The watch's hold of the row's PR while it is open; the watch is keyed by ticket and can still hold an older or a merged PR. The merge button, the loop's checks and a phone card's action read the same one */
+export const watchedPr = (
+  m: Pick<Model, 'watch'>,
+  row: { ticket: string; pr: PrRef | null }
+): WatchRef | null => {
+  const watched = m.watch.get(row.ticket);
+  if (
+    !watched ||
+    watched.entry.state === 'merged' ||
+    watched.entry.state === 'closed' ||
+    (row.pr !== null && String(watched.entry.pr) !== String(row.pr))
+  )
+    return null;
+  return watched;
+};
+
 /** What the watch's verdict starts with while a ruleset review is missing */
 const RULESET_HELD = "needs Håkan's approval on GitHub";
 
@@ -315,6 +331,15 @@ export const rowLabel = (r: WaitRow): string =>
 /** Whether the watch's verdict is the ruleset's missing review */
 export const isRulesetHeld = (held: string | null): boolean =>
   held !== null && held.startsWith(RULESET_HELD);
+
+/** Whether a review row waits on Håkan's approval on GitHub: main's ruleset wants it (older views say so only in `held`) and he has not given it */
+export const needsGithubApproval = (
+  r: Pick<WaitRow, 'kind' | 'pr' | 'reviewRequired' | 'held' | 'approved'>
+): boolean =>
+  r.kind === 'review' &&
+  r.pr !== null &&
+  !r.approved &&
+  (r.reviewRequired || isRulesetHeld(r.held));
 
 /**
  * Whether a review row is Håkan's to merge: it has a PR and the watch holds nothing, or he approved
