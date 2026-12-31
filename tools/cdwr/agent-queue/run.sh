@@ -2859,6 +2859,7 @@ if ! $check; then
   ready_pass
   dismiss_pass
   sentry_dismiss_pass
+  sentry_wake_pass
   refine_pass
   draft_pass
   chat_pass

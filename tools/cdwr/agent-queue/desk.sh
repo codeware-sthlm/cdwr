@@ -340,20 +340,17 @@ sentry_dismiss_pass() {
     else
       resp="$(refine_read "$IDEA_READ" "$ticket")" ||
         { note "desk command $id (sentry-dismiss): $ticket was not read, tried again next tick"; continue; }
-      why="$(jq -r '.data.issue as $i
-        | if $i == null then "no such ticket"
-          elif ($i.team.key // "") != "COD" then "not a Codeware ticket"
-          elif ($i.state.type // "") | IN("completed", "canceled", "duplicate") then "already closed"
-          elif ([ $i.labels.nodes[].name ] | index("sentry")) == null then "not a sentry ticket"
-          else ([ $i.labels.nodes[].name | select(startswith("agent:")) ] | first) as $l
-            | if $l != null then "already decided: \($l)" else "ok" end
-          end' <<<"$resp" 2>/dev/null)"
+      why="$(desk_open_why <<<"$resp")"
+      if [[ "$why" == ok ]] && ! jq -e '[.data.issue.labels.nodes[].name] | index("sentry")' >/dev/null 2>&1 <<<"$resp"; then
+        why="is not a sentry ticket"
+      fi
       issue="$(jq -r '.data.issue.id // empty' <<<"$resp")"
       state="$(jq -r '[.data.teams.nodes[0].states.nodes[]? | select(.type == "canceled")] | sort_by(.name != "Canceled", .position) | first.id // empty' <<<"$resp")"
       posted="$(jq -r '(.data.issue.deskDismissed.nodes // []) | length > 0' <<<"$resp")"
       if [[ "$why" == ok && -z "$state" ]]; then why="no canceled state in team COD"
       elif [[ "$why" == ok && -n "$issue" ]]; then verdict=applied why=""
-      elif [[ -z "$why" ]]; then why="no answer"; fi
+      elif [[ -z "$why" || "$why" == ok ]]; then why="no answer"
+      else why="$ticket $why"; fi
     fi
     stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     acked="$(supabase_patch desk_commands "id=eq.$id&status=eq.pending" "$(jq -nc --arg s "$verdict" --arg n "$why" --arg at "$stamp" \
@@ -397,6 +394,96 @@ sentry_dismiss_pass() {
       '{event_id: $id, at: $at, ticket: (if $ticket == "" then null else $ticket end), actor: "human", change: $change, host: $host}')" merge
   done
   return 0
+}
+
+# The ticket sentry_wake_pass reads: its title carries the short id when sentry-triage.json lost it
+read -r -d '' SENTRY_WAKE_READ <<'GQL' || true
+query($id: String!) {
+  issue(id: $id) { identifier title state { type } labels(first: 20) { nodes { name } } }
+}
+GQL
+
+# sentry_wake_pass: wakes the Sentry triage cards the desk snoozed "until it recurs" (COD-1326; a
+# snoozes row of kind `sentry`, event_at the press time). At most once per 10 minutes (the stamp
+# sentry-wake-at in the home, epoch seconds) and only while such a row exists. Each ticket is read
+# from Linear (refine_read): closed or gone, its row is deleted (`woke COD-n: ticket closed`), and
+# so is one the queue holds, any agent: label (`woke COD-n: ticket has agent:<x>`), as the card is
+# no longer snoozed then; a failed read skips it. Rows are deleted by ticket and kind, so a newer
+# snooze of another kind on the ticket stays. The Sentry short id comes from sentry-triage.json (the key whose ticket, or prev.ticket, is
+# this one), else from the title's `CMS-2Z:` prefix; with neither the ticket is skipped. The open
+# ones are read from Sentry in one `cdwr agent sentry-issues` call (triage_fetch, into
+# sentry-wake-in so triage-in stays whole); an issue whose lastSeen is after event_at has recurred
+# and its row is deleted (`woke COD-n: <id> seen again`). The Sentry read has a 30 second deadline
+# (AGENT_QUEUE_SENTRY_WAKE_DEADLINE) so a slow one does not hold the tick. A failed Sentry read leaves
+# the rows and still stamps, so it is tried again in 10 minutes. Never writes to Sentry or to Linear.
+sentry_wake_pass() {
+  setopt local_options no_err_exit
+  telemetry_on || return 0
+  local stamp_file="$HOME_DIR/sentry-wake-at" dir="$HOME_DIR/sentry-wake-in" now last rows line tk at resp state held sid ids res seen stamp host
+  local -a open
+  now="$(date +%s)"
+  last=""
+  [[ -r "$stamp_file" ]] && last="$(<"$stamp_file")"
+  [[ "$last" == <-> ]] && (( now - last < 600 )) && return 0
+  rows="$(supabase_select snoozes "kind=eq.sentry&select=ticket,event_at")"
+  if ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$rows"; then
+    note "sentry wake: the snoozes were not read, tried again next tick"
+    return 0
+  fi
+  [[ "$(jq 'length' <<<"$rows")" == 0 ]] && return 0
+  print -r -- "$now" > "$stamp_file"
+  host="$(telemetry_host)"
+  open=()
+  for line in ${(f)"$(jq -c '.[] | {ticket: (.ticket // ""),
+      at: (.event_at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do
+    tk="$(jq -r '.ticket' <<<"$line")" at="$(jq -r '.at' <<<"$line")"
+    [[ "$tk" == COD-<-> && "$at" == <-> ]] || { note "sentry wake: a snooze row is not usable ($line)"; continue; }
+    resp="$(refine_read "$SENTRY_WAKE_READ" "$tk")" || { note "sentry wake: $tk was not read, skipped"; continue; }
+    state="$(jq -r '.data.issue | if . == null then "gone" else (.state.type // "") end' <<<"$resp")"
+    if [[ "$state" == (gone|completed|canceled|duplicate) ]]; then
+      supabase_delete snoozes "ticket=eq.$tk&kind=eq.sentry" >/dev/null
+      sentry_wake_activity "$tk" "woke $tk: ticket closed" "$at" "$host"
+      continue
+    fi
+    held="$(jq -r '[.data.issue.labels.nodes[]?.name | select(startswith("agent:"))] | first // empty' <<<"$resp")"
+    if [[ -n "$held" ]]; then
+      supabase_delete snoozes "ticket=eq.$tk&kind=eq.sentry" >/dev/null
+      sentry_wake_activity "$tk" "woke $tk: ticket has $held" "$at" "$host"
+      continue
+    fi
+    sid="$(jq -r --arg t "$tk" 'to_entries[] | select(.value.ticket == $t or .value.prev.ticket == $t) | .key' "$HOME_DIR/sentry-triage.json" 2>/dev/null | head -n 1)"
+    [[ -n "$sid" ]] || sid="$(jq -r '.data.issue.title // "" | capture("^(?<id>[A-Z][A-Z0-9-]*-[A-Z0-9]+):") | .id' <<<"$resp" 2>/dev/null)"
+    if [[ -z "$sid" ]]; then
+      note "sentry wake: $tk has no Sentry short id, skipped"
+      continue
+    fi
+    open+=("$tk|$at|$sid")
+  done
+  (( ${#open} > 0 )) || return 0
+  ids=""
+  for line in $open; do ids+="${ids:+,}${line##*|}"; done
+  if ! res="$(AGENT_QUEUE_TRIAGE_FETCH_DEADLINE="${AGENT_QUEUE_SENTRY_WAKE_DEADLINE:-30}" triage_fetch "$ids" "$dir")"; then
+    note "sentry wake: the Sentry read failed ($res), tried again in 10 minutes"
+    return 0
+  fi
+  for line in $open; do
+    tk="${line%%|*}" at="${${line#*|}%%|*}" sid="${line##*|}"
+    seen="$(jq -r --arg id "$sid" '.issues[$id].issue.lastSeen // empty
+      | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // empty' "$dir/issues.json" 2>/dev/null)"
+    [[ "$seen" == <-> ]] || { note "sentry wake: $sid has no lastSeen, left snoozed"; continue; }
+    if (( seen > at )); then
+      supabase_delete snoozes "ticket=eq.$tk&kind=eq.sentry" >/dev/null
+      sentry_wake_activity "$tk" "woke $tk: $sid seen again" "$at" "$host"
+    fi
+  done
+  return 0
+}
+
+# sentry_wake_activity <ticket> <change> <event_at epoch> <host>: the agent's activity row of a wake
+sentry_wake_activity() {
+  setopt local_options no_err_exit
+  supabase_upsert activity event_id "$(jq -nc --arg id "sentry-wake:$1:$3" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg change "$2" --arg host "$4" --arg ticket "$1" \
+    '{event_id: $id, at: $at, ticket: $ticket, actor: "agent", change: $change, host: $host}')" merge
 }
 
 # Refinement accepts: Accept on a cancel, merge or re-parent proposal on the desk's Refinement page
