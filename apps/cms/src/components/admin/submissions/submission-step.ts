@@ -16,3 +16,30 @@ export function stepSubmission<T extends { id: number }>(
   }
   return rows[direction === 'next' ? index + 1 : index - 1] ?? null;
 }
+
+type StepKey = Pick<
+  KeyboardEvent,
+  'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'
+>;
+
+/**
+ * The direction a key steps in: J or → for the next row, K or ← for the
+ * previous one, as in a mail inbox. Any modifier leaves the key alone, so
+ * browser and system shortcuts keep working.
+ */
+export function stepKeyDirection(event: StepKey): StepDirection | null {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return null;
+  }
+  // Caps Lock turns `j` into `J` without Shift
+  switch (event.key.length === 1 ? event.key.toLowerCase() : event.key) {
+    case 'j':
+    case 'ArrowRight':
+      return 'next';
+    case 'k':
+    case 'ArrowLeft':
+      return 'previous';
+    default:
+      return null;
+  }
+}
