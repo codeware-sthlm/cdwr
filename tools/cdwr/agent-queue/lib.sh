@@ -625,6 +625,45 @@ limit_hold() {
   return 1
 }
 
+# --- The usage hold (COD-1340) ---
+# Every launcher asks usage_hold before it starts claude: plan_hold in watch.jq over plan-windows.json
+# and the desk's plan-hold.json. usage-hold in the queue home keeps the newest reason per group, so a
+# launcher notes a hold once per change (USAGE_HOLD_NEW), not on every tick.
+USAGE_HOLD_DIR="${${(%):-%x}:A:h}" USAGE_HOLD_NEW=false
+# usage_hold <kind>: succeeds while a launch of <kind> waits, printing the reason. When the gate can't
+# be read, background waits and work goes, as with stale windows.
+usage_hold() {
+  local home="${HOME_DIR:-${AGENT_QUEUE_HOME:-$HOME/.cdwr/agent-queue}}" kind="$1" w s out held group reason file line
+  file="$home/usage-hold"
+  w="$(jq -c . "$home/plan-windows.json" 2>/dev/null)"; [[ -n "$w" ]] || w=null
+  s="$(jq -c . "$home/plan-hold.json" 2>/dev/null)"; [[ -n "$s" ]] || s=null
+  if out="$(jq -nr -L "$USAGE_HOLD_DIR" --argjson w "$w" --argjson s "$s" --arg k "$kind" --argjson now "$(date +%s)" \
+      'include "watch"; plan_hold($w; $s; $k; $now) | [.held, .group, (.reason // "-")] | @tsv' 2>/dev/null)" &&
+     [[ "$out" == (true|false)$'\t'* ]]; then
+    IFS=$'\t' read -r held group reason <<<"$out"
+  else
+    case "$kind" in
+      implement|plan|chat) held=false group=work reason=- ;;
+      *) held=true group=background reason="background held: the usage hold could not be read" ;;
+    esac
+  fi
+  USAGE_HOLD_NEW=false
+  line="$group"$'\t'"$reason"
+  if [[ "$held" == true ]]; then
+    if ! grep -qxF -- "$line" "$file" 2>/dev/null; then
+      USAGE_HOLD_NEW=true
+      { grep -v "^$group"$'\t' "$file" 2>/dev/null; print -r -- "$line"; } > "$file.tmp.$$" && mv "$file.tmp.$$" "$file" 2>/dev/null
+    fi
+    print -r -- "$reason"
+    return 0
+  fi
+  # Lifted: forget the group's reason and a hold of everything, so the next hold is noted again
+  if grep -qE "^($group|all)"$'\t' "$file" 2>/dev/null; then
+    grep -vE "^($group|all)"$'\t' "$file" > "$file.tmp.$$" 2>/dev/null; mv "$file.tmp.$$" "$file" 2>/dev/null
+  fi
+  return 1
+}
+
 # host_id: the machine's stable name (a Mac's hostname follows the network); session-hook.sh has the twin
 host_id() { [[ "$(uname)" == Darwin ]] && scutil --get LocalHostName 2>/dev/null || hostname -s; }
 

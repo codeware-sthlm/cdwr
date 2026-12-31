@@ -1439,3 +1439,81 @@ describe('lib.sh attended_read', () => {
     expect(JSON.parse(out)).toEqual(error);
   });
 });
+
+describe('usage_hold', () => {
+  requireTools('zsh', 'jq');
+
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'usage-hold-'));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  // The 7-day window at `projected`, sampled a minute ago, half-way through
+  const windows = (projected: number) => {
+    const sampled = Date.now() - 6e4;
+    const start = sampled - 84 * 36e5;
+    const fresh = (kind: string, h: number, p: number) => ({
+      kind,
+      reset: false,
+      resetsAt: new Date(start + h * 36e5).toISOString(),
+      start: new Date(start).toISOString(),
+      used: p / 2,
+      sampledAt: new Date(sampled).toISOString(),
+      projected: p
+    });
+    writeFileSync(
+      join(dir, 'plan-windows.json'),
+      JSON.stringify({
+        five_hour: { ...fresh('five_hour', 168, 10), resetsAt: undefined },
+        seven_day: fresh('seven_day', 168, projected)
+      })
+    );
+  };
+  const hold = (kind: string) =>
+    spawnSync(
+      'zsh',
+      [
+        '-c',
+        `source "${LIB}"\nusage_hold ${kind}; st=$?\nprint -r -- "new=$USAGE_HOLD_NEW st=$st"`
+      ],
+      { encoding: 'utf8', env: { ...process.env, AGENT_QUEUE_HOME: dir } }
+    ).stdout;
+
+  it('lets a launch go under the thresholds', () => {
+    windows(50);
+    expect(hold('suggest')).toBe('new=false st=1\n');
+  });
+
+  it('holds background past its threshold and notes it once per change', () => {
+    windows(92);
+    expect(hold('review')).toBe(
+      'background held: 7-day projected 92%\nnew=true st=0\n'
+    );
+    expect(hold('triage')).toBe(
+      'background held: 7-day projected 92%\nnew=false st=0\n'
+    );
+    expect(hold('implement')).toBe('new=false st=1\n');
+    windows(50);
+    expect(hold('review')).toBe('new=false st=1\n');
+    windows(92);
+    expect(hold('review')).toContain('new=true st=0');
+  });
+
+  it('reads the desk thresholds', () => {
+    windows(70);
+    writeFileSync(join(dir, 'plan-hold.json'), '{"background":60,"work":65}\n');
+    expect(hold('chat')).toBe(
+      'work held: 7-day projected 70%\nnew=true st=0\n'
+    );
+  });
+
+  it('holds background and lets work go without windows', () => {
+    expect(hold('devlog')).toBe(
+      'background held: plan windows missing\nnew=true st=0\n'
+    );
+    expect(hold('plan')).toBe('new=false st=1\n');
+  });
+});
