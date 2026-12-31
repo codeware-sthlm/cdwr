@@ -228,10 +228,15 @@ apply_item() {
       [[ -n "${DESK_SUPABASE_ACCESS_TOKEN:-}" ]] || { print -r -- "refused no DESK_SUPABASE_ACCESS_TOKEN on $(telemetry_host)"; return 0; }
       # The deploy bundles the folder, _shared and the files beside them (an import map, deno.json)
       # and reads the project config: all must read as merged
-      git -C "$REPO" diff --quiet "$sha" HEAD -- "tools/cdwr/agent-queue/supabase/functions/$(jq -r '.args[0]' <<<"$item")" \
-        tools/cdwr/agent-queue/supabase/functions/_shared ':(glob)tools/cdwr/agent-queue/supabase/functions/*' \
-        tools/cdwr/agent-queue/supabase/config.toml 2>/dev/null ||
-        { print -r -- "refused the function changed after the merge"; return 0; } ;;
+      local -a inputs
+      inputs=("tools/cdwr/agent-queue/supabase/functions/$(jq -r '.args[0]' <<<"$item")"
+        tools/cdwr/agent-queue/supabase/functions/_shared ':(glob)tools/cdwr/agent-queue/supabase/functions/*'
+        tools/cdwr/agent-queue/supabase/config.toml)
+      git -C "$REPO" diff --quiet "$sha" HEAD -- "${inputs[@]}" 2>/dev/null ||
+        { print -r -- "refused the function changed after the merge"; return 0; }
+      # The CLI reads the working tree: nothing staged, modified or untracked among the inputs
+      out="$(git -C "$REPO" status --porcelain --untracked-files=all -- "${inputs[@]}" 2>/dev/null)" && [[ -z "$out" ]] ||
+        { print -r -- "refused the checkout has local changes to the function"; return 0; } ;;
     deploy-workflow) ( gh_identity ) || { print -r -- "refused no GitHub app"; return 0; } ;;
     secret-copy|secret-rewrite|secret-set)
       for v in DESK_INFISICAL_CLIENT_ID DESK_INFISICAL_CLIENT_SECRET DESK_INFISICAL_PROJECT_ID; do
@@ -290,9 +295,9 @@ apply_list() {
   if [[ "$(jq -r '.apply.checked // false' <<<"$entry")" != true && "$sha" == [0-9a-f](#c40) ]]; then
     bad=""
     git -C "$REPO" merge-base --is-ancestor "$sha" HEAD 2>/dev/null || { print -r -- "$entry"; return 0; }
-    # One line per file, its status and its name split by a tab
+    # One line per file, its status and its name split by a tab; a rename's old path as `moved`
     files="$( ( gh_identity && gh api --paginate "repos/codeware-sthlm/cdwr/pulls/$pr/files" \
-      --jq '.[] | "\(.status)\t\(.filename)"' ) 2>/dev/null )" ||
+      --jq '.[] | "\(.status)\t\(.filename)", (.previous_filename // empty | "moved\t\(.)")' ) 2>/dev/null )" ||
       { print -r -- "$entry"; return 0; }
     added="$(print -r -- "$files" | sed -n 's/^added	//p')"
     touched="$(print -r -- "$files" | sed -n 's/^[a-z]*	//p')"
