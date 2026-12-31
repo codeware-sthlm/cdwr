@@ -14,8 +14,8 @@
 # ignored once 2 hours old): one sentry-triage.json doesn't name, a regressed or escalating one whose
 # final verdict is over 8 days old (Sentry keeps the substatus 7), a regressed one seen after its final
 # verdict, an escalating one that reads `resolved` and was seen after it (neither when that verdict is
-# itself a re-triage, `back`: only the 8 days apply then), and an ongoing one whose final verdict is over 30
-# days old. A `gave-up` never comes back on its own.
+# itself a re-triage, `back`, or `dismissed`, a ticket dismissed on the desk: only the 8 days apply then),
+# and an ongoing one whose final verdict is over 30 days old. A `gave-up` never comes back on its own.
 triage_gate() {
   setopt local_options no_err_exit
   local alerts="$HOME_DIR/platform-alerts.json" triaged="$HOME_DIR/sentry-triage.json" lasting="$HOME_DIR/sentry-lasting.json" out ids count ran age
@@ -28,7 +28,7 @@ triage_gate() {
     def obj: if length == 0 then {} elif length == 1 and (.[0] | type) == "object" then .[0]
       else error("not an object") end;
     def ago($s): now - $s | strftime("%Y-%m-%dT%H:%M:%SZ")[0:19];
-    def final: (.verdict // "") | IN("bug", "transient", "noise", "resolved");
+    def final: (.verdict // "") | IN("bug", "transient", "noise", "resolved", "dismissed");
     ($alerts | obj) as $a | ($triaged | obj) as $done | ($lasting | obj) as $l
     | ago(3600) as $stale
     | ([$a | to_entries[] | (.key | capture("(^|:)new-issue:(?<id>[A-Z][A-Z0-9-]*)$")) as $m
@@ -47,7 +47,7 @@ triage_gate() {
         | ($done[$id]) as $e
         | select($e == null or (($e | type) == "object" and ($e | final)
             and ((($e.at // "")[0:19]) < (if .value.reason == "ongoing" then ago(30 * 86400) else ago(8 * 86400) end)
-              or (($e.back != true) and (.value.reason == "regressed" or (.value.reason != "ongoing" and $e.verdict == "resolved"))
+              or (($e.back != true and $e.verdict != "dismissed") and (.value.reason == "regressed" or (.value.reason != "ongoing" and $e.verdict == "resolved"))
                 and ((.value.lastSeen // "")[0:19]) > (($e.at // "")[0:19])))))
         | {id: $id, at: (.value.firstSeen // ""), retry: false}]) as $last
     | (($fresh + $again | sort_by(.at)) + ($last | sort_by(.at))) as $due
@@ -83,7 +83,7 @@ triage_take_requests() {
     why="$(triage_request_check "$id")"
     if [[ "$why" == ok ]]; then
       triage_save --arg id "$id" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-        '((.[$id].verdict // "") | IN("bug", "transient", "noise", "resolved")) as $final
+        '((.[$id].verdict // "") | IN("bug", "transient", "noise", "resolved", "dismissed")) as $final
          | .[$id] = ({verdict: "retry", attempts: 0, desk: true, at: $at}
            + (if $final then {prev: (.[$id] | del(.prev)), back: true}
               else (if .[$id].prev != null then {prev: .[$id].prev} else {} end)
@@ -189,7 +189,7 @@ triage_run() {
   # the gate waits the 8 days before taking it again
   date +%s > "$HOME_DIR/triage-ran-at"
   triage_save --arg ids "$ids" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    'reduce ($ids | split(",")[]) as $id (.; ((.[$id].verdict // "") | IN("bug", "transient", "noise", "resolved")) as $final
+    'reduce ($ids | split(",")[]) as $id (.; ((.[$id].verdict // "") | IN("bug", "transient", "noise", "resolved", "dismissed")) as $final
        | .[$id] = ({at: $at, verdict: "tried",
          attempts: ((if $final then 0 else .[$id].attempts // (if .[$id].verdict == "tried" then 1 else 0 end) end) + 1)}
          + (if .[$id].desk == true then {desk: true} else {} end)
@@ -285,7 +285,8 @@ triage_run() {
   # Read whatever the outcome: a run that stopped may have filed tickets first. Only the issues
   # this run was given count, each once
   while IFS= read -r line; do
-    [[ "$line" =~ '^TRIAGED ([A-Z][A-Z0-9-]*) (bug|transient|noise) (COD-[0-9]+)$' ]] || continue
+    # `dismissed`: the issue's ticket was dismissed on the desk and the issue has not changed since
+    [[ "$line" =~ '^TRIAGED ([A-Z][A-Z0-9-]*) (bug|transient|noise|dismissed) (COD-[0-9]+)$' ]] || continue
     id="${match[1]}" verdict="${match[2]}" ticket="${match[3]}"
     (( ${want[(Ie)$id]} )) || continue
     # A verdict not written stays untriaged, and says so
