@@ -540,7 +540,7 @@ describe('deploy-watch.sh read_deploy', () => {
       );
     });
 
-    it('keeps the failure when a run head is not fetched', () => {
+    it('passes over a run head that is not fetched, with a note', () => {
       const r = run(recheck(), [newest], [], failedDesk, {
         contains: ['beef4561'],
         unknown: ['f00d7890'],
@@ -549,10 +549,40 @@ describe('deploy-watch.sh read_deploy', () => {
           laterRun('f00d7890', { created_at: '2026-01-05T00:00:00Z' })
         ])
       });
-      expect(JSON.parse(r.stdout)).toMatchObject({ state: 'failure' });
+      expect(JSON.parse(r.stdout)).toMatchObject({
+        state: 'success',
+        superseded: [{ ...ref('Desk image'), by: 'beef456' }]
+      });
       expect(read('notes')).toContain(
         'warn: watch: could not tell whether f00d7890 contains cafe123 (COD-5)'
       );
+    });
+
+    it('keeps the stored failure with the pending list while a later run goes within 3 hours', () => {
+      const entry = recheck();
+      const r = run(entry, [newest], [], failedDesk, {
+        contains: ['beef4561'],
+        files: desk([
+          laterRun('beef4561', { status: 'in_progress', conclusion: null })
+        ])
+      });
+      const deploy = JSON.parse(r.stdout);
+      expect(deploy).toMatchObject({
+        state: 'failure',
+        at: entry.deploy.at,
+        pending: [{ name: 'Desk image', url: laterUrl, by: 'beef456' }]
+      });
+      expect(deploy.checkedAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+    });
+
+    it('does not look while the merge commit’s own deploy run still goes', () => {
+      run(
+        merged,
+        [{ ...newest, status: 'in_progress', conclusion: null }],
+        [],
+        failedDesk
+      );
+      expect(read('calls')).not.toContain('actions/workflows/');
     });
 
     it('passes over a run on the merge commit itself', () => {

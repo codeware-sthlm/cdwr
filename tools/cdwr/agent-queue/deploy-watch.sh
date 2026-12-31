@@ -35,8 +35,9 @@ deploy_of() {
     newest="$(jq -c '[.workflow_runs[]?] | sort_by(.created_at // "") | last' <<<"$runs" 2>/dev/null)" ||
     { note "warn: watch: unreadable workflow runs for $sha ($id)"; deploy_warn "$id"; return 1; }
   # A failed image build may be superseded by a later green run of its workflow on main that contains
-  # the commit (later_builds); a later deploy's own reading (builds false) never looks
-  if [[ "$builds" == true ]]; then
+  # the commit (later_builds), looked up once the commit's own deploy run finished; a later deploy's
+  # own reading (builds false) never looks
+  if [[ "$builds" == true && "$(jq -r '.status // ""' <<<"$newest")" == completed ]]; then
     paths="$(watch -nc --argjson all "$allruns" 'include "watch"; include "guard"; failed_build_paths($all)' 2>/dev/null)"
     if [[ -n "$paths" && "$paths" != "[]" ]]; then
       later="$(later_builds "$sha" "$merged" "$id" "$paths")"
@@ -74,9 +75,9 @@ deploy_of() {
 # watch.jq builds_state can count the failure superseded: the image of a later commit holds this
 # code too. Re-running the failed run rebuilds the old commit, so after a fix on main nothing else
 # clears it. Prints { <path>: { state, sha, url } } with the newest green run (state success), else
-# the newest still running (pending); a workflow without one is left out. A failed list read, a list
-# past one page or a head it can't tell about is a note, and that workflow is left out: the failure
-# stands
+# the newest still running (pending); a workflow without one is left out. A failed list read or a
+# list past one page is a note, and that workflow is left out: the failure stands. A head it can't
+# tell about is a note and passed over
 later_builds() {
   setopt local_options no_err_exit
   local sha="$1" merged="$2" id="$3" paths="$4" out='{}' p file list line head found rc
@@ -96,10 +97,11 @@ later_builds() {
       | {state: (if .status == "completed" then "success" else "pending" end), sha: .head_sha, url: .html_url}' <<<"$list" 2>/dev/null)"}; do
       head="$(jq -r '.sha' <<<"$line")"
       [[ "$head" == "$sha" ]] && continue
-      # 1 is not an ancestor; anything else (a head not fetched yet) leaves the workflow out
+      # 1 is not an ancestor; anything else (a head not fetched yet) is passed over: any green run
+      # that contains the commit will do, not only the earliest
       rc=0; git -C "$REPO" merge-base --is-ancestor "$sha" "$head" 2>/dev/null || rc=$?
       (( rc == 1 )) && continue
-      (( rc == 0 )) || { note "warn: watch: could not tell whether $head contains $sha ($id)"; found=""; break; }
+      (( rc == 0 )) || { note "warn: watch: could not tell whether $head contains $sha ($id)"; continue; }
       if [[ "$(jq -r '.state' <<<"$line")" == success ]]; then found="$line"; break; fi
       [[ -n "$found" ]] || found="$line"
     done
@@ -183,7 +185,10 @@ read_deploy() {
       $s.settled as $done | ($s | del(.settled)) as $s
       | if $s.state == "success" then $s + {at: $at, checkedAt: $at, recovered: $e.deploy.state}
       elif $done and ($s.state | IN("failure", "unknown", "skipped")) then $s + {at: $at, checkedAt: $at}
-      else $e.deploy + {checkedAt: $at} end'
+      # A failed image build whose superseding run still goes keeps the stored state, with that
+      # pending list, so the gap says to wait for it
+      else $e.deploy + {checkedAt: $at}
+        + (if any(($s.pending // [])[]; .by != null) then {pending: $s.pending} else {} end) end'
   else
     jq -nc --argjson s "$state" --arg at "$(date -u +%FT%TZ)" '($s | del(.settled)) + {at: $at}'
   fi
