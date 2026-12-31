@@ -28,7 +28,6 @@ import {
   showPage,
   showQueue,
   showSites,
-  showWaitingItem,
   start,
   store
 } from './actions';
@@ -757,127 +756,147 @@ describe('App pages per device', () => {
     return utils;
   };
 
-  it('lands on Home on a phone with no start hash', () => {
+  it('lands on the Overview on a phone with no start hash, drawn compactly', () => {
     stubDom(true);
-    const { container } = open('');
-    expect(store.state.ui.view).toBe('home');
-    expect(container.querySelector('main#home')).not.toBeNull();
-    expect(container.querySelector('main#overview')).toBeNull();
-  });
-
-  it('lands on the Overview on the desktop with no start hash', () => {
     const { container } = open('');
     expect(store.state.ui.view).toBe('overview');
     expect(container.querySelector('main#overview')).not.toBeNull();
+    expect(
+      container.querySelector('main#overview [data-testid="phone-overview"]')
+    ).not.toBeNull();
+    expect(container.querySelector('[data-widget]')).toBeNull();
   });
 
-  it('opens Home from a #/needs start hash on a phone, which has no Overview', () => {
-    stubDom(true);
-    const { container } = open('#/needs');
-    expect(store.state.ui.view).toBe('home');
-    expect(container.querySelector('main#home')).not.toBeNull();
+  it('lands on the Overview on the desktop with no start hash, drawn in full', () => {
+    const { container } = open('');
+    expect(store.state.ui.view).toBe('overview');
+    expect(container.querySelector('main#overview')).not.toBeNull();
+    expect(container.querySelector('[data-widget]')).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="phone-overview"]')
+    ).toBeNull();
   });
 
-  it('writes the item a Home row opens into the hash, and reopens Waiting on me at it', () => {
+  it.each([
+    '#/needs',
+    '#/home',
+    '#/home?item=COD-12',
+    '#/waiting',
+    '#/waiting?item=COD-6'
+  ])('opens the Overview from the removed %s start hash on a phone', (hash) => {
     stubDom(true);
-    open('#/home?item=COD-12');
-    expect(frame.homeItem?.id).toBe('COD-12');
-    act(() => showWaitingItem('COD-6'));
-    expect(store.state.ui.view).toBe('waiting');
-    expect(window.location.hash).toBe('#/waiting?item=COD-6');
-    expect(frame.waitingItem?.id).toBe('COD-6');
-    // Leaving Home ended its highlight, so going back doesn't replay it
-    expect(frame.homeItem).toBeNull();
-    cleanup();
-    // A reload reads the same hash
-    open(window.location.hash);
-    expect(store.state.ui.view).toBe('waiting');
-    expect(frame.waitingItem?.id).toBe('COD-6');
-    // A visit that names no item opens the page's top
-    act(() => showPage('waiting', false));
-    expect(window.location.hash).toBe('#/waiting');
-    expect(frame.waitingItem).toBeNull();
+    const { container } = open(hash);
+    expect(store.state.ui.view).toBe('overview');
+    expect(window.location.hash).toBe('');
+    expect(
+      container.querySelector('[data-testid="phone-overview"]')
+    ).not.toBeNull();
   });
 
   it('ends the In progress highlight on leaving the page, so a later visit does not replay it', () => {
     stubDom(true);
     open('#/progress?item=COD-12');
     expect(frame.progressItem?.id).toBe('COD-12');
-    act(() => showPage('home', false));
+    act(() => showPage('overview', false));
     expect(frame.progressItem).toBeNull();
     act(() => showPage('progress', false));
     expect(frame.progressItem).toBeNull();
   });
 
   it.each([
+    ['#/decide/COD-5', 'COD-5'],
+    ['#/decide/cod-5', 'COD-5'],
     ['#/not-ready/COD-5', 'COD-5'],
     ['#/not-ready/cod-5', 'COD-5']
-  ])('opens Not ready on the card %s names on a phone', (hash, ticket) => {
+  ])('opens Decide on the card %s names on a phone', (hash, ticket) => {
     stubDom(true);
     const { container } = open(hash);
-    expect(store.state.ui.view).toBe('not-ready');
+    expect(store.state.ui.view).toBe('decide');
     expect(store.state.ui.notReadyTicket).toBe(ticket);
-    expect(window.location.hash).toBe(`#/not-ready/${ticket}`);
-    expect(container.querySelector('main#not-ready')).not.toBeNull();
+    expect(window.location.hash).toBe(`#/decide/${ticket}`);
+    expect(container.querySelector('main#decide')).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="decide-chips"]')
+    ).not.toBeNull();
   });
 
-  it('opens the bare Not ready page from #/not-ready on a phone', () => {
-    stubDom(true);
-    open('#/not-ready');
-    expect(store.state.ui.view).toBe('not-ready');
-    expect(store.state.ui.notReadyTicket).toBeNull();
-    expect(window.location.hash).toBe('#/not-ready');
-  });
+  it.each(['#/decide', '#/not-ready'])(
+    'opens the bare Decide page from %s on a phone',
+    (hash) => {
+      stubDom(true);
+      open(hash);
+      expect(store.state.ui.view).toBe('decide');
+      expect(store.state.ui.notReadyTicket).toBeNull();
+      expect(window.location.hash).toBe('#/decide');
+    }
+  );
+
+  it.each(['#/decide/COD-5', '#/not-ready/COD-5'])(
+    'opens the Queue Not ready tab from %s on the desktop',
+    (hash) => {
+      open(hash);
+      expect(store.state.ui.view).toBe('queue');
+      expect(store.state.ui.queueTab).toBe('not-ready');
+      expect(store.state.ui.queueTicket).toBe('COD-5');
+    }
+  );
 
   it('keeps the card on show when the page is visited again without a ticket', () => {
     stubDom(true);
-    open('#/not-ready/COD-5');
-    act(() => showPage('home', false));
-    act(() => showPage('not-ready', 'keep'));
+    open('#/decide/COD-5');
+    act(() => showPage('overview', false));
+    act(() => showPage('decide', 'keep'));
     expect(store.state.ui.notReadyTicket).toBe('COD-5');
-    expect(window.location.hash).toBe('#/not-ready/COD-5');
+    expect(window.location.hash).toBe('#/decide/COD-5');
   });
 
   it('writes the card on show, or none for an emptied deck, into the hash', () => {
     stubDom(true);
-    open('#/not-ready/COD-5');
+    open('#/decide/COD-5');
     act(() => selectNotReadyCard('COD-6'));
     expect(store.state.ui.notReadyTicket).toBe('COD-6');
-    expect(window.location.hash).toBe('#/not-ready/COD-6');
+    expect(window.location.hash).toBe('#/decide/COD-6');
     act(() => selectNotReadyCard(null));
     expect(store.state.ui.notReadyTicket).toBeNull();
-    expect(window.location.hash).toBe('#/not-ready');
+    expect(window.location.hash).toBe('#/decide');
   });
 
   it('leaves another page alone when a late card write arrives', () => {
     stubDom(true);
-    open('#/not-ready/COD-5');
-    act(() => showPage('home', false));
+    open('#/decide/COD-5');
+    act(() => showPage('overview', false));
     act(() => selectNotReadyCard('COD-6'));
     expect(store.state.ui.notReadyTicket).toBe('COD-5');
   });
 
-  it.each(['#/not-ready/x', '#/not-ready/COD-5/more'])(
-    'lands on Home for the junk hash %s on a phone',
+  it.each(['#/decide/x', '#/decide/COD-5/more'])(
+    'lands on the Overview for the junk hash %s on a phone',
     (hash) => {
       stubDom(true);
       open(hash);
-      expect(store.state.ui.view).toBe('home');
+      expect(store.state.ui.view).toBe('overview');
     }
   );
 
-  it('follows a hash change to another card on the Not ready page', () => {
+  it('follows a hash change to another card on the Decide page', () => {
     stubDom(true);
-    open('#/not-ready/COD-5');
-    window.history.replaceState(null, '', '/#/not-ready/COD-6');
+    open('#/decide/COD-5');
+    window.history.replaceState(null, '', '/#/decide/COD-6');
     act(() => openStartHash());
     expect(store.state.ui.notReadyTicket).toBe('COD-6');
-    expect(window.location.hash).toBe('#/not-ready/COD-6');
+    expect(window.location.hash).toBe('#/decide/COD-6');
   });
 
   it('opens the Overview from a #/waiting start hash on the desktop', () => {
     open('#/waiting');
     expect(store.state.ui.view).toBe('overview');
+  });
+
+  it('reaches the Dismiss pile from the Decide page', () => {
+    stubDom(true);
+    open('#/decide');
+    fireEvent.click(screen.getByTestId('decide-pile'));
+    expect(store.state.ui.view).toBe('pile');
   });
 
   it('opens a ticket from a Queue hash in the Tickets pane on a phone', () => {
@@ -888,31 +907,45 @@ describe('App pages per device', () => {
     expect(window.location.hash).toBe('#/tickets/COD-12');
   });
 
-  it('lands on Home when a phone is asked for a desktop page', () => {
+  it('lands on the Overview when a phone is asked for a desktop page', () => {
     stubDom(true);
     render(<App />);
     act(() => showPage('agent', false));
-    expect(store.state.ui.view).toBe('home');
-  });
-
-  it('lands on the Overview when the desktop is asked for a phone page', () => {
-    render(<App />);
-    act(() => showPage('home', false));
     expect(store.state.ui.view).toBe('overview');
   });
 
-  it('moves the page to its counterpart when the window crosses the phone width', () => {
+  it('lands on the Queue Not ready tab when the desktop is asked for Decide', () => {
+    render(<App />);
+    act(() => showPage('decide', false));
+    expect(store.state.ui.view).toBe('queue');
+    expect(store.state.ui.queueTab).toBe('not-ready');
+  });
+
+  it('redraws the Overview in its other layout when the window crosses the phone width', () => {
     const { container } = render(<App />);
     act(() => openStartHash());
-    expect(container.querySelector('main#overview')).not.toBeNull();
+    expect(container.querySelector('[data-widget]')).not.toBeNull();
     stubDom(true);
     act(() => deviceChanged());
-    expect(store.state.ui.view).toBe('home');
-    expect(container.querySelector('main#home')).not.toBeNull();
+    expect(store.state.ui.view).toBe('overview');
+    expect(
+      container.querySelector('[data-testid="phone-overview"]')
+    ).not.toBeNull();
     stubDom();
     act(() => deviceChanged());
     expect(store.state.ui.view).toBe('overview');
-    expect(container.querySelector('main#overview')).not.toBeNull();
+    expect(container.querySelector('[data-widget]')).not.toBeNull();
+  });
+
+  it('moves Decide to the Queue Not ready tab when the window widens, and back', () => {
+    stubDom(true);
+    render(<App />);
+    act(() => showPage('decide', false));
+    store.state.ui.notReadyTicket = 'COD-5';
+    stubDom();
+    act(() => deviceChanged());
+    expect(store.state.ui.view).toBe('queue');
+    expect(store.state.ui.queueTab).toBe('not-ready');
   });
 
   it('keeps a page both devices show when the window crosses the phone width', () => {
@@ -934,7 +967,7 @@ describe('App pages per device', () => {
     expect(store.state.ui.view).toBe('sites');
   });
 
-  it('opens the Overview, not the remembered Sites, for a phone page on the desktop', () => {
+  it('opens the Overview, not the remembered Sites, for a removed phone page on the desktop', () => {
     localStorage.setItem('aq-view', 'sites');
     open('#/home?item=COD-12');
     expect(store.state.ui.view).toBe('overview');
@@ -966,10 +999,10 @@ describe('App quick capture', () => {
   });
 
   it('has a Capture button on a phone page, which opens a new thread with the draft text in a focused box and sends nothing', async () => {
-    window.history.replaceState(null, '', '/#/home');
+    window.history.replaceState(null, '', '/');
     render(<App />);
     act(() => openStartHash());
-    expect(store.state.ui.view).toBe('home');
+    expect(store.state.ui.view).toBe('overview');
     fireEvent.click(screen.getByRole('button', { name: 'Capture' }));
     expect(store.state.ui.view).toBe('chat');
     expect(store.state.chat.selected).toBeNull();
@@ -984,7 +1017,7 @@ describe('App quick capture', () => {
   });
 
   it('keeps text already in the new thread box and only focuses it', () => {
-    window.history.replaceState(null, '', '/#/home');
+    window.history.replaceState(null, '', '/');
     render(<App />);
     act(() => openStartHash());
     fireEvent.click(screen.getByRole('button', { name: 'Capture' }));

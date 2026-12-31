@@ -23,7 +23,7 @@ import type { SentryRow } from '../model';
 import {
   type ChatAct,
   hashOfCinema,
-  hashOfNotReady,
+  hashOfDecide,
   hashOfSentry
 } from '../state';
 
@@ -441,7 +441,7 @@ export const chatSource = (
     if (device === 'desktop' && reel().some((c) => c.ticket === ticket))
       return { label: 'Open card', href: `#${hashOfCinema(ticket)}` };
     if (device === 'phone' && deck().some((c) => c.ticket === ticket))
-      return { label: 'Open in Not ready', href: `#${hashOfNotReady(ticket)}` };
+      return { label: 'Open in Not ready', href: `#${hashOfDecide(ticket)}` };
   }
   // The Sentry page is desktop only; elsewhere, and once closed, the ticket is in Linear
   const card = sentryOfTitle(title, sentry.open);

@@ -4,7 +4,6 @@ import {
   Cpu,
   Database,
   Globe,
-  Hourglass,
   House,
   Layers,
   ListChecks,
@@ -15,7 +14,6 @@ import {
   MessagesSquare,
   Server,
   Shield,
-  Smartphone,
   Trash2,
   TriangleAlert
 } from 'lucide-react';
@@ -25,9 +23,7 @@ import type { Page } from '../view/nav';
 /** The icon of each sidebar row, as the page's mockup draws them */
 export const PAGE_ICON: Record<Page, LucideIcon> = {
   overview: House,
-  home: Smartphone,
-  waiting: Hourglass,
-  'not-ready': Layers,
+  decide: Layers,
   pile: Trash2,
   platform: Server,
   progress: ListChecks,

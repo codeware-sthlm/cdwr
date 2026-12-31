@@ -13,7 +13,6 @@ import {
   chatNow,
   clearChatPrefill,
   clearLater,
-  clickReady,
   clickSettings,
   closeChatThread,
   closePane,
@@ -33,7 +32,6 @@ import {
   loadNote,
   modelAt,
   muteSlack,
-  openDeskUrl,
   openTicket,
   pauseQueue,
   pileAdd,
@@ -79,7 +77,6 @@ import {
   showPage,
   showQueue,
   showSites,
-  showWaitingItem,
   store
 } from './actions';
 import { dismissBatchState, readyCommandStates } from './commands';
@@ -89,15 +86,13 @@ import { HostPane, RunPane } from './components/agent-panes';
 import { ChatPage } from './components/chat';
 import { CinemaPage } from './components/cinema-page';
 import { DatabasePage } from './components/database-page';
+import { DecidePage } from './components/decide-page';
 import { DeployRunPane } from './components/deploy-run-pane';
 import { PageColumn, panePage } from './components/detail-pane';
 import { GuardAreaPane, GuardPage } from './components/guard';
-import { HomePage } from './components/home-page';
-import {
-  type NotReadyActions,
-  NotReadyPage
-} from './components/not-ready-page';
-import { Overview } from './components/overview';
+import type { NotReadyActions } from './components/not-ready-page';
+import { Overview, type OverviewActions } from './components/overview';
+import { PhoneOverview } from './components/phone-overview';
 import { PhoneTickets } from './components/phone-tickets';
 import { PilePage } from './components/pile-page';
 import { PlatformPage } from './components/platform-page';
@@ -118,13 +113,12 @@ import {
   SETTINGS_TITLE,
   SettingsForm
 } from './components/settings';
-import { Sheet, useMedia } from './components/sheet';
+import { PHONE, Sheet, useMedia } from './components/sheet';
 import { Shell, type ShellActions } from './components/shell';
 import { SitePane } from './components/site-pane';
 import { SitesPage } from './components/sites-page';
 import { TicketPane } from './components/ticket-pane';
 import { TicketsPage } from './components/tickets-page';
-import { WaitingPage } from './components/waiting-page';
 import { TOUCH } from './device';
 import { notice } from './notice';
 import { press } from './press';
@@ -136,14 +130,9 @@ import { muteControl } from './view/controls';
 import { deckFromData } from './view/deck';
 import { guardAreaPane } from './view/guard';
 import { loopsOf, siteLoops } from './view/loops';
-import { phonePrButton } from './view/needs-buttons';
-import { inMotion, needsRowsOf, ready, sitesWidget } from './view/overview';
-import {
-  phoneHome,
-  phoneItems,
-  phoneProgress,
-  phoneWaiting
-} from './view/phone';
+import { inMotion, needsRowsOf, ready } from './view/overview';
+import { type FlowTarget, decideCounts } from './view/overview-flow';
+import { phoneDecides, phoneProgress } from './view/phone';
 import { refineRow, refinementView } from './view/refinement';
 import { findingsByTicket } from './view/review';
 import { effectiveMark } from './view/seen';
@@ -230,6 +219,7 @@ const shell: ShellActions = {
 /** The page: the shell around the desk or a full-page view, and the sheet frame */
 export const App = () => {
   const state = useStore(store);
+  const onPhone = useMedia(PHONE);
   const now = new Date();
   const m = modelAt(now);
   forgetLabelled(state.controls.labelled, m.v ? m.toLabel : null, m.requests);
@@ -295,20 +285,13 @@ export const App = () => {
   const loops = m.runs
     ? loopsOf(m, state.details, now, sites, waits)
     : siteLoops(sites);
-  // The Ready commands, for the phone's Ready to label items and the Not ready deck
+  // The Ready commands, for the Not ready deck
   const readyStates = readyCommandStates(
     state.data.deskCommands ?? [],
     now.getTime()
   );
-  const phone = phoneItems(m, waits, tenants, {
-    confirm: state.controls.labelConfirm,
-    sending: state.controls.deckSending,
-    notes: state.controls.deckNotes,
-    states: readyStates,
-    now: now.getTime()
-  });
   const surface = PAGE_TARGET[view].surface;
-  // The Not ready deck, for its page, the Queue's Not ready tab and the Home tile's count
+  // The Not ready deck, for the phone's Decide page and the Queue's Not ready tab
   const deck = deckFromData(m, state.data, state.ui.refineFilter, now);
   const notReadyActions: NotReadyActions = {
     ready: sendReady,
@@ -323,6 +306,19 @@ export const App = () => {
     state.data.deployRuns,
     now
   );
+  const overviewActions: OverviewActions = {
+    onPage: (next) => showPage(next),
+    onSites: (tab) => showSites(tab, null, false),
+    onQueue: (tab) => showQueue(tab, null, false),
+    onPress: press,
+    onSeeProblems: problemActions.seeProblems,
+    onTicket: (id) => openTicket(id)
+  };
+  // A Decide row opens its page, or its tab of the Queue (the phone's Decide page for Not ready)
+  const openFlow = (target: FlowTarget) =>
+    target.page === 'queue'
+      ? showQueue(target.tab, null, false)
+      : showPage(target.page);
   const deploysTab = surface === 'sites' && state.ui.sitesTab === 'deploys';
   // A run that is not among the listed ones (a hand-typed link, one aged out) is no pane
   const deployRunView =
@@ -471,80 +467,50 @@ export const App = () => {
               <h1 id="overview-title" tabIndex={-1} className="sr-only">
                 Overview
               </h1>
-              <Overview
-                m={m}
-                state={state}
-                now={now}
-                platform={platform}
-                tenants={tenants}
-                motions={motions}
-                loops={loops}
-                needs={needs}
-                actions={{
-                  onPage: (next) => showPage(next),
-                  onSites: (tab) => showSites(tab, null, false),
-                  onQueue: (tab) => showQueue(tab, null, false),
-                  onPress: press,
-                  onSeeProblems: problemActions.seeProblems,
-                  onTicket: (id) => openTicket(id)
-                }}
-              />
+              {onPhone ? (
+                <PhoneOverview
+                  m={m}
+                  state={state}
+                  now={now}
+                  tenants={tenants}
+                  motions={motions}
+                  loops={loops}
+                  needs={needs}
+                  actions={overviewActions}
+                  problems={
+                    problems ? (
+                      <Alert m={m} onSeeProblems={problemActions.seeProblems} />
+                    ) : null
+                  }
+                />
+              ) : (
+                <Overview
+                  m={m}
+                  state={state}
+                  now={now}
+                  platform={platform}
+                  tenants={tenants}
+                  motions={motions}
+                  loops={loops}
+                  needs={needs}
+                  actions={overviewActions}
+                />
+              )}
             </main>
-          ) : surface === 'home' ? (
-            <main id="home" className="min-w-0" aria-labelledby="home-title">
-              <h1 id="home-title" tabIndex={-1} className="sr-only">
-                Home
-              </h1>
-              <HomePage
-                home={phoneHome(
-                  m,
-                  state.details,
-                  phone,
-                  sitesWidget(tenants, motions, now),
-                  deck.cards.length
-                )}
-                loaded={m.runs !== null}
-                item={frame.homeItem}
-                onPage={(next) => showPage(next)}
-                onReady={clickReady}
-                prButton={(a) => phonePrButton(m, state, a, now.getTime())}
-                onPress={press}
-                onWaitingItem={showWaitingItem}
-                onProgress={(id) => openDeskUrl(`#/progress?item=${id}`)}
-              />
-            </main>
-          ) : surface === 'waiting' ? (
+          ) : surface === 'decide' ? (
             <main
-              id="waiting"
+              id="decide"
               className="min-w-0"
-              aria-labelledby="waiting-title"
+              aria-labelledby="decide-title"
             >
-              <h1 id="waiting-title" tabIndex={-1} className="sr-only">
-                Waiting on me
+              <h1 id="decide-title" tabIndex={-1} className="sr-only">
+                Decide
               </h1>
-              <WaitingPage
-                waiting={phoneWaiting(phone)}
-                loaded={m.runs !== null}
-                item={frame.waitingItem}
-                now={now}
-                onAsk={(item) => askAbout(item)}
-                threads={state.data.chatThreads ?? []}
-                onPage={(next) => showPage(next)}
-                onReady={clickReady}
-                prButton={(a) => phonePrButton(m, state, a, now.getTime())}
-                onPress={press}
-              />
-            </main>
-          ) : surface === 'not-ready' ? (
-            <main
-              id="not-ready"
-              className="min-w-0"
-              aria-labelledby="not-ready-title"
-            >
-              <h1 id="not-ready-title" tabIndex={-1} className="sr-only">
-                Not ready
-              </h1>
-              <NotReadyPage
+              <DecidePage
+                decide={phoneDecides(decideCounts(m, state.data, now))}
+                onOpenDecide={openFlow}
+                pile={state.data.deck ? state.data.deck.pile.length : null}
+                onPile={() => showPage('pile')}
                 deck={deck}
                 loaded={m.runs !== null}
                 deckLoaded={state.data.deck !== null}

@@ -24,7 +24,7 @@ worker.addEventListener('push', (event) => {
     worker.registration.showNotification(title, {
       body: typeof data.body === 'string' ? data.body : '',
       tag: typeof data.tag === 'string' ? data.tag : undefined,
-      data: { url: typeof data.url === 'string' ? data.url : '#/home' },
+      data: { url: typeof data.url === 'string' ? data.url : '#/' },
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       renotify: true
@@ -34,8 +34,7 @@ worker.addEventListener('push', (event) => {
 
 worker.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const hash =
-    (event.notification.data && event.notification.data.url) || '#/home';
+  const hash = (event.notification.data && event.notification.data.url) || '#/';
   const target =
     worker.registration.scope + (hash.startsWith('#') ? hash : '#' + hash);
   event.waitUntil(
