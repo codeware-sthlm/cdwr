@@ -108,6 +108,8 @@ COPY --chmod=755 tools/cdwr/agent-queue/run.sh \
   tools/cdwr/agent-queue/notify.sh \
   tools/cdwr/agent-queue/checkin.sh \
   tools/cdwr/agent-queue/telemetry.sh \
+  tools/cdwr/agent-queue/plan-usage.sh \
+  tools/cdwr/agent-queue/plan-limits.jq \
   tools/cdwr/agent-queue/deploy-gate.sh \
   tools/cdwr/agent-queue/capabilities.sh \
   tools/cdwr/agent-queue/capabilities.jq \
