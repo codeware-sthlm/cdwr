@@ -321,15 +321,13 @@ describe('GuardPage', () => {
     expect(c.text).toContain('No PR merges on its own until it reads cleanly');
   });
 
-  it('shows the limit and cap steppers and sends through the Agent health actions', () => {
+  it('shows the limit stepper and sends through the Agent health actions', () => {
     const c = mount(desk());
     expect(section(c, 'BUDGETS & CAPS').textContent).toContain(
       'Agent PRs in flight'
     );
     fireEvent.click(c.q('[data-step="limit:1"]') as HTMLElement);
     expect(c.a.step).toHaveBeenCalledWith('limit', 1);
-    fireEvent.click(c.q('[data-step="cap:5"]') as HTMLElement);
-    expect(c.a.step).toHaveBeenCalledWith('cap', 5);
   });
 
   it('shows the edit controls disabled without a control token', () => {

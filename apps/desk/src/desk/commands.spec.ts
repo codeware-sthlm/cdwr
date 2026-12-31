@@ -207,7 +207,6 @@ describe('controlStates', () => {
         at: queueAt,
         paused: true,
         limit: 5,
-        cap: 40,
         notify: undefined,
         ...reported
       },
@@ -249,10 +248,6 @@ describe('controlStates', () => {
     ];
     expect(states(limit, LATER).limit.state).toBe('pending');
     expect(states(limit, LATER, NOW, { limit: 8 }).limit.state).toBe('idle');
-    const cap = [
-      row(3, 'cap', 'applied', { applied_at: AT, args: { value: 40 } })
-    ];
-    expect(states(cap, LATER).cap.state).toBe('idle');
   });
 
   describe('notify', () => {

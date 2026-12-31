@@ -832,9 +832,7 @@ export function runNow(): void {
 
 /** The command each stepper sends */
 const STEP_KIND = {
-  limit: 'limit',
-  cap: 'cap',
-  chatCap: 'chat-cap'
+  limit: 'limit'
 } as const satisfies Record<StepControl, ControlKind>;
 
 /** Moves a stepper's draft within its range */
@@ -966,7 +964,7 @@ async function sendGuard(
   }
 }
 
-/** What the Guard page's buttons do; the limit and cap steppers are the Agent health view's own */
+/** What the Guard page's buttons do; the limit stepper is the Agent health view's own */
 export const guardActions: GuardActions = {
   holdAdd: (glob, reason) =>
     sendGuard({ op: 'hold-add', glob, reason }, guardKey('hold-add')),
@@ -2066,10 +2064,7 @@ export function sendControl(
         at: Date.now()
       });
       // A refused value stays in the stepper to adjust; an accepted one shows once the host reports it
-      if (
-        reply.status !== 'refused' &&
-        (control === 'limit' || control === 'cap')
-      )
+      if (reply.status !== 'refused' && control === 'limit')
         delete c.drafts[control];
     })
     .catch((error: unknown) => {

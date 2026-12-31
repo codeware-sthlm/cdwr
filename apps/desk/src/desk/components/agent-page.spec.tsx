@@ -266,11 +266,11 @@ describe('AgentPage pane', () => {
 });
 
 describe('AgentPage header', () => {
-  it('shows the limit and effort meters', () => {
+  it('shows the limit meter and no effort meter', () => {
     const { container } = mount(desk());
     const h = within(header(container));
     expect(container.querySelector('[data-w="limit"]')).not.toBeNull();
-    expect(h.getByText(/effort/i)).toBeTruthy();
+    expect(h.queryByText(/effort/i)).toBeNull();
   });
 
   it('opens Queue › Open PRs from the PR meter', () => {

@@ -465,6 +465,8 @@ export type SentryLookup = {
 export const stopText = (error: string | undefined): string | null =>
   error === undefined
     ? null
-    : error === 'cap'
-      ? 'Stopped at the monthly chat cap.'
-      : `Stopped: ${error}`;
+    : error === 'held'
+      ? "Held: the plan's usage window is at its threshold. Answered with your next message."
+      : error === 'cap'
+        ? 'Stopped at the monthly chat cap.'
+        : `Stopped: ${error}`;

@@ -1052,8 +1052,6 @@ describe('model', () => {
       rev: 'sha-abc1234',
       install: 'current' as const,
       items: '',
-      effort: null,
-      chat: null,
       paused: false,
       ...over
     });
@@ -1160,8 +1158,6 @@ describe('model', () => {
           rev: null,
           install: 'current',
           items: '',
-          effort: null,
-          chat: null,
           paused: false
         }
       });
@@ -1179,8 +1175,6 @@ describe('model', () => {
           rev: null,
           install: 'stale',
           items: 'run.sh',
-          effort: null,
-          chat: null,
           paused: false
         }
       });
@@ -1280,8 +1274,6 @@ describe('model', () => {
                   rev: null,
                   install: 'current',
                   items: '',
-                  effort: null,
-                  chat: null,
                   paused: false
                 }
               : null
@@ -1315,8 +1307,6 @@ describe('model', () => {
               rev: null,
               install: 'current',
               items: '',
-              effort: null,
-              chat: null,
               paused: false
             }
           });
@@ -2315,8 +2305,6 @@ describe('limits, nuc and versions in the model', () => {
     rev: 'sha-abc1234',
     install: 'current' as const,
     items: '',
-    effort: null,
-    chat: null,
     paused: false,
     ...over
   });
@@ -2337,24 +2325,9 @@ describe('limits, nuc and versions in the model', () => {
       expect(at({}).limits.prs).toEqual({ used: 2, max: 5 });
     });
 
-    it('is the day spend against its cap, unpublished or paused or not', () => {
-      expect(at({ job: job() }).limits).toMatchObject({
-        effort: null,
-        paused: false
-      });
-      expect(
-        at({ job: job({ effort: { spent: 10, cap: 40 }, paused: true }) })
-          .limits
-      ).toMatchObject({
-        effort: { spent: 10, cap: 40, share: 0.25 },
-        paused: true
-      });
-    });
-
-    it('reads a zero cap as no share, and no job as not paused', () => {
-      expect(
-        at({ job: job({ effort: { spent: 3, cap: 0 } }) }).limits.effort?.share
-      ).toBe(0);
+    it('is paused or not by the job line, and not paused without a job', () => {
+      expect(at({ job: job() }).limits.paused).toBe(false);
+      expect(at({ job: job({ paused: true }) }).limits.paused).toBe(true);
       expect(at({}).limits.paused).toBe(false);
     });
   });
@@ -2752,7 +2725,6 @@ describe('controls', () => {
           rev: null,
           install: 'current',
           items: '',
-          effort: { spent: 10, cap: 40 },
           paused: true
         }
       });
@@ -2778,73 +2750,16 @@ describe('controls', () => {
     const c = model(on(), NOW).controls;
     expect(c?.host).toBe('nuc');
     expect(c?.limit).toEqual({ current: 5, draft: 5 });
-    expect(c?.cap).toEqual({ current: 40, draft: 40 });
     expect(c?.paused).toBe(true);
     expect(c?.states.pause).toEqual({ state: 'idle' });
   });
 
   it('takes the draft over the current value', () => {
     const c = model(
-      on((s) => (s.controls.drafts = { limit: 8, cap: 55 })),
+      on((s) => (s.controls.drafts = { limit: 8 })),
       NOW
     ).controls;
     expect(c?.limit.draft).toBe(8);
-    expect(c?.cap.draft).toBe(55);
-  });
-
-  it('starts the chat cap at the default, which the host does not report', () => {
-    expect(model(on(), NOW).controls?.chatCap).toEqual({
-      current: null,
-      source: null,
-      draft: 30
-    });
-  });
-
-  it('takes the last applied chat cap as current, and the draft over it', () => {
-    const applied = (s: DeskState) =>
-      (s.data.deskCommands = [
-        { ...row(1, 'chat-cap', 'applied'), args: { value: 45 } },
-        { ...row(2, 'chat-cap', 'refused'), args: { value: 90 } }
-      ]);
-    expect(model(on(applied), NOW).controls?.chatCap).toEqual({
-      current: 45,
-      source: 'desk',
-      draft: 45
-    });
-    expect(
-      model(
-        on((s) => {
-          applied(s);
-          s.controls.drafts = { chatCap: 60 };
-        }),
-        NOW
-      ).controls?.chatCap
-    ).toEqual({ current: 45, source: 'desk', draft: 60 });
-  });
-
-  it('takes the chat cap from the job line over an applied command', () => {
-    const c = model(
-      on((s) => {
-        s.data.deskCommands = [
-          { ...row(1, 'chat-cap', 'applied'), args: { value: 45 } }
-        ];
-        const runs = s.data.runs;
-        if (runs?.job) runs.job = { ...runs.job, chat: { spent: 4, cap: 50 } };
-      }),
-      NOW
-    ).controls;
-    expect(c?.chatCap).toEqual({ current: 50, source: 'host', draft: 50 });
-    // The host has not reported the applied 45 yet
-    expect(c?.states.chatCap).toEqual({ state: 'pending', kind: 'chat-cap' });
-  });
-
-  it('keeps the chat cap control apart from the effort cap', () => {
-    const c = model(
-      on((s) => (s.data.deskCommands = [row(1, 'chat-cap')])),
-      NOW
-    ).controls;
-    expect(c?.states.chatCap).toEqual({ state: 'pending', kind: 'chat-cap' });
-    expect(c?.states.cap).toEqual({ state: 'idle' });
   });
 
   it('reads the notify dial, and a mute still ahead with it', () => {

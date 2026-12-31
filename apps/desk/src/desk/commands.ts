@@ -8,7 +8,6 @@ export type CommandKind =
   | 'resume'
   | 'run'
   | 'limit'
-  | 'cap'
   | 'abandon'
   | 'snooze'
   | 'wake'
@@ -40,7 +39,6 @@ export type CommandKind =
   | 'seen'
   | 'chat-file'
   | 'chat-edit'
-  | 'chat-cap'
   | 'apply-retry'
   | 'command-dismiss'
   | 'plan-hold';
@@ -104,7 +102,7 @@ export type ControlKind = Exclude<
 export type CommandStatus = 'pending' | 'applied' | 'refused';
 
 /**
- * `value` for limit, cap and chat-cap; `thread` (its id) with `event` (the ticket-draft's id) for chat-file, and `thread` with `event` (the ticket-edit's id) for chat-edit; `session` for abandon, the session the desk showed; `ticket` for
+ * `value` for limit; `thread` (its id) with `event` (the ticket-draft's id) for chat-file, and `thread` with `event` (the ticket-edit's id) for chat-edit; `session` for abandon, the session the desk showed; `ticket` for
  * snooze, wake, copilot, merge and rerun, and `kind` (a waiting row's kind) with `eventAt` (ISO, or
  * null) for snooze; `pr` (the number) for copilot, merge and rerun; `finding` (its id) with an
  * optional `note` for dismiss; `gap` (its id, `COD-n:kind`) with an optional `note` for gap-dismiss, and `gap` alone for gap-restore; `ticket` with `item` (an open hand-off or Apply list line's text after its box)
@@ -272,16 +270,13 @@ export const sendCommand = async (
 };
 
 /** The controls the desk shows; pause and resume share one */
-export type Control =
-  'pause' | 'run' | 'limit' | 'cap' | 'chatCap' | 'abandon' | 'notify';
+export type Control = 'pause' | 'run' | 'limit' | 'abandon' | 'notify';
 
 const CONTROL: Record<ControlKind, Control> = {
   pause: 'pause',
   resume: 'pause',
   run: 'run',
   limit: 'limit',
-  cap: 'cap',
-  'chat-cap': 'chatCap',
   abandon: 'abandon',
   notify: 'notify'
 };
@@ -309,9 +304,6 @@ export type Reported = {
   at: string | null;
   paused: boolean;
   limit: number | null;
-  cap: number | null;
-  /** The monthly chat cap from the job line; null from a host that does not publish it */
-  chatCap: number | null;
   /** The host's notification dial; undefined when it reports none */
   notify: NotifyDial | undefined;
 };
@@ -347,9 +339,7 @@ const tookEffect = (
   reported: Reported,
   now: number
 ): boolean => {
-  // A host that publishes no chat cap leaves an applied one all there is to wait for
-  if (kind === 'abandon' || (kind === 'chat-cap' && reported.chatCap === null))
-    return true;
+  if (kind === 'abandon') return true;
   if (appliedAt === null || reported.at === null) return false;
   if (Date.parse(reported.at) < Date.parse(appliedAt)) return false;
   switch (kind) {
@@ -361,10 +351,6 @@ const tookEffect = (
       return true;
     case 'limit':
       return reported.limit === valueOf(args);
-    case 'cap':
-      return reported.cap === valueOf(args);
-    case 'chat-cap':
-      return reported.chatCap === valueOf(args);
     case 'notify':
       return notifyTookEffect(args, reported.notify, now);
   }
@@ -395,8 +381,6 @@ export const controlStates = (
     pause: { state: 'idle' },
     run: { state: 'idle' },
     limit: { state: 'idle' },
-    cap: { state: 'idle' },
-    chatCap: { state: 'idle' },
     abandon: { state: 'idle' },
     notify: { state: 'idle' }
   };
@@ -427,27 +411,6 @@ export const controlStates = (
       states[control] = { state: 'pending', kind };
   }
   return states;
-};
-
-/**
- * The chat cap the host last applied from the desk, in dollars: for a host whose job line carries
- * no cap, the newest applied `chat-cap` row among those read is the nearest to its value; null with none.
- */
-export const appliedChatCap = (
-  rows: readonly CommandRowLike[],
-  host: string
-): number | null => {
-  let newest: CommandRowLike | null = null;
-  for (const row of rows)
-    if (
-      row.host === host &&
-      row.kind === 'chat-cap' &&
-      row.status === 'applied' &&
-      valueOf(row.args) !== null &&
-      (newest === null || row.id > newest.id)
-    )
-      newest = row;
-  return newest === null ? null : valueOf(newest.args);
 };
 
 /** A refused row's own `id`, `host`, `kind` and `args`: what Resend posts again and Dismiss names */

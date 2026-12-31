@@ -3,7 +3,7 @@ import { cn } from '@codeware/shared/util/ui';
 import type { ComponentProps } from 'react';
 
 import { LIMIT } from '../constants';
-import { NONE, hhmm, plural, usd } from '../format';
+import { NONE, hhmm, plural } from '../format';
 import type { Model } from '../model';
 
 import { CpuChart } from './charts';
@@ -15,9 +15,6 @@ type Tone = 'neutral' | 'ok' | 'warn' | 'bad';
 /** The agent PR limit with room for one more is already amber */
 const prsTone = (used: number, max: number): Tone =>
   used >= max - 1 ? 'warn' : 'neutral';
-
-const effortTone = (share: number): Tone =>
-  share >= 1 ? 'bad' : share >= 0.8 ? 'warn' : 'ok';
 
 export const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
@@ -110,29 +107,6 @@ export const PrsMeter = ({ m, onOpen }: { m: Model; onOpen: () => void }) => {
       />
       <MeterNote>{note}</MeterNote>
     </button>
-  );
-};
-
-export const EffortMeter = ({ m }: { m: Model }) => {
-  const e = m.limits.effort;
-  const tone = e ? effortTone(e.share) : 'ok';
-  const note =
-    m.runs === null
-      ? ''
-      : e
-        ? `${usd(e.spent)} of the ${usd(e.cap)} cap · simulated, nothing billed · resets 00:00`
-        : 'not published yet: the scheduler sends it after its next deploy';
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5" data-tone={tone}>
-      <span className="flex items-baseline justify-between gap-3 text-sm">
-        <span>Agent effort today</span>
-        <MeterValue className={valueTone[tone]}>
-          {e ? percent(e.share) : NONE}
-        </MeterValue>
-      </span>
-      <Bar share={e ? e.share : 0} tone={tone} label="Agent effort today" />
-      <MeterNote>{note}</MeterNote>
-    </div>
   );
 };
 

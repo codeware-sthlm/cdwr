@@ -8,7 +8,7 @@ import { type DeskState, createState } from '../state';
 import type { QueueView } from '../types';
 import { NOW, filled, hostSample, runs, view } from '../view/fixtures';
 
-import { CpuDay, EffortMeter, PrsMeter, percent } from './capacity';
+import { CpuDay, PrsMeter, percent } from './capacity';
 
 afterEach(cleanup);
 
@@ -27,16 +27,6 @@ const prs = (s: DeskState) => {
   const { container } = render(<PrsMeter m={model(s, NOW)} onOpen={onOpen} />);
   const button = container.querySelector('[data-w="limit"]') as HTMLElement;
   return { container, button, onOpen, text: container.textContent ?? '' };
-};
-
-const effort = (s: DeskState) => {
-  const { container } = render(<EffortMeter m={model(s, NOW)} />);
-  return {
-    container,
-    meter: container.firstElementChild as HTMLElement,
-    text: container.textContent ?? '',
-    value: container.querySelector('.cap-v')?.textContent
-  };
 };
 
 describe('percent', () => {
@@ -84,35 +74,6 @@ describe('PrsMeter', () => {
     const c = prs(filled());
     fireEvent.click(c.button);
     expect(c.onOpen).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('EffortMeter', () => {
-  it.each([
-    [23, '57%', 'ok'],
-    [32, '80%', 'warn'],
-    [40, '100%', 'bad']
-  ])('shows an effort of %d dollars as %s, tone %s', (spent, value, tone) => {
-    const c = effort(jobWith({ effort: { spent, cap: 40 } }));
-    expect(c.value).toBe(value);
-    expect(c.meter.getAttribute('data-tone')).toBe(tone);
-    expect(c.text).toContain(
-      `$${spent} of the $40 cap · simulated, nothing billed · resets 00:00`
-    );
-  });
-
-  it('says the effort is not published yet when the job line has none', () => {
-    const c = effort(filled());
-    expect(c.text).toContain(
-      'not published yet: the scheduler sends it after its next deploy'
-    );
-    expect(c.value).toBe('–');
-  });
-
-  it('shows a dash while the runs load', () => {
-    const c = effort(createState());
-    expect(c.value).toBe('–');
-    expect(c.text).not.toContain('not published');
   });
 });
 
