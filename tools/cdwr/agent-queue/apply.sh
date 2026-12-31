@@ -380,12 +380,13 @@ apply_retry_pass() {
         open="$(linear "$COMMENT_READ" "$(jq -nc --arg id "$(jq -r '.apply.commentId' <<<"$entry")" '{id: $id}')" |
           watch -r --arg s "$spec" 'include "watch"; include "guard";
             .data.comment.body // error("no comment") | split("\n") as $l
-            | [apply_block_indexes($l)[] | apply_parse($l[.]) | select(.spec == $s and (.checked | not) and (.dropped | not))]
-            | length')"
-        if [[ "$open" != <-> ]]; then
+            | [apply_block_indexes($l)[] | apply_parse($l[.]) | select(.spec | gsub("^`?~~|~~`?$"; "") | . == $s)]
+            # A spec listed twice can not tell which line was refused: no retry then
+            | if length > 1 then "ambiguous" else [.[] | select((.checked | not) and (.dropped | not))] | length end')"
+        if [[ "$open" == ambiguous ]]; then why="$spec is listed twice: drop it or do it by hand"
+        elif [[ "$open" != <-> ]]; then
           note "desk command $id (apply-retry): the comment was not read, tried again next tick"; continue
-        fi
-        if (( open > 0 )); then verdict=applied why="retrying from $spec"
+        elif (( open > 0 )); then verdict=applied why="retrying from $spec"
         else why="$spec was dropped or ticked"; fi
       fi
     fi

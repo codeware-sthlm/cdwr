@@ -66,7 +66,12 @@ export const dropCtx = (
     deploy: parseDeploy(raw) ?? null,
     onDrop,
     onDone,
-    stopped: new Set(stoppedGaps(m).map((g) => g.ticket)),
+    // Not a list the scheduler refuses to retry (an absent `retry`, from an older view, is retryable)
+    stopped: new Set(
+      stoppedGaps(m)
+        .filter((g) => g.retry !== false)
+        .map((g) => g.ticket)
+    ),
     retries: m.applyRetries,
     retryHost: (ticket) =>
       m.watch.get(ticket)?.host ?? m.controls?.host ?? null,

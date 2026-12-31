@@ -1457,6 +1457,16 @@ describe('apply.sh apply list', () => {
         'restart cdwr-headless-moon was dropped or ticked'
       ],
       [
+        'a spec listed twice',
+        {
+          comment: OPEN.replace(
+            '- [ ] restart cdwr-headless-moon · refused: nope',
+            '- [ ] ~~restart cdwr-headless-moon~~\n- [ ] restart cdwr-headless-moon'
+          )
+        },
+        'restart cdwr-headless-moon is listed twice: drop it or do it by hand'
+      ],
+      [
         'an expired command',
         { at: new Date(Date.now() - 3600_000).toISOString() },
         'expired'
