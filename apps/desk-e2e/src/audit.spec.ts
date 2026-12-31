@@ -68,7 +68,7 @@ const viewsOfPage = (page: ReturnType<typeof pagesOn>[number]): View[] => {
     case 'progress':
       return [
         { name: 'progress', hash: hashOfView('progress') },
-        // A link from Home lights one card
+        // A link naming a ticket lights one card
         {
           name: 'progress-item',
           hash: `${hashOfView('progress')}?item=COD-300`

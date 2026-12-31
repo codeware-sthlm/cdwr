@@ -13,11 +13,11 @@ const sentCommands = (page: Page) =>
     () => (window as unknown as { sentCommands: unknown[] }).sentCommands
   );
 
-// Refinement is a desktop page: the phone has no such page and lands on Home
-test('at 390px the page redirects to Home', async ({ page }) => {
+// Refinement is a desktop page: the phone has no such page and lands on the Overview
+test('at 390px the page redirects to the Overview', async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto('/#/refinement');
-  await expect(page.locator('main#home')).toBeVisible();
+  await expect(page.locator('main#overview')).toBeVisible();
   await expect(page.locator('main#refinement')).toHaveCount(0);
 });
 

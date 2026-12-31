@@ -2,39 +2,40 @@ import { expect, test } from '@playwright/test';
 
 import { openSidebar } from './sidebar';
 
-// The desk shows the pages of the device its window is: Home on a phone (600px and below), the
-// Overview on a desktop. Resizing across the breakpoint re-routes live, with no reload
+// The desk shows the pages of the device its window is: the Overview on both, compact on a phone
+// (600px and below) and in full on a desktop. Resizing across the breakpoint re-renders it live,
+// with no reload
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-test('resizing across the phone width switches Overview and Home without a reload', async ({
+test('resizing across the phone width switches the compact and the full Overview without a reload', async ({
   page
 }) => {
   await page.setViewportSize(DESKTOP);
   await page.goto('/');
   await expect(page.locator('main#overview')).toBeVisible();
-  await expect(page.locator('main#home')).toHaveCount(0);
+  await expect(page.getByTestId('phone-overview')).toHaveCount(0);
   // Survives only while the document does: a reload would clear it
   await page.evaluate(() => {
     (window as unknown as { __deskLoaded: boolean }).__deskLoaded = true;
   });
 
   await page.setViewportSize(PHONE);
-  await expect(page.locator('main#home')).toBeVisible();
-  await expect(page.locator('main#overview')).toHaveCount(0);
+  await expect(page.locator('main#overview')).toBeVisible();
+  await expect(page.getByTestId('phone-overview')).toBeVisible();
   await openSidebar(page);
-  // Home is a tab of the bottom bar, so the sidebar behind More lists the other phone pages
+  // Overview and Decide are tabs of the bottom bar, so the sidebar behind More lists the other phone pages
   await expect(page.locator('[data-view="pile"]').first()).toBeVisible();
-  await expect(page.locator('[data-view="home"]')).toHaveCount(0);
+  await expect(page.locator('[data-view="decide"]')).toHaveCount(0);
   await expect(page.locator('[data-view="overview"]')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   await page.setViewportSize(DESKTOP);
   await expect(page.locator('main#overview')).toBeVisible();
-  await expect(page.locator('main#home')).toHaveCount(0);
+  await expect(page.getByTestId('phone-overview')).toHaveCount(0);
   await expect(page.locator('[data-view="overview"]').first()).toBeVisible();
-  await expect(page.locator('[data-view="home"]')).toHaveCount(0);
+  await expect(page.locator('[data-view="decide"]')).toHaveCount(0);
 
   expect(
     await page.evaluate(
@@ -54,7 +55,7 @@ test('a desktop page open when the window shrinks to a phone goes to its counter
   });
 
   await page.setViewportSize(PHONE);
-  await expect(page.locator('main#home')).toBeVisible();
+  await expect(page.locator('main#overview')).toBeVisible();
   await expect(page.locator('main#refinement')).toHaveCount(0);
   expect(
     await page.evaluate(
@@ -93,15 +94,32 @@ test('a phone taps a platform line, opens its sheet and reaches the gate confirm
   await expect(page.getByLabel('Type acme to confirm')).toBeVisible();
 });
 
-test('a phone opens on Home and a desktop on the Overview', async ({
+test('a phone and a desktop both open on the Overview, the phone on its compact one', async ({
   page
 }) => {
   await page.setViewportSize(PHONE);
   await page.goto('/');
-  await expect(page.locator('main#home')).toBeVisible();
+  await expect(page.locator('main#overview')).toBeVisible();
+  await expect(page.getByTestId('phone-overview')).toBeVisible();
 
   await page.setViewportSize(DESKTOP);
   await page.goto('about:blank');
   await page.goto('/');
   await expect(page.locator('main#overview')).toBeVisible();
+  await expect(page.getByTestId('phone-overview')).toHaveCount(0);
+});
+
+test('on a phone the Home, Waiting and Not ready hashes land on the Overview and Decide', async ({
+  page
+}) => {
+  await page.setViewportSize(PHONE);
+  for (const hash of ['home', 'waiting', 'waiting/COD-20']) {
+    await page.goto('about:blank');
+    await page.goto(`/#/${hash}`);
+    await expect(page.locator('main#overview')).toBeVisible();
+  }
+  await page.goto('about:blank');
+  await page.goto('/#/not-ready');
+  await expect(page).toHaveURL(/#\/decide(\/|$)/);
+  await expect(page.locator('main#decide')).toBeVisible();
 });

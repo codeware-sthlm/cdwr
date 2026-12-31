@@ -50,7 +50,8 @@ export const chatThreads: ChatThreadRow[] = [
   thread(THREAD.sentry, 'Any new Sentry issues?', 60, 'open', ['sentry']),
   // Listed by an older message, so it does not open first; its events are recent, so the turn runs
   thread(THREAD.running, 'Which tickets wait on review?', 120),
-  thread(THREAD.ideas, 'Draft a ticket for the digest', 180),
+  // Names COD-20 first, so that Not ready card shows the chat icon
+  thread(THREAD.ideas, 'COD-20: draft a ticket for the digest', 180),
   thread(THREAD.merge, 'Merge COD-3', 600),
   thread(THREAD.closed, 'An old thread from last week', 60 * 24 * 8, 'closed', [
     'sentry'

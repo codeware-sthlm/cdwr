@@ -474,7 +474,7 @@ test.describe('Chat threads: close, labels and search', () => {
       });
       await hits.locator('[data-hit]').first().click();
       await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText(
-        'Draft a ticket for the digest'
+        'COD-20: draft a ticket for the digest'
       );
     });
 
@@ -492,20 +492,17 @@ test.describe('Chat threads: close, labels and search', () => {
 });
 
 test.describe('Chat on a phone', () => {
-  test('Ask from a waiting item opens a new thread with the item on top', async ({
+  test('Ask from a Not ready card opens a new thread with the ticket on top', async ({
     page
   }) => {
     await page.setViewportSize(PHONE);
-    await page.goto('/?chat#/waiting');
-    // A card with an open thread resumes it instead
-    await expect(page.getByTestId('phone-item').first()).toBeVisible();
-    const card = page
-      .getByTestId('phone-item')
-      .filter({ hasNot: page.locator('[data-card-chat]') })
-      .first();
+    // The deck shows one card, COD-20; on the deck Ask always starts a new thread, the chat icon
+    // resumes an open one
+    await page.goto('/?chat#/decide/COD-20');
+    const card = page.getByTestId('deck-card');
     await expect(card).toBeVisible();
     const ticket = (await card.getAttribute('data-ticket')) ?? '';
-    expect(ticket).toMatch(/^COD-/);
+    expect(ticket).toBe('COD-20');
     await card.getByRole('button', { name: 'Ask' }).click();
 
     await expect(page.locator('#chat')).toBeVisible();
@@ -519,17 +516,14 @@ test.describe('Chat on a phone', () => {
     expect(width.scroll).toBeLessThanOrEqual(width.client);
   });
 
-  test('a waiting item with an open thread shows the chat icon, and Ask resumes the thread', async ({
+  test('a Not ready card with an open thread shows the chat icon, and the icon opens the thread', async ({
     page
   }) => {
     await page.setViewportSize(PHONE);
-    await page.goto('/?chat#/waiting');
-    const card = page
-      .getByTestId('phone-item')
-      .filter({ has: page.locator('[data-card-chat]') })
-      .first();
+    await page.goto('/?chat#/decide/COD-20');
+    const card = page.getByTestId('deck-card');
     await expect(card).toBeVisible();
-    await card.getByRole('button', { name: 'Ask' }).click();
+    await card.locator('[data-card-chat="COD-20"]').click();
 
     await expect(page.locator('#chat')).toBeVisible();
     await expect(panel(page).getByRole('heading', { level: 2 })).not.toHaveText(
