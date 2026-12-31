@@ -30,6 +30,21 @@ const GATE = '/opt/agent-queue/deploy-gate.sh';
 // Answers like the docker CLI from files the test writes, and logs every call
 const FAKE_DOCKER = `#!/bin/bash
 d="$FAKE_DIR"
+# The image cleanup's calls go to their own log, so the deploy cases count only the deploy's.
+# images lists "<repo>:<tag> <id>", containers the container ids, container-images their image ids,
+# and rm-refuse the refs a removal fails for.
+case "$1 $*" in
+  "ps "*) echo "$*" >> "$d/image.log"; cat "$d/containers" 2>/dev/null; exit 0 ;;
+  inspect*"{{.Image}}"*) echo "$*" >> "$d/image.log"; cat "$d/container-images" 2>/dev/null; exit 0 ;;
+  "image "*)
+    echo "$*" >> "$d/image.log"
+    case "$2" in
+      ls) cat "$d/images" 2>/dev/null ;;
+      rm) if grep -qxF "$3" "$d/rm-refuse" 2>/dev/null; then exit 1; fi ;;
+    esac
+    exit 0
+    ;;
+esac
 echo "$*" >> "$d/docker.log"
 case "$1" in
   inspect)
@@ -280,6 +295,104 @@ describe.skipIf(!hasBash || !hasGnuDate)(
       runs(OLD);
     });
     afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+    describe('old images', () => {
+      const AGENT = 'ghcr.io/codeware-sthlm/cdwr-agent';
+      const DESK = 'ghcr.io/codeware-sthlm/cdwr-desk';
+      const imageLog = () => lines(fakePath('image.log'));
+      const removed = () =>
+        imageLog()
+          .filter((l) => l.startsWith('image rm '))
+          .map((l) => l.slice('image rm '.length));
+
+      beforeEach(() => {
+        writeFileSync(
+          path('image.env'),
+          `AGENT_IMAGE_TAG=${OLD_TAG}\nDESK_IMAGE_TAG=sha-d000001\n`
+        );
+        writeFileSync(
+          path('image.env.previous'),
+          `AGENT_IMAGE_TAG=${PREV_TAG}\n`
+        );
+        writeFileSync(
+          path('self-deploy.json'),
+          JSON.stringify({
+            phase: 'ok',
+            tag: OLD_TAG,
+            desk: { phase: 'ok', tag: 'sha-d000001', previous: 'sha-d000000' }
+          })
+        );
+        writeFileSync(
+          fakePath('images'),
+          [
+            `${AGENT}:${OLD_TAG} sha256:a1`,
+            `${AGENT}:${PREV_TAG} sha256:a2`,
+            `${AGENT}:sha-0000001 sha256:a3`,
+            `${AGENT}:sha-0000002 sha256:a4`,
+            `${AGENT}:main sha256:a5`,
+            `${DESK}:sha-d000001 sha256:d1`,
+            `${DESK}:sha-d000000 sha256:d0`,
+            `${DESK}:sha-d0000ff sha256:d9`
+          ].join('\n') + '\n'
+        );
+        // A stopped container still uses sha-0000002
+        writeFileSync(fakePath('containers'), 'c1\nc2\n');
+        writeFileSync(fakePath('container-images'), 'sha256:a1\nsha256:a4\n');
+      });
+
+      it('removes the old sha tags, keeping the running, rollback, desk previous, main and used ones', () => {
+        const result = tick();
+        expect(result.status).toBe(0);
+        expect(removed()).toEqual([
+          `${AGENT}:sha-0000001`,
+          `${DESK}:sha-d0000ff`
+        ]);
+        expect(imageLog()).toContain('image prune -f');
+        expect(
+          imageLog().some((l) => l.includes(' -f ') && l.includes(' rm'))
+        ).toBe(false);
+        expect(result.stdout).toContain('removed 2 old image tag(s)');
+      });
+
+      it('keeps the newest build that the tick did not deploy because the queue stayed busy', () => {
+        runs(NEW);
+        writeFileSync(fakePath('state'), 'working\n');
+        writeFileSync(
+          fakePath('images'),
+          `${read(fakePath('images'))}${AGENT}:${NEW_TAG} sha256:a6\n`
+        );
+        const result = tick({ SELF_DEPLOY_NOW: String(at) });
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain('stayed busy');
+        expect(deployed()).toBe(false);
+        expect(removed()).toEqual([
+          `${AGENT}:sha-0000001`,
+          `${DESK}:sha-d0000ff`
+        ]);
+      });
+
+      it('logs a refused removal and goes on, the tick still ok', () => {
+        writeFileSync(fakePath('rm-refuse'), `${AGENT}:sha-0000001\n`);
+        const result = tick();
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(
+          `could not remove ${AGENT}:sha-0000001`
+        );
+        expect(removed()).toEqual([
+          `${AGENT}:sha-0000001`,
+          `${DESK}:sha-d0000ff`
+        ]);
+        expect(imageLog()).toContain('image prune -f');
+      });
+
+      it('removes nothing while the agent deploy is checking', () => {
+        checking();
+        const result = tick({ SELF_DEPLOY_NOW: String(at + 60) });
+        expect(result.status).toBe(0);
+        expect(selfState()['phase']).toBe('checking');
+        expect(imageLog()).toEqual([]);
+      });
+    });
 
     describe('a new build', () => {
       it('does nothing when the newest build is the running tag', () => {
