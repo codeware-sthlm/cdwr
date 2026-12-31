@@ -290,7 +290,7 @@ describe('isPausedRow', () => {
     ['2026-10-28 09:50 · planned COD-1', 'Job: every 10 min · paused', true],
     [
       '2026-10-28 09:50 · planned COD-1',
-      'Job: every 10 min · effort $1 of $40',
+      'Job: every 10 min · image sha-0123456',
       false
     ],
     [null, null, false]
@@ -493,8 +493,6 @@ describe('toRuns', () => {
       rev: null,
       install: 'current',
       items: '',
-      effort: null,
-      chat: null,
       paused: false
     });
     expect(result?.attended).toEqual({

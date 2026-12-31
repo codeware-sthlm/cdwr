@@ -5,19 +5,12 @@ import type { NotifyDial } from '../types';
 // What the desk's control buttons share; shown only with a control token, and they send through
 // `sendControl`.
 
-/** The ranges the scheduler accepts, and the cap's step */
+/** The range the scheduler accepts */
 export const LIMIT_RANGE = { min: 1, max: 20, step: 1 } as const;
-export const CAP_RANGE = { min: 0, max: 500, step: 5 } as const;
-export const CHAT_CAP_RANGE = { min: 0, max: 500, step: 5 } as const;
-
-/** The monthly chat cap the host applies until the desk sets one, in dollars */
-export const CHAT_CAP_DEFAULT = 30;
 
 /** The controls a stepper moves, each with its range */
 export const STEP_RANGE = {
-  limit: LIMIT_RANGE,
-  cap: CAP_RANGE,
-  chatCap: CHAT_CAP_RANGE
+  limit: LIMIT_RANGE
 } as const;
 
 export type StepControl = keyof typeof STEP_RANGE;

@@ -198,17 +198,6 @@ describe('the health parts', () => {
     expect(mount(jobWith({ live: true })).text).toContain('on events');
   });
 
-  it('shows the effort cap, and a dash when it is not published', () => {
-    expect(
-      mount(filled()).withText('.pf-val', '–')?.classList.contains('warn')
-    ).toBe(false);
-    const p = mount(jobWith({ effort: { spent: 32, cap: 40 } }));
-    expect(p.withText('.pf-val', '$40')?.classList.contains('warn')).toBe(
-      false
-    );
-    expect(p.text).toContain('80% used today');
-  });
-
   it('chips the image, the desk and the scripts against main', () => {
     const behind = mount(
       jobWith(
@@ -504,8 +493,6 @@ describe('the health parts with controls', () => {
     expect(p.q('[data-cmd="run"]')).not.toBeNull();
     expect(p.q('[data-step="limit:-1"]')).not.toBeNull();
     expect(p.q('[data-step="limit:1"]')).not.toBeNull();
-    expect(p.q('[data-step="cap:-5"]')).not.toBeNull();
-    expect(p.q('[data-step="cap:5"]')).not.toBeNull();
     expect(p.q('[data-apply="limit"]')).not.toBeNull();
     expect(p.text).not.toContain('read-only');
     expect(p.text).not.toContain('COD-680');
@@ -564,74 +551,20 @@ describe('the health parts with controls', () => {
     expect(paused.a.pause).toHaveBeenCalledWith('resume');
   });
 
-  it('steps the limit and the cap, and applies a draft', () => {
-    const p = mount(
-      on((s) => {
-        const r = s.data.runs;
-        if (r?.job) r.job = { ...r.job, effort: { spent: 10, cap: 40 } };
-        s.controls.drafts = { limit: 7 };
-      })
-    );
+  it('steps the limit and applies a draft', () => {
+    const p = mount(on((s) => (s.controls.drafts = { limit: 7 })));
     fireEvent.click(p.q('[data-step="limit:1"]') as HTMLElement);
     expect(p.a.step).toHaveBeenLastCalledWith('limit', 1);
-    fireEvent.click(p.q('[data-step="cap:-5"]') as HTMLElement);
-    expect(p.a.step).toHaveBeenLastCalledWith('cap', -5);
     fireEvent.click(p.q('[data-apply="limit"]') as HTMLElement);
     expect(p.a.apply).toHaveBeenCalledWith('limit');
   });
 
-  it('steps the monthly chat cap and applies a draft', () => {
-    const p = mount(on((s) => (s.controls.drafts = { chatCap: 45 })));
-    expect(p.text).toContain('Monthly chat cap');
-    expect(p.withText('.ctl-draft', '$45')).toBeDefined();
-    fireEvent.click(p.q('[data-step="chatCap:5"]') as HTMLElement);
-    expect(p.a.step).toHaveBeenLastCalledWith('chatCap', 5);
-    fireEvent.click(p.q('[data-apply="chatCap"]') as HTMLElement);
-    expect(p.a.apply).toHaveBeenCalledWith('chatCap');
-  });
-
-  it('starts the chat cap at the default while the host reports none, and says so', () => {
+  it('draws no cap steppers, the plan windows hold launches now', () => {
     const p = mount(on());
-    expect(p.withText('.ctl-draft', '$30')).toBeDefined();
-    expect(p.text).toContain('the host reports no value');
-  });
-
-  it('shows the last applied chat cap as its value, and Apply waits for a change', () => {
-    const p = mount(
-      on(
-        (s) =>
-          (s.data.deskCommands = [
-            {
-              ...row(1, 'chat-cap', 'applied'),
-              args: { value: 60 }
-            }
-          ])
-      )
-    );
-    expect(p.text).toContain('as last set from the desk');
-    expect(p.q<HTMLButtonElement>('[data-apply="chatCap"]')?.disabled).toBe(
-      true
-    );
-  });
-
-  it('says the host reports the chat cap when its job line carries one', () => {
-    const p = mount(
-      on((s) => {
-        s.data.deskCommands = [
-          { ...row(1, 'chat-cap', 'applied'), args: { value: 45 } }
-        ];
-        const runs = s.data.runs;
-        if (runs?.job) runs.job = { ...runs.job, chat: { spent: 4, cap: 50 } };
-      })
-    );
-    expect(p.text).toContain('as the host reports');
-    expect(p.text).not.toContain('as last set from the desk');
-  });
-
-  it('shows no chat cap without a control token', () => {
-    expect(mount(on((s) => (s.controls.target = null))).text).not.toContain(
-      'Monthly chat cap'
-    );
+    expect(p.q('[data-step="cap:5"]')).toBeNull();
+    expect(p.q('[data-step="chatCap:5"]')).toBeNull();
+    expect(p.text).not.toContain('Monthly chat cap');
+    expect(p.text).not.toContain('Daily effort cap');
   });
 
   describe('Slack notices', () => {

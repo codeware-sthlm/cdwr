@@ -36,7 +36,7 @@ import {
   SessionBody,
   TimersBody
 } from './agent-tabs';
-import { CpuDay, EffortMeter, PrsMeter, percent } from './capacity';
+import { CpuDay, PrsMeter, percent } from './capacity';
 import { CmdButton, ControlStatus } from './controls';
 import { OpenRow } from './desk-table';
 import { PageColumn, PaneList, PaneRow } from './detail-pane';
@@ -72,7 +72,7 @@ type Props = {
   pane: ReactNode | null;
 };
 
-/** The page's header: the PR limit and the effort meters, and Pause and Run now when the desk can send */
+/** The page's header: the PR limit meter, and Pause and Run now when the desk can send */
 export const AgentHeader = ({
   m,
   onFlight,
@@ -86,9 +86,6 @@ export const AgentHeader = ({
     >
       <div className="md:flex-1">
         <PrsMeter m={m} onOpen={onFlight} />
-      </div>
-      <div className="md:flex-1">
-        <EffortMeter m={m} />
       </div>
       <div className="flex flex-wrap items-center gap-2 md:justify-end">
         {c && m.runs ? (

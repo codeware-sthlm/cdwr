@@ -533,8 +533,8 @@ const timerGroups = (m: Model): [string, TimerRow[]][] => {
         ],
         [
           'Implementing session',
-          '$15 per run, $40 per day',
-          'implement.sh `AGENT_QUEUE_IMPLEMENT_BUDGET_USD`, run.sh `AGENT_QUEUE_IMPLEMENT_CAP_USD`; two launches that change nothing stop it for that ticket'
+          '$20 per run',
+          'implement.sh `AGENT_QUEUE_IMPLEMENT_BUDGET_USD`; two launches that change nothing stop it for that ticket'
         ],
         ['Linear API call', '20 s timeout', 'run.sh curl -m 20'],
         [

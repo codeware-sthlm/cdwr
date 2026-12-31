@@ -4,7 +4,7 @@ import { cn } from '@codeware/shared/util/ui';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { SESSION_ATTENDED_MIN, SESSION_HANDBACK_MIN } from '../constants';
-import { NONE, ageText, hhmm, plural, runTime, usd } from '../format';
+import { NONE, ageText, hhmm, plural, runTime } from '../format';
 import {
   type HandBackState,
   type HealthCheck,
@@ -12,14 +12,7 @@ import {
   problemOf
 } from '../live';
 import type { Model, VersionState } from '../model';
-import {
-  CAP_RANGE,
-  CHAT_CAP_DEFAULT,
-  CHAT_CAP_RANGE,
-  LIMIT_RANGE,
-  type StepControl,
-  muteEndText
-} from '../view/controls';
+import { LIMIT_RANGE, type StepControl, muteEndText } from '../view/controls';
 import { health } from '../view/header';
 import type { StatusTone } from '../view/queue';
 
@@ -254,7 +247,7 @@ const NotifyRow = ({
   );
 };
 
-/** The PRs-in-flight limit and the daily effort cap, with their steppers when the desk can send; the Guard page shows them too */
+/** The PRs-in-flight limit, with its stepper when the desk can send; the Guard page shows it too */
 export const BudgetRows = ({
   m,
   a
@@ -264,7 +257,6 @@ export const BudgetRows = ({
 }) => {
   const loaded = m.runs !== null;
   const { used, max } = m.limits.prs;
-  const e = m.limits.effort;
   const c = m.controls;
   return (
     <>
@@ -288,52 +280,6 @@ export const BudgetRows = ({
           ) : null
         }
       />
-      <ControlRow
-        title="Daily effort cap"
-        line={`${e ? percent(e.share) : NONE} used today${c ? '' : ' · AGENT_QUEUE_IMPLEMENT_CAP_USD on the host'}`}
-        value={e ? usd(e.cap) : NONE}
-        actions={
-          c ? (
-            <Stepper
-              control="cap"
-              label="Daily effort cap"
-              range={CAP_RANGE}
-              current={c.cap.current}
-              draft={c.cap.draft}
-              view={c.states.cap}
-              fmt={usd}
-              onStep={(delta) => a.step('cap', delta)}
-              onApply={() => a.apply('cap')}
-            />
-          ) : null
-        }
-      />
-      {c ? (
-        <ControlRow
-          title="Monthly chat cap"
-          line={
-            c.chatCap.source === 'host'
-              ? 'Stops the desk chat for the month · as the host reports'
-              : c.chatCap.source === 'desk'
-                ? 'Stops the desk chat for the month · as last set from the desk'
-                : `Stops the desk chat for the month · ${usd(CHAT_CAP_DEFAULT)} unless set here; the host reports no value`
-          }
-          value={c.chatCap.current === null ? NONE : usd(c.chatCap.current)}
-          actions={
-            <Stepper
-              control="chatCap"
-              label="Monthly chat cap"
-              range={CHAT_CAP_RANGE}
-              current={c.chatCap.current}
-              draft={c.chatCap.draft}
-              view={c.states.chatCap}
-              fmt={usd}
-              onStep={(delta) => a.step('chatCap', delta)}
-              onApply={() => a.apply('chatCap')}
-            />
-          }
-        />
-      ) : null}
     </>
   );
 };

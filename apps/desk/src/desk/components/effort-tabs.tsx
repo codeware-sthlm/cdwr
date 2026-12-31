@@ -320,16 +320,8 @@ const Spend = ({
             Caps one planning run (default 5). A run that hits it shows as{' '}
             <code>cap</code> on the scheduler.
           </Knob>
-          <Knob
-            term={
-              <>
-                <code>AGENT_QUEUE_IMPLEMENT_BUDGET_USD</code> and the daily cap
-              </>
-            }
-          >
-            A session the scheduler starts stops at $15, and these sessions stop
-            launching for the day at $40 (
-            <code>AGENT_QUEUE_IMPLEMENT_CAP_USD</code>).
+          <Knob term={<code>AGENT_QUEUE_IMPLEMENT_BUDGET_USD</code>}>
+            A session the scheduler starts stops at $20.
           </Knob>
           <Knob term="Run interval">
             Idle runs start no model, so the interval only matters when

@@ -753,6 +753,9 @@ describe('chatSource', () => {
 describe('stopText', () => {
   it('names the cap, quotes any other reason and is null for none', () => {
     expect(stopText('cap')).toBe('Stopped at the monthly chat cap.');
+    expect(stopText('held')).toBe(
+      "Held: the plan's usage window is at its threshold. Answered with your next message."
+    );
     expect(stopText('boom')).toBe('Stopped: boom');
     expect(stopText(undefined)).toBeNull();
   });

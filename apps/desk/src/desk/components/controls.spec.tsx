@@ -102,10 +102,10 @@ describe('Stepper', () => {
   });
 
   it('carries its control in the data attributes', () => {
-    const s = setup({ control: 'cap', range: { min: 0, max: 500, step: 5 } });
-    expect(s.minus.getAttribute('data-step')).toBe('cap:-5');
-    expect(s.plus.getAttribute('data-step')).toBe('cap:5');
-    expect(s.apply.getAttribute('data-apply')).toBe('cap');
+    const s = setup({ control: 'limit', range: { min: 1, max: 20, step: 2 } });
+    expect(s.minus.getAttribute('data-step')).toBe('limit:-2');
+    expect(s.plus.getAttribute('data-step')).toBe('limit:2');
+    expect(s.apply.getAttribute('data-apply')).toBe('limit');
   });
 
   it('disables − at the minimum and + at the maximum', () => {

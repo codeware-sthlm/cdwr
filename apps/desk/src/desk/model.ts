@@ -18,7 +18,6 @@ import {
   type PlatformCommandState,
   type PrCommandState,
   type Reported,
-  appliedChatCap,
   applyRetryStates,
   controlStates,
   dismissedCommandIds,
@@ -121,7 +120,7 @@ import type {
   Suggested,
   WatchEntry
 } from './types';
-import { CHAT_CAP_DEFAULT, liveMute } from './view/controls';
+import { liveMute } from './view/controls';
 
 // The model: everything the renderers read, computed from the state. Nothing here touches the DOM.
 
@@ -149,12 +148,10 @@ export type IdeaVerdict = 'discarded' | 'accepted' | 'to decide';
 /** A running build against main's newest, both as `sha-<7 chars>` */
 export type Behind = { runs: string; main: string };
 
-/** What bounds the agent: PRs in flight, the day's implement spend, and a pause */
+/** What bounds the agent: PRs in flight, and a pause */
 export type Limits = {
   /** Agent PRs in flight against the limit (the queue view's) */
   prs: { used: number; max: number };
-  /** The day's implement spend against its cap; null when the scheduler does not publish it */
-  effort: { spent: number; cap: number; share: number } | null;
   /** The queue is paused; false when unknown */
   paused: boolean;
 };
@@ -168,17 +165,6 @@ export type ControlsModel = {
   host: string;
   states: Record<Control, ControlView>;
   limit: { current: number | null; draft: number | null };
-  cap: { current: number | null; draft: number | null };
-  /**
-   * The monthly chat cap: `current` is the host's own, from its job line (`source` host), else the
-   * last one applied from the desk (`source` desk), else null (`source` null: none in the job line
-   * or the commands read); `draft` starts from `current`, else from the default
-   */
-  chatCap: {
-    current: number | null;
-    source: 'host' | 'desk' | null;
-    draft: number;
-  };
   /** The host's dial, with a mute that has passed read as none */
   notify: { current: NotifyDial | undefined };
   paused: boolean;
@@ -1318,8 +1304,7 @@ export const prActivity = (
 const controlsOf = (
   state: DeskState,
   now: number,
-  limit: number | null,
-  cap: number | null
+  limit: number | null
 ): ControlsModel | null => {
   const { controls: ui, data } = state;
   const { runs } = data;
@@ -1346,8 +1331,6 @@ const controlsOf = (
     at: runs.at,
     paused: runs.job?.paused ?? false,
     limit,
-    cap,
-    chatCap: runs.job?.chat?.cap ?? null,
     notify: runs.notify
   };
   // In flight first, then a failure that stored no row, then the newest row or reply
@@ -1361,16 +1344,10 @@ const controlsOf = (
     pause: view('pause', own.pause),
     run: view('run', own.run),
     limit: view('limit', own.limit),
-    cap: view('cap', own.cap),
-    chatCap: view('chatCap', own.chatCap),
     abandon: view('abandon', own.abandon),
     notify: view('notify', own.notify)
   };
   const session = runs.qv?.session.id ?? null;
-  // The host's own value when its job line carries one, else the last the desk applied
-  const applied =
-    reported.chatCap === null ? appliedChatCap(rows, runs.host) : null;
-  const chatCap = reported.chatCap ?? applied;
   // A mute that has passed reads as none
   const liveDial: NotifyDial | undefined = runs.notify && {
     level: runs.notify.level,
@@ -1383,13 +1360,6 @@ const controlsOf = (
     session,
     states,
     limit: { current: limit, draft: ui.drafts.limit ?? limit },
-    cap: { current: cap, draft: ui.drafts.cap ?? cap },
-    chatCap: {
-      current: chatCap,
-      source:
-        reported.chatCap !== null ? 'host' : applied !== null ? 'desk' : null,
-      draft: ui.drafts.chatCap ?? chatCap ?? CHAT_CAP_DEFAULT
-    },
     notify: { current: liveDial },
     paused: reported.paused,
     // A confirmation holds only for the session it was asked about
@@ -1577,7 +1547,6 @@ export const model = (
       : null;
   const imageBehind = behind(vers.image);
   const deskBehind = behind(vers.desk);
-  const effort = runs?.job?.effort ?? null;
   const plan = planUsage(data.planUsage, now);
   const host = hostHealth(data.hostMetrics, now);
   const sessions = hostSessions(data.sessions, now);
@@ -1698,17 +1667,9 @@ export const model = (
     limit,
     limits: {
       prs: limit,
-      effort: effort
-        ? { ...effort, share: share(effort.spent, effort.cap) }
-        : null,
       paused: runs?.job?.paused ?? false
     },
-    controls: controlsOf(
-      state,
-      nowMs,
-      v ? limit.max : null,
-      effort?.cap ?? null
-    ),
+    controls: controlsOf(state, nowMs, v ? limit.max : null),
     slots: [...slots.values()],
     session,
     stuck,
