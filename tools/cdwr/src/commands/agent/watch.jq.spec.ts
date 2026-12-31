@@ -12443,8 +12443,8 @@ describe('deploy after a self-merge', () => {
         expect(
           later([wf('Desk image', 'failure')], {
             [DESK]: { ...green, state: 'failure' }
-          }).state
-        ).toBe('failure');
+          })
+        ).toMatchObject({ state: 'failure', failed: [ref('Desk image')] });
       });
 
       it('does not let one superseded workflow hide another one’s failure', () => {
