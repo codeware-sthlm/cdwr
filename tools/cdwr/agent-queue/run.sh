@@ -1009,7 +1009,7 @@ record_prune() {
   $check && return 0
   setopt local_options no_err_exit
   [[ "${AGENT_QUEUE_HOST:-}" == container ]] || return 0
-  local lockdir="$HOME_DIR/prune.lock" failed="$HOME_DIR/prune-failed" deadline="${AGENT_QUEUE_PRUNE_DEADLINE:-3600}" hour today f
+  local lockdir="$HOME_DIR/prune.lock" failed="$HOME_DIR/prune-failed" deadline="${AGENT_QUEUE_PRUNE_DEADLINE:-3600}" hour today f owner
   if [[ -r "$failed" ]]; then
     prune_warn "$(cat "$failed")"
     rm -f "$failed"
@@ -1023,7 +1023,10 @@ record_prune() {
   for f in "$HOME_DIR/sessions"/*.json(N); do
     [[ "$(jq -r '.state // empty' "$f" 2>/dev/null)" == working ]] && return 0
   done
-  if [[ -d "$lockdir" && -n "$(find "$lockdir" -maxdepth 0 -mmin +60 2>/dev/null)" ]]; then
+  # Taken over only once its owner is gone and it is an hour old, never from a run still alive
+  owner="$(cat "$lockdir/pid" 2>/dev/null)"
+  if [[ -d "$lockdir" && -n "$(find "$lockdir" -maxdepth 0 -mmin +60 2>/dev/null)" ]] &&
+    ! { [[ "$owner" == <-> ]] && kill -0 "$owner" 2>/dev/null; }; then
     rm -rf "$lockdir" && note "warn: cleared prune.lock; its run is gone"
   fi
   mkdir "$lockdir" 2>/dev/null || return 0
@@ -1032,7 +1035,10 @@ record_prune() {
   note "prune: started"
   # The detached run's pid in the lock, so deploy-gate.sh reads the queue as working while it lives.
   # A failure keeps the command's own result (what it removed and what failed) and its last stderr line.
-  ( cd "$REPO" || { rm -rf "$lockdir"; exit 0; }
+  ( zmodload zsh/system
+    self="$sysparams[pid]"
+    print -r -- "$self" > "$lockdir/pid"
+    cd "$REPO" || { rm -rf "$lockdir"; exit 0; }
     AGENT_QUEUE_HOME="$HOME_DIR" \
       node tools/cdwr/bin/cdwr.mjs agent worktree prune --yes --json >"$HOME_DIR/prune.out" 2>"$HOME_DIR/prune.err" </dev/null &
     cpid=$!
@@ -1058,8 +1064,8 @@ record_prune() {
     fi
     mv "$HOME_DIR/prune.json.tmp" "$HOME_DIR/prune.json" 2>/dev/null
     rm -f "$HOME_DIR/prune.out" "$HOME_DIR/prune.err" "$HOME_DIR/prune.json.tmp"
-    rm -rf "$lockdir" ) &!
-  print -r -- $! > "$lockdir/pid" 2>/dev/null
+    # Only while it is still this run's: a lock taken over meanwhile is the newer run's
+    [[ "$(cat "$lockdir/pid" 2>/dev/null)" == "$self" ]] && rm -rf "$lockdir" ) &!
   return 0
 }
 
