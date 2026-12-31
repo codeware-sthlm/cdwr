@@ -56,7 +56,7 @@ the sampler sends one Slack notice each time the set turns non-empty.
 
 ## The crossings
 
-`/etc/sudoers.d/agent-host` (`sudoers` here, checked by `visudo` at build) allows exactly four
+`/etc/sudoers.d/agent-host` (`sudoers` here, checked by `visudo` at build) allows exactly five
 commands, all without a password:
 
 - `agent` → `session`: `/opt/agent-host/session-launch.sh`, which `run.sh` and `implement.sh` run
@@ -70,6 +70,12 @@ commands, all without a password:
   a session on a container stop or deploy: the launcher's sudo runs as root and the session's
   processes are another user's, so the queue's user can signal neither. As `session` the script
   reaches that user's processes and no other.
+- `agent` → `session`: `/opt/agent-host/worktree-prune.sh`, which `cdwr agent worktree prune` runs
+  as `agent` in the container, since the ticket worktrees are the session's. It runs the command
+  as `session` against `/work/codeware-session` from `/work/codeware-agent`, and takes only
+  `--dry-run`, `--yes` and `--json`. sudo resets the environment and keeps nothing; the GitHub
+  token comes through the credential helper crossing below. The scheduler runs it daily, see
+  [Daily prune](../../tools/cdwr/agent-queue/TICK.md#daily-prune).
 - `session` → `agent`: `/opt/agent-host/git-credential-app.sh`, the git credential helper, so a
   session's git gets a fresh installation token at every call and never the App key. Its paths are
   fixed, since sudo resets the environment.
@@ -81,9 +87,9 @@ commands, all without a password:
 after an hour, as before; a `gh` credential helper is a possible follow-up.
 
 Liveness is read with `ps`, never `kill -0`: the queue's user sees the session's processes but
-cannot signal them. The ticket worktrees are the session's, so `cdwr agent worktree prune` runs
-inside an implement session (its allow list has it, and its environment names the clone); the
-entrypoint removes, once, the worktrees that were linked to the queue's checkout before the
+cannot signal them. The ticket worktrees are the session's, so `cdwr agent worktree prune` crosses
+to it (above), and also runs inside an implement session (its allow list has it, and its
+environment names the clone); the entrypoint removes, once, the worktrees that were linked to the queue's checkout before the
 session user existed.
 
 ## The root installer

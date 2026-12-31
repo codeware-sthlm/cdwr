@@ -51,6 +51,8 @@ Each tick does one of two things. While the last deploy waits for its first run 
 4. It pauses the queue and waits up to 30 minutes for it to be quiet (`none` or `waiting`). If the queue stays busy it resumes and tries again on the next tick. It checks once more after the pull, since the pull takes minutes.
 5. It writes `image.env` and `compose.yaml`, keeping the old ones as `image.env.previous` and `compose.yaml.previous`, pulls, runs `up -d agent`, and resumes the queue it paused.
 
+After each tick that is not checking a deploy, `cleanup_images` removes the old `sha-*` tags of `cdwr-agent` and `cdwr-desk`. It keeps the tag in `image.env`, the one in `image.env.previous`, the agent's newest green build not yet deployed (a deploy that backed off after its pull tries again), the desk's previous tag, `main` and any image a container uses. It never passes `-f` to `docker image rm`, so a refusal is a log line. Then `docker image prune -f` removes the dangling images.
+
 ## The health check
 
 The health check judges the first run of the new container:

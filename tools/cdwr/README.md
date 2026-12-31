@@ -1140,10 +1140,20 @@ cdwr agent desk install [--pr <n>] # install the CDWR Desk from the newest CI bu
 branch: the pushed branch when origin has it, else the local one, else a new one from `origin/main`.
 It copies the env files and installs dependencies, and does only what differs. `worktree prune`
 removes the `codeware-cod-<n>` checkouts whose pull request is merged or closed, deleting the
-branch too when merged. One with no pull request, an open one or uncommitted changes is kept, as
-are the agent worktree and the one you run it from. It stops a worktree's Nx daemon before
-removing it, and afterwards stops any Nx daemon or plugin worker still running for a
-`codeware-cod-<n>` worktree that is gone. Shell completion stops at `worktree`.
+branch too when merged. One with no pull request or an open one is kept, as are the agent
+worktree and the one you run it from. Untracked build output (`dist`, `tmp`, `.nx`, `coverage`,
+`test-output`, `node_modules`, `*.tsbuildinfo`) counts as clean. Other uncommitted changes keep the
+worktree until 7 days after the merge or close; then they are saved to
+`~/.cdwr/pruned/COD-<n>-<date>.patch` and the worktree is removed with `--force`. Patches older
+than 30 days are deleted. A removal that fails doesn't stop the run: the rest are tried, and the
+command exits non-zero naming the failures. It stops a worktree's Nx daemon before removing it, and
+afterwards stops any Nx daemon or plugin worker still running for a `codeware-cod-<n>` worktree
+that is gone. Shell completion stops at `worktree`.
+
+In the agent container, run as `agent` with `AGENT_QUEUE_HOST=container`, the command hands off to
+`/opt/agent-host/worktree-prune.sh` through sudo, which runs it as the session user, the owner of
+the ticket worktrees. The hand-off takes only `--dry-run`, `--yes` and `--json`. The scheduler runs
+it once a day: [Daily prune](agent-queue/TICK.md#daily-prune).
 
 `desk install` downloads the `cdwr-desk-macos-arm64` artifact of the newest successful `desk.yml`
 run (a push to main, or with `--pr` that PR's branch) and replaces `/Applications/CDWR Desk.app`,
