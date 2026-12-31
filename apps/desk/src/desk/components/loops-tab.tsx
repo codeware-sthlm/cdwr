@@ -65,6 +65,8 @@ const GROUP_TEXT: Record<Loop['group'], string> = {
 type LoopCell = {
   loop: Loop;
   button: RowButton | null;
+  /** Whether the button is drawn filled: merge, approve or rerun */
+  emphasis: boolean;
   /** The row's other actions behind its ⋯, from the Needs you row it came from */
   menu: readonly MenuItem[];
   /** What a menu item was refused, or a snooze refusal */
@@ -257,7 +259,13 @@ export const LoopsTab = ({
         : null;
     // A hand-off's Done or Drop first, else the Needs you row's own primary, Label included
     const button = buttonOf(loop) ?? buttons?.primary ?? null;
-    return { loop, button, menu, note, gap };
+    // Filled for the action that settles the row, as on Needs you; a hand-off's Done or Drop stays outlined
+    const emphasis =
+      (buttons?.emphasis ?? false) &&
+      button !== null &&
+      button.press.kind !== 'done' &&
+      button.press.kind !== 'drop';
+    return { loop, button, emphasis, menu, note, gap };
   });
   const snoozed = needs.filter((r) => r.snoozed && r.settled === null);
   // A ticketless loop opens where it is shown best: a deploy on Deploys, a refused platform command on Sites
@@ -330,11 +338,15 @@ export const LoopsTab = ({
       // The buttons do not open the row
       cellProps: ({ button, menu }) =>
         button || menu.length ? { onClick: (e) => e.stopPropagation() } : {},
-      cell: ({ loop, button, menu }) =>
+      cell: ({ loop, button, emphasis, menu }) =>
         button || menu.length ? (
           <div className="flex items-center justify-end gap-1">
             {button ? (
-              <PressButton button={button} primary={false} onPress={onPress} />
+              <PressButton
+                button={button}
+                primary={emphasis}
+                onPress={onPress}
+              />
             ) : null}
             {loop.ticket !== null ? (
               <RowMenu ticket={loop.ticket} menu={menu} onPress={onPress} />

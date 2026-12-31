@@ -411,6 +411,13 @@ describe('QueuePage Loops', () => {
     expect(
       container.querySelector('tr[data-loop="label:COD-6"] [data-press]')
     ).not.toBeNull();
+    // Merge is filled, as on Needs you; Label stays outlined
+    const filled = (loop: string) =>
+      container
+        .querySelector(`tr[data-loop="${loop}"] [data-press]`)
+        ?.classList.contains('bg-primary');
+    expect(filled('review:COD-3')).toBe(true);
+    expect(filled('label:COD-6')).toBe(false);
   });
 
   it('lists a snoozed row apart, with its Wake', () => {
