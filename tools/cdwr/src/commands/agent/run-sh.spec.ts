@@ -104,6 +104,8 @@ const READS = [
   /^gh api "repos\/codeware-sthlm\/cdwr\/(actions\/(runs\?head_sha=|runs\/\$rid\/jobs\?per_page=100)|check-runs\/\$job\/annotations)/,
   // later_deploy: the successful push deploys on main since a merge
   /^gh api "repos\/codeware-sthlm\/cdwr\/actions\/workflows\/fly-deployment\.yml\/runs\?branch=main&event=push&status=success&created=%3E%3D\$merged&per_page=100" /,
+  // later_builds: the push runs on main since a merge of a workflow whose image build failed
+  /^gh api "repos\/codeware-sthlm\/cdwr\/actions\/workflows\/\$file\/runs\?branch=main&event=push&created=%3E%3D\$merged&per_page=100" /,
   // open_revert: the PR's commit count and files
   /^gh api "repos\/codeware-sthlm\/cdwr\/pulls\/\$pr" --jq '\.commits' /,
   /^gh api --paginate "repos\/codeware-sthlm\/cdwr\/pulls\/\$pr\/files\?per_page=100" /,
