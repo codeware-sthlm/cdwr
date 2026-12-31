@@ -1697,6 +1697,27 @@ describe('validateQueueView', () => {
     ]);
   });
 
+  it('keeps when a parked wait resolved, undefined on an older view', () => {
+    const view = validateQueueView({
+      limit,
+      parked: [
+        {
+          ticket: 'COD-1',
+          wait: 'ci',
+          resolved: true,
+          outcome: 'success',
+          resolvedAt: '2026-12-31T11:49:00Z'
+        },
+        { ticket: 'COD-2', wait: 'ci' }
+      ],
+      table: {}
+    });
+    expect(view?.parked.map((p) => p.resolvedAt)).toEqual([
+      '2026-12-31T11:49:00Z',
+      undefined
+    ]);
+  });
+
   it('reads blocked, dropping nothing and defaulting a missing key', () => {
     expect(validateQueueView({ limit, table: {} })?.blocked).toEqual([]);
     expect(
