@@ -15538,7 +15538,7 @@ describe('plan_hold', () => {
     run(
       `plan_hold(.windows; .settings; ${JSON.stringify(kind)}; ${now / 1000})`,
       { windows, settings }
-    );
+    ) as { held: boolean; group: string; reason: string | null };
   const both = (fh: unknown, sd: unknown) => ({
     five_hour: fh,
     seven_day: sd
