@@ -1,12 +1,11 @@
 import { Card } from '@codeware/shared/ui/shadcn/components/card';
 import { cn } from '@codeware/shared/util/ui';
-import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
 import { type DeskState, type View, bucketsLoaded } from '../state';
-import { LOOP_KIND_TEXT, type Loop } from '../view/loops';
+import type { Loop } from '../view/loops';
 import { loopButtonsOf, loopSecondaryOf } from '../view/needs-buttons';
 import {
   type Motion,
@@ -26,10 +25,9 @@ import {
 import { type PhonePill, phoneOverview } from '../view/phone';
 
 import { DecideChips } from './decide-page';
-import { ageOf } from './open-loops';
+import { LoopButtons, LoopRow } from './loop-row';
 import type { OverviewActions } from './overview';
 import { SinceCard } from './overview-aside';
-import { PressButton } from './row-actions';
 import { toneDot } from './status-badge';
 
 // The phone's Overview: the state as pills, the open loops by group with their buttons, In flight as
@@ -201,70 +199,23 @@ export const PhoneOverview = ({
                     const button = g.group === 'watching' ? null : buttonOf(l);
                     const secondary =
                       g.group === 'watching' ? null : secondaryOf(l);
-                    const age = ageOf(l.since, now);
-                    const target = openOf(l);
-                    const text = (
-                      <span className="grid min-w-0 flex-1">
-                        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                          <span className="truncate">
-                            {LOOP_KIND_TEXT[l.kind]}
-                          </span>
-                          {age ? (
-                            <span className="ml-auto flex-none font-mono">
-                              {age}
-                            </span>
-                          ) : null}
-                        </span>
-                        <span className="truncate text-sm">
-                          {l.ticket ? (
-                            <span className="font-mono font-semibold">
-                              {l.ticket} ·{' '}
-                            </span>
-                          ) : null}
-                          {l.why}
-                        </span>
-                      </span>
-                    );
                     return (
-                      <li
+                      <LoopRow
                         key={l.id}
-                        className="relative grid min-w-0 gap-1 px-3 py-2"
-                        data-loop={l.id}
-                        data-group={l.group}
+                        loop={l}
+                        now={now}
+                        layout="narrow"
+                        onOpen={openOf(l)}
                       >
-                        {target ? (
-                          <button
-                            type="button"
-                            className="flex w-full min-w-0 items-center gap-2 text-left after:absolute after:inset-0"
-                            data-open
-                            onClick={target}
-                          >
-                            {text}
-                            <ChevronRight
-                              className="size-4 flex-none text-muted-foreground"
-                              aria-hidden="true"
-                            />
-                          </button>
-                        ) : (
-                          <div className="flex w-full min-w-0 items-center gap-2 text-left">
-                            {text}
-                          </div>
-                        )}
                         {button ? (
                           <div className="relative min-w-0">
                             <div className="flex gap-2">
-                              <PressButton
+                              <LoopButtons
+                                loop={l}
                                 button={button}
-                                primary={false}
+                                secondary={secondary}
                                 onPress={actions.onPress}
                               />
-                              {secondary ? (
-                                <PressButton
-                                  button={secondary}
-                                  primary={false}
-                                  onPress={actions.onPress}
-                                />
-                              ) : null}
                             </div>
                             {(button.note ?? secondary?.note) ? (
                               <p
@@ -277,7 +228,7 @@ export const PhoneOverview = ({
                             ) : null}
                           </div>
                         ) : null}
-                      </li>
+                      </LoopRow>
                     );
                   })}
                 </ul>

@@ -125,8 +125,10 @@ describe('PhoneOverview', () => {
             kind: 'gap',
             group: 'broken',
             ticket: null,
+            title: null,
             since: null,
             why: 'A branch is left behind',
+            detail: null,
             action: null
           }
         ]}
