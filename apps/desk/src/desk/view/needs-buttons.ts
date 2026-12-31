@@ -11,7 +11,7 @@ import {
   prCommandKey
 } from '../commands';
 import { CONFIRM_MS, GH_PR } from '../constants';
-import type { Model, WatchRef } from '../model';
+import type { Model } from '../model';
 import type { DeskState } from '../state';
 import type { QueueGap, WatchEntry } from '../types';
 
@@ -25,6 +25,7 @@ import {
   copilotView,
   labelState,
   mergeBlocker,
+  watchedPr,
   whyNot
 } from './waiting';
 
@@ -86,22 +87,6 @@ const link = (label: string, target: string): RowButton => ({
   press: { kind: 'url', url: target },
   disabled: false
 });
-
-/** The watch's hold of the row's PR while it is open; the watch is keyed by ticket and can still hold an older or a merged PR. The merge button, the Focus card's PR line and a phone card's action read the same one */
-export const watchedPr = (
-  m: Model,
-  row: Pick<NeedsRow, 'ticket' | 'pr'>
-): WatchRef | null => {
-  const watched = m.watch.get(row.ticket);
-  if (
-    !watched ||
-    watched.entry.state === 'merged' ||
-    watched.entry.state === 'closed' ||
-    (row.pr !== null && String(watched.entry.pr) !== String(row.pr))
-  )
-    return null;
-  return watched;
-};
 
 /** The Merge button, asking to confirm first; Open where the watch holds no live PR to merge */
 const mergeButton = (
@@ -300,6 +285,7 @@ const buttonOf = (
       );
     }
     case 'approve':
+    case 'approve-pr':
     case 'answer':
       return link(action.label, action.target);
     // A loop's recovery actions: no Needs you row offers them
@@ -390,7 +376,12 @@ const secondItem = (
   };
 };
 
-const EMPHASIS: readonly NeedsAction['kind'][] = ['merge', 'approve', 'rerun'];
+const EMPHASIS: readonly NeedsAction['kind'][] = [
+  'merge',
+  'approve',
+  'approve-pr',
+  'rerun'
+];
 
 /**
  * A row's primary button, the menu behind its ⋯ and a note on what a menu item was refused: the PR,
@@ -415,7 +406,9 @@ export const rowButtons = (
   const copilot = copilotItem(m, state, row);
   const snoozing = state.controls.snoozing.has(row.ticket);
   const menu: (MenuItem | null)[] = [
-    row.pr === null
+    // The PR item is left out where the primary button already opens it
+    row.pr === null ||
+    (primary.press.kind === 'url' && primary.press.url === GH_PR + row.pr)
       ? null
       : {
           label: `Open PR #${row.pr}`,
@@ -622,8 +615,21 @@ const ROW_ACTIONS: readonly NeedsAction['kind'][] = [
   'merge',
   'rerun',
   'approve',
+  'approve-pr',
   'answer'
 ];
+
+/** The actions that move their loop: its button is drawn filled, any other outlined. Label is filled on the Loops tab; the Overview card opens the ticket for it */
+const MOVING: readonly NeedsAction['kind'][] = [
+  ...ROW_ACTIONS,
+  'label',
+  'apply-retry',
+  'resend'
+];
+
+/** Whether a loop's button is drawn filled: its action moves the loop and the button can be pressed */
+export const loopEmphasis = (loop: Loop, button: RowButton): boolean =>
+  loop.action !== null && MOVING.includes(loop.action.kind) && !button.disabled;
 
 /**
  * The one button of each loop's row, found by a function built once for a render. A hand-off loop

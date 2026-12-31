@@ -3,7 +3,7 @@ import { shortAge } from '@codeware/shared/util/platform-problems';
 import type { PrStateName } from '../live';
 import { type Model, prOf } from '../model';
 import type { Detail } from '../state';
-import type { PrRef } from '../types';
+import type { PrRef, WatchEntry } from '../types';
 
 // How a queued ticket's pull request reads: its live state, tone and pill text
 
@@ -62,3 +62,15 @@ export const prPillData = (
     age: live ? `${shortAge((now.getTime() - live.at) / 6e4)} ago` : null
   };
 };
+
+/** How a watched PR's checks read: green, failing (FAILURE, ERROR) or running (any other state); null when the watch does not say */
+export const ciOf = (
+  e: Pick<WatchEntry, 'ci'> | undefined
+): 'green' | 'running' | 'failing' | null =>
+  e === undefined || e.ci === null
+    ? null
+    : e.ci === 'SUCCESS'
+      ? 'green'
+      : e.ci === 'FAILURE' || e.ci === 'ERROR'
+        ? 'failing'
+        : 'running';

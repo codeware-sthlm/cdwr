@@ -2,13 +2,14 @@ import type { Problem as SiteProblem } from '@codeware/shared/util/platform-prob
 
 import { type PrCommandState, isResendable } from '../commands';
 import { plural } from '../format';
-import { type Model, isRealGap } from '../model';
+import { type Blocker, type Model, isRealGap } from '../model';
 import { type ApplyItem, openApply, parseDeploy } from '../parsers';
 import type { Detail } from '../state';
-import type { DeployState, QueueGap } from '../types';
+import type { DeployState, QueueGap, WatchEntry } from '../types';
 
 import { type NeedsAction, needsRowsOf } from './overview';
-import { type WaitRow, waitRows } from './waiting';
+import { ciOf } from './pr';
+import { type WaitRow, isRulesetHeld, waitRows, watchedPr } from './waiting';
 
 // The loop model of the Overview: everything the queue is still working through or waiting on, each with
 // why, since when and the one action that moves it. Pure; a loop closes when the state behind it resolves.
@@ -47,7 +48,11 @@ export type Loop = {
   ticket: string | null;
   /** ISO time it began; null when the source does not say */
   since: string | null;
+  /** The ticket's title; null for the platform's loops, which have none */
+  title: string | null;
   why: string;
+  /** The second line of its row: what you would otherwise open the ticket to read; null when there is none */
+  detail: string | null;
   /** The button it offers; null while none does */
   action: NeedsAction | null;
   /** Set on a host's deploy loop: which image, in which state */
@@ -57,10 +62,16 @@ export type Loop = {
 /** How long a host's rolled-back image counts as being watched before it is broken */
 export const DEPLOY_WATCH_MS = 24 * 36e5;
 
+/** The loop kinds a wait row maps straight onto */
+type RowLoopKind = Extract<
+  LoopKind,
+  'handoff' | 'request' | 'question' | 'plan' | 'label' | 'approved'
+>;
+
 /** The wait row kinds that map straight onto a loop kind */
 const ROW_KIND: Record<
   Exclude<WaitRow['kind'], 'review' | 'gap' | 'cleanup'>,
-  LoopKind
+  RowLoopKind
 > = {
   'hand-offs': 'handoff',
   request: 'request',
@@ -125,6 +136,120 @@ const openHandoffs = (
   stopped: readonly QueueGap[]
 ): number => handoffLines(m, ticket, stopped).length;
 
+/** The known parts of a row's second line, joined; null when none is known */
+const joinParts = (
+  parts: readonly (string | false | null | undefined)[]
+): string | null => parts.filter(Boolean).join(' · ') || null;
+
+/** Blockers as one phrase; each keeps its own words, so none holds the ` · ` that separates the parts of a line */
+const blockerWords = (bs: readonly Blocker[] | undefined): string =>
+  (bs ?? [])
+    .map((b) => (b.pr ? `${b.ticket} PR ${b.pr}` : b.ticket))
+    .join(', ');
+
+/** The second line of a review row: the PR, the steps due, the protected path, the checks, what holds it */
+const reviewDetail = (
+  r: WaitRow,
+  entry: WatchEntry | null,
+  blockers: string
+): string | null => {
+  const paths =
+    r.reviewRequired || isRulesetHeld(r.held) ? (r.reviewPaths ?? []) : [];
+  const ci = ciOf(entry ?? undefined);
+  return joinParts([
+    r.pr !== null && `PR #${r.pr}`,
+    r.before.length > 0 &&
+      `${plural(r.before.length, 'step', 'steps')} before the merge: ${r.before.join(', ')}`,
+    paths.length > 0 &&
+      `kernel path ${paths[0]}${paths.length > 1 ? `, +${paths.length - 1} more` : ''}`,
+    ci && `checks ${ci}`,
+    r.approved && 'approved on GitHub',
+    r.held !== null && !isRulesetHeld(r.held) && `held: ${r.held}`,
+    blockers && `after ${blockers}`,
+    r.wait
+  ]);
+};
+
+/** The second line of a stopped apply list: the refused item's note and the items left after it */
+const stoppedDetail = (m: Pick<Model, 'watch'>, g: QueueGap): string | null => {
+  const list = m.watch.get(g.ticket)?.entry.apply;
+  if (!list) return g.what;
+  if (list.invalid !== null) return `invalid list: ${list.invalid}`;
+  const at = list.items.findIndex((i) => i.status === 'refused');
+  if (at < 0) return g.what;
+  const left = list.items
+    .slice(at + 1)
+    .filter((i) => i.status === 'pending').length;
+  return joinParts([
+    list.items[at].outcome || g.what,
+    left > 0 && `${plural(left, 'item', 'items')} left after it`
+  ]);
+};
+
+/** The second line of a waiting or watching row that maps straight onto a loop kind */
+const rowDetail = (
+  m: Pick<
+    Model,
+    'apply' | 'gateKinds' | 'blockers' | 'heldApprovals' | 'handoffs' | 'watch'
+  >,
+  details: ReadonlyMap<string, Detail>,
+  r: WaitRow,
+  kind: RowLoopKind,
+  stopped: readonly QueueGap[]
+): string | null => {
+  const blockers = blockerWords(m.blockers.get(r.id));
+  const after = blockers && `after ${blockers}`;
+  const pr = r.pr !== null && `PR #${r.pr}`;
+  switch (kind) {
+    case 'handoff': {
+      // The apply items a stopped list holds up are the apply-stopped loop's
+      const lines = handoffLines(m, r.id, stopped);
+      const apply = lines.flatMap((l) => (l.kind === 'apply' ? [l.item] : []));
+      return joinParts([
+        `${lines.length} open`,
+        apply.length > 0 &&
+          (apply.every((i) => i.afterDeploy)
+            ? 'due after deploy'
+            : 'due after merge')
+      ]);
+    }
+    case 'plan': {
+      const steps = details.get(r.id)?.steps ?? 0;
+      return joinParts([
+        pr,
+        steps > 0 ? plural(steps, 'step', 'steps') : 'plan ready',
+        after
+      ]);
+    }
+    case 'question': {
+      const gate = m.gateKinds.get(r.id);
+      return joinParts([
+        pr,
+        gate ? `gate: ${gate}` : 'needs your answer',
+        after
+      ]);
+    }
+    case 'request': {
+      const items = r.request?.items ?? [];
+      return joinParts([
+        items.length === 1
+          ? items[0].action
+          : items.length > 1
+            ? `${plural(items.length, 'ask', 'asks')}: ${items.map((x) => x.action).join(', ')}`
+            : r.request?.why,
+        after
+      ]);
+    }
+    case 'label':
+      return joinParts([pr, 'ready for agent:ready']);
+    case 'approved': {
+      const held =
+        m.heldApprovals.find((h) => h.ticket === r.id)?.blockers ?? [];
+      return `→ closes when ${blockerWords(held)} ${held.length === 1 ? 'is' : 'are'} done`;
+    }
+  }
+};
+
 /** A host's image deploy, from the phase of its record: a rollback or a stuck deploy is watched for a day, then broken; ok and checking are no loop */
 const imageGroup = (
   phase: DeployState['phase'],
@@ -156,7 +281,9 @@ const hostLoops = (m: Pick<Model, 'runs'>, now: Date): Loop[] =>
       group,
       ticket: null,
       since,
+      title: null,
       why,
+      detail: null,
       action: null,
       deploy: found
     });
@@ -222,7 +349,9 @@ export const siteLoops = (sites: readonly SiteProblem[]): Loop[] =>
             group: 'watching',
             ticket: null,
             since: null,
+            title: null,
             why: p.title,
+            detail: null,
             action: null
           }
         ]
@@ -319,6 +448,7 @@ export const loopsOf = (
   const waiting: Loop[] = [];
   const watching: Loop[] = [];
   const stopped = stoppedGaps(m);
+  const titleOf = (id: string): string | null => m.get(id).title || null;
 
   // The stopped list comes from the gap itself: a ticket another row lists has no gap row
   for (const g of stopped)
@@ -328,7 +458,9 @@ export const loopsOf = (
       group: 'broken',
       ticket: g.ticket,
       since: g.since ?? null,
+      title: titleOf(g.ticket) ?? (g.title || null),
       why: g.what,
+      detail: stoppedDetail(m, g),
       // A retry already asked for waits for the scheduler, so it offers no second; nor does a list the
       // scheduler refuses to retry (invalid, or retried 3 times)
       action:
@@ -345,12 +477,15 @@ export const loopsOf = (
     const n = needs[i];
     const at = { since: r.gateAt, action: n.action };
     if (r.kind === 'gap' || r.kind === 'cleanup') {
+      const why = r.gap?.what ?? n.sub;
       broken.push({
         id: `gap:${r.id}`,
         kind: 'gap',
         group: 'broken',
         ticket: r.kind === 'gap' ? r.id : null,
-        why: r.gap?.what ?? n.sub,
+        title: r.title || null,
+        why,
+        detail: why || null,
         ...at
       });
       return;
@@ -362,9 +497,15 @@ export const loopsOf = (
         kind: steps ? 'before-merge' : 'review',
         group: 'waiting',
         ticket: r.id,
+        title: r.title || null,
         why: steps
           ? `${plural(r.before.length, 'step', 'steps')} before the merge: ${r.before.join(', ')}`
           : n.sub,
+        detail: reviewDetail(
+          r,
+          watchedPr(m, { ticket: r.id, pr: r.pr })?.entry ?? null,
+          blockerWords(m.blockers.get(r.id))
+        ),
         ...at
       });
       return;
@@ -382,7 +523,9 @@ export const loopsOf = (
       kind,
       group: r.kind === 'approved' ? 'watching' : 'waiting',
       ticket: r.id,
+      title: r.title || null,
       why: open === null ? n.sub : `${open} open`,
+      detail: rowDetail(m, details, r, kind, stopped),
       ...at
     });
   });
@@ -397,10 +540,15 @@ export const loopsOf = (
       group: 'watching',
       ticket: x.ticket,
       since: m.watch.get(x.ticket)?.entry.mergedAt ?? null,
+      title: titleOf(x.ticket),
       why:
         left > 0
           ? `${plural(left, 'check', 'checks')} after the merge`
           : 'checks after the merge',
+      detail:
+        left > 0
+          ? `→ closes when ${plural(left, 'check', 'checks')} after the merge ${left === 1 ? 'is' : 'are'} done`
+          : '→ closes when the checks after the merge are done',
       action: null
     });
   }
@@ -417,7 +565,11 @@ export const loopsOf = (
         group: 'broken',
         ticket,
         since: entry.live?.at ?? null,
+        title: titleOf(ticket),
         why: `deploy failed: ${failed.map((t) => t.target).join(', ')}`,
+        detail: failed
+          .map((t) => (t.reason ? `${t.target}: ${t.reason}` : t.target))
+          .join(' · '),
         action: null
       });
     const queue = entry.mergeQueue;
@@ -434,7 +586,13 @@ export const loopsOf = (
         group: 'broken',
         ticket,
         since: queue.at,
+        title: titleOf(ticket),
         why: `the merge queue dropped PR #${entry.pr}: ${queue.reason}`,
+        detail: joinParts([
+          `PR #${entry.pr}`,
+          `dropped by the merge queue: ${queue.reason}`,
+          queue.held && `handed over: ${queue.held}`
+        ]),
         action: null
       });
   }
@@ -447,24 +605,29 @@ export const loopsOf = (
     entries: ReadonlyMap<string, PrCommandState>,
     ticketOf: (key: string) => string | null
   ) => {
-    for (const [key, s] of entries)
-      if (s.state === 'refused' && !m.dismissedCommands.has(s.id))
-        broken.push({
-          id: `command-refused:${key}`,
-          kind: 'command-refused',
-          group: 'broken',
-          ticket: ticketOf(key),
-          since: null,
-          why: s.note,
-          // Resend where sending again is safe, else Dismiss; the target is the refused row's id
-          action: isResendable(s.kind)
-            ? { kind: 'resend', label: 'Resend', target: String(s.id) }
-            : {
-                kind: 'command-dismiss',
-                label: 'Dismiss',
-                target: String(s.id)
-              }
-        });
+    for (const [key, s] of entries) {
+      if (s.state !== 'refused' || m.dismissedCommands.has(s.id)) continue;
+      const ticket = ticketOf(key);
+      broken.push({
+        id: `command-refused:${key}`,
+        kind: 'command-refused',
+        group: 'broken',
+        ticket,
+        since: null,
+        title: ticket === null ? null : titleOf(ticket),
+        why: s.note,
+        // A platform command has no ticket line, so the note is its one line
+        detail: ticket === null ? null : s.note,
+        // Resend where sending again is safe, else Dismiss; the target is the refused row's id
+        action: isResendable(s.kind)
+          ? { kind: 'resend', label: 'Resend', target: String(s.id) }
+          : {
+              kind: 'command-dismiss',
+              label: 'Dismiss',
+              target: String(s.id)
+            }
+      });
+    }
   };
   // A PR command's key starts with its ticket
   refused(m.prCommands, (key) => key.split(' ')[0]);

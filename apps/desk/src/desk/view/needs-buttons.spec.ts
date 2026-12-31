@@ -11,6 +11,7 @@ import {
   ITEM_MAX,
   loopButton,
   loopButtonsOf,
+  loopEmphasis,
   loopSecondaryOf,
   phonePrButton,
   rowButtons
@@ -539,14 +540,23 @@ describe('rowButtons', () => {
       before: [],
       snooze: null,
       snoozed: false,
+      settled: null,
       gap: null
     };
     const s = desk();
     const m = model(s, NOW);
     const labels = (r: NeedsRow) =>
       rowButtons(m, s, r, NOW.getTime()).menu.map((i) => i.label);
-    expect(labels(row)).toEqual(['Open PR #9']);
+    // The primary button opens the PR already
+    expect(labels(row)).toEqual([]);
     const linear = 'https://linear.app/x/issue/COD-1';
+    expect(
+      labels({
+        ...row,
+        action: { ...row.action, target: linear },
+        secondary: { kind: 'open', label: 'Open', target: linear }
+      })
+    ).toEqual(['Open PR #9']);
     expect(
       labels({
         ...row,
@@ -601,7 +611,9 @@ describe('the recovery buttons of a loop', () => {
     group: 'broken',
     ticket: 'COD-5',
     since: null,
+    title: null,
     why: 'stopped',
+    detail: null,
     action: { kind: 'apply-retry', label: 'Retry apply', target: 'COD-5' }
   };
   const loopOf = (id: number, key: string, label: string): Loop => ({
@@ -610,7 +622,9 @@ describe('the recovery buttons of a loop', () => {
     group: 'broken',
     ticket: key.startsWith('COD') ? key.split(' ')[0] : null,
     since: null,
+    title: null,
     why: 'checks failing',
+    detail: null,
     action: {
       kind: label === 'Resend' ? 'resend' : 'command-dismiss',
       label,
@@ -847,6 +861,68 @@ describe('loopButton', () => {
       });
     });
 
+    it('is Approve on GitHub for a review the ruleset holds, a link to its PR', () => {
+      const s = desk();
+      const m = model(s, NOW);
+      const loop: Loop = {
+        id: 'review:COD-3',
+        kind: 'review',
+        group: 'waiting',
+        ticket: 'COD-3',
+        since: null,
+        title: null,
+        why: 'PR #7',
+        detail: null,
+        action: {
+          kind: 'approve-pr',
+          label: 'Approve on GitHub',
+          target: GH_PR + 7
+        }
+      };
+      const row: NeedsRow = {
+        ticket: 'COD-3',
+        title: '',
+        sub: '',
+        kind: 'review',
+        ageMs: null,
+        action: loop.action ?? { kind: 'open', label: 'Open', target: '' },
+        secondary: null,
+        pr: 7,
+        before: [],
+        snooze: null,
+        snoozed: false,
+        settled: null,
+        gap: null
+      };
+      const button = loopButton(m, s, loop, [row], NOW.getTime());
+      expect(button).toEqual({
+        label: 'Approve on GitHub',
+        press: { kind: 'url', url: GH_PR + 7 },
+        disabled: false
+      });
+      expect(button && loopEmphasis(loop, button)).toBe(true);
+    });
+
+    it('draws the button filled only where its action moves the loop', () => {
+      const s = desk();
+      const loops = loopsOf(model(s, NOW), s.details, NOW);
+      const buttonOf = loopButtonsOf(
+        model(s, NOW),
+        s,
+        needsRows(model(s, NOW), s.details, NOW),
+        NOW.getTime()
+      );
+      const filled = (id: string) => {
+        const loop = loops.find((l) => l.id === id);
+        const button = loop ? buttonOf(loop) : null;
+        return loop && button ? loopEmphasis(loop, button) : null;
+      };
+      expect(filled('review:COD-3')).toBe(true);
+      expect(filled('plan:COD-4')).toBe(true);
+      // Done ticks one hand-off line: the row's action is only Open
+      expect(filled('handoff:COD-5')).toBe(false);
+    });
+
     it('is null for a label action, which the row opens the ticket for', () => {
       expect(press(desk(), 'label:COD-6')).toBeNull();
     });
@@ -859,8 +935,10 @@ describe('loopButton', () => {
         kind: 'merge-queue',
         group: 'broken',
         ticket: 'COD-5',
+        title: null,
         since: null,
         why: 'dropped',
+        detail: null,
         action: null
       };
       expect(loopButton(m, s, loop, [], NOW.getTime())).toBeNull();
