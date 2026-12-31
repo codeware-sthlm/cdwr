@@ -10144,6 +10144,7 @@ describe('run.sh draft_run', () => {
       fn('draft_refuse'),
       fn('draft_activity'),
       fn('draft_run'),
+      'usage_hold() { return 1; }',
       `draft_run '${JSON.stringify({ ...ROW, ...opts.row }).replace(/'/g, "'\\''")}'`
     ].join('\n');
     const r = spawnSync('zsh', ['-c', script], {
@@ -13779,6 +13780,7 @@ describe('run.sh review session', () => {
         'review_line() { print -r -- "$(date +%F) · $*" > "$HOME_DIR/review-line"; }',
         fn('run_outcome'),
         fn('review_run'),
+        'usage_hold() { return 1; }',
         'review_run'
       ].join('\n');
       const r = spawnSync('zsh', ['-c', script], {
@@ -14425,6 +14427,7 @@ describe('run.sh refine session', () => {
         fn('run_outcome'),
         fn('refine_hold'),
         fn('refine_run'),
+        'usage_hold() { return 1; }',
         'refine_run'
       ].join('\n');
       const r = spawnSync('zsh', ['-c', script], {
@@ -15433,6 +15436,7 @@ describe('run.sh suggest session', () => {
         fn('with_deadline'),
         fn('run_outcome'),
         fn('suggest_run'),
+        'usage_hold() { return 1; }',
         `suggest_run ${opts.want ?? 'desk:2,admin:1,site:0,code:0'}`
       ].join('\n');
       // with_deadline runs executables, so pnpm is one, found first on the PATH
