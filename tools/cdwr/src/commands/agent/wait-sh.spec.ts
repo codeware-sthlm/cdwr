@@ -1021,12 +1021,35 @@ describe('parked_waits', () => {
       : '';
     return { res, calls };
   };
+  const none = {
+    state: null,
+    reviewed: false,
+    rollup: null,
+    oid: null,
+    mergedAt: null,
+    closedAt: null,
+    reviewedAt: null,
+    checkedAt: null
+  };
   const answer = JSON.stringify({
     data: {
       repository: {
         t0: {
           reviews: {
-            nodes: [{ author: { login: 'copilot-pull-request-reviewer' } }]
+            nodes: [
+              {
+                author: { login: 'copilot-pull-request-reviewer' },
+                submittedAt: '2026-12-31T11:00:00Z'
+              },
+              {
+                author: { login: 'copilot-pull-request-reviewer' },
+                submittedAt: '2026-12-31T11:30:00Z'
+              },
+              {
+                author: { login: 'someone' },
+                submittedAt: '2026-12-31T12:00:00Z'
+              }
+            ]
           },
           commits: { nodes: [{ commit: { statusCheckRollup: null } }] }
         },
@@ -1035,7 +1058,22 @@ describe('parked_waits', () => {
             nodes: [{ author: { login: 'someone' } }, { author: null }]
           },
           commits: {
-            nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }]
+            nodes: [
+              {
+                commit: {
+                  statusCheckRollup: {
+                    state: 'FAILURE',
+                    contexts: {
+                      nodes: [
+                        { completedAt: '2026-12-31T11:49:00Z' },
+                        { createdAt: '2026-12-31T11:52:00Z' },
+                        {}
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
           }
         }
       }
@@ -1061,11 +1099,17 @@ describe('parked_waits', () => {
       `echo '${answer}'`
     );
     expect(JSON.parse(res.stdout)).toEqual({
-      'COD-1': { state: null, reviewed: true, rollup: null, oid: null },
-      'COD-2': { state: null, reviewed: false, rollup: 'FAILURE', oid: null }
+      'COD-1': { ...none, reviewed: true, reviewedAt: '2026-12-31T11:30:00Z' },
+      'COD-2': {
+        ...none,
+        rollup: 'FAILURE',
+        checkedAt: '2026-12-31T11:52:00Z'
+      }
     });
-    expect(calls).toContain('pullRequest(number: 12) { state reviews');
-    expect(calls).toContain('commit { oid statusCheckRollup { state } }');
+    expect(calls).toContain(
+      'pullRequest(number: 12) { state mergedAt closedAt reviews'
+    );
+    expect(calls).toContain('statusCheckRollup { state contexts(last: 100)');
     expect(calls.trim().split('\n')).toHaveLength(1);
     expect(calls).toContain('t0: pullRequest(number: 12)');
     expect(calls).toContain('t1: pullRequest(number: 12)');
@@ -1077,6 +1121,7 @@ describe('parked_waits', () => {
         repository: {
           t0: {
             state: 'MERGED',
+            mergedAt: '2026-12-31T11:55:00Z',
             reviews: { nodes: [] },
             commits: { nodes: [{ commit: { statusCheckRollup: null } }] }
           }
@@ -1088,7 +1133,7 @@ describe('parked_waits', () => {
       `echo '${merged}'`
     );
     expect(JSON.parse(res.stdout)).toEqual({
-      'COD-1': { state: 'MERGED', reviewed: false, rollup: null, oid: null }
+      'COD-1': { ...none, state: 'MERGED', mergedAt: '2026-12-31T11:55:00Z' }
     });
   });
 

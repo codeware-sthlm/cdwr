@@ -33,8 +33,8 @@ gh_query() {
   fi
 }
 
-# parked_waits: reads the ATTENDED_QUERY response on stdin, prints { "COD-1": { state, reviewed, rollup, oid } }
-# for each parked ticket. Any failure prints {}, which leaves every wait pending.
+# parked_waits: reads the ATTENDED_QUERY response on stdin, prints { "COD-1": { state, reviewed, rollup, oid, mergedAt, closedAt, reviewedAt, checkedAt } }
+# for each parked ticket; the times are ISO, or null when GitHub gave none. Any failure prints {}, which leaves every wait pending.
 parked_waits() {
   setopt local_options no_err_exit
   local resp tickets query out
@@ -45,7 +45,7 @@ parked_waits() {
       | { ticket: .identifier, pr: parked.pr } ]' <<<"$resp" 2>/dev/null)" || { print -r -- '{}'; return 0; }
   [[ "$(jq 'length' <<<"$tickets" 2>/dev/null)" -gt 0 ]] 2>/dev/null || { print -r -- '{}'; return 0; }
   query="$(jq -r '"query { repository(owner: \"codeware-sthlm\", name: \"cdwr\") { "
-    + ([ to_entries[] | "t\(.key): pullRequest(number: \(.value.pr)) { state reviews(last: 50) { nodes { author { login } } } commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } } }" ] | join(" "))
+    + ([ to_entries[] | "t\(.key): pullRequest(number: \(.value.pr)) { state mergedAt closedAt reviews(last: 50) { nodes { author { login } submittedAt } } commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(last: 100) { nodes { ... on CheckRun { completedAt } ... on StatusContext { createdAt } } } } } } } }" ] | join(" "))
     + " } }"' <<<"$tickets")" || { print -r -- '{}'; return 0; }
   out="$(gh_query "$query" 2>/dev/null)" || { print -r -- '{}'; return 0; }
   jq -ec --argjson t "$tickets" '
@@ -56,7 +56,11 @@ parked_waits() {
               state: (.state // null),
               reviewed: ([ .reviews.nodes[]?.author.login // empty | startswith("copilot-pull-request-reviewer") ] | any),
               rollup: ((.commits.nodes // [] | last | .commit.statusCheckRollup.state) // null),
-              oid: ((.commits.nodes // [] | last | .commit.oid) // null) }) })
+              oid: ((.commits.nodes // [] | last | .commit.oid) // null),
+              mergedAt: (.mergedAt // null),
+              closedAt: (.closedAt // null),
+              reviewedAt: ([ .reviews.nodes[]? | select((.author.login // "") | startswith("copilot-pull-request-reviewer")) | .submittedAt // empty ] | max),
+              checkedAt: ([ (.commits.nodes // [] | last | .commit.statusCheckRollup.contexts.nodes[]?) | (.completedAt // .createdAt) // empty ] | max) }) })
     | from_entries' <<<"$out" 2>/dev/null || print -r -- '{}'
   return 0
 }
