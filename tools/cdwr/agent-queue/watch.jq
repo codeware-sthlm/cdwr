@@ -558,6 +558,9 @@ def apply_verdict($item):
       elif $j.applied == true then "already applied"
       elif $j.dryRun != "ok" then "the dry run did not pass"
       else "ok" end
+    elif $item.kind == "supabase-function" then
+      if $j.name != $a[0] then "the dry run read \($j.name), not \($a[0])"
+      else "ok" end
     else "unknown kind" end;
 
 # A PR-ready comment body with the first Apply list item line whose spec is $spec, unchecked and

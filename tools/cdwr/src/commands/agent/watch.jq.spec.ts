@@ -734,6 +734,27 @@ describe('apply list', () => {
         'ok'
       ],
       [
+        'function ok',
+        'supabase-function',
+        ['desk-notify'],
+        env({ ...prod, name: 'desk-notify', exists: true, version: 3 }),
+        'ok'
+      ],
+      [
+        'function of another name',
+        'supabase-function',
+        ['desk-notify'],
+        env({ ...prod, name: 'other', exists: true, version: 3 }),
+        'the dry run read other, not desk-notify'
+      ],
+      [
+        'function on a preview target',
+        'supabase-function',
+        ['desk-notify'],
+        env({ name: 'desk-notify', environment: 'preview' }),
+        'not a production target'
+      ],
+      [
         'migration of another file',
         'supabase-migration',
         ['a.sql'],

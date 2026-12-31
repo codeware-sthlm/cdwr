@@ -11825,6 +11825,27 @@ describe('run.sh apply_commands', () => {
     expect(changes(r)).toEqual(['pause refused from the desk (mac): expired']);
   });
 
+  it('leaves an unknown kind pending and notes it once over two ticks', () => {
+    const rows = [{ id: 4, kind: 'brand-new' }];
+    const first = apply(rows);
+    expect(first.patches).toEqual([]);
+    expect(first.upserts).toEqual([]);
+    expect(first.notes).toEqual([
+      'desk command 4 (brand-new): unknown kind, left pending'
+    ]);
+    const second = apply(rows);
+    expect(second.patches).toEqual([]);
+    expect(second.notes).toEqual([]);
+  });
+
+  it('expires a stale unknown kind as before', () => {
+    const r = apply([{ id: 4, kind: 'brand-new', ageMs: 3 * 3600_000 }]);
+    expect(statuses(r)).toEqual([['refused', 'expired']]);
+    expect(changes(r)).toEqual([
+      'brand-new refused from the desk (mac): expired'
+    ]);
+  });
+
   it('reads an unparsable time as expired', () => {
     const r = apply([{ id: 1, kind: 'pause', at: 'yesterday-ish' }]);
     expect(statuses(r)).toEqual([['refused', 'expired']]);

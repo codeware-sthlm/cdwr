@@ -89,8 +89,12 @@ apply_argv() {
     supabase-migration)
       [[ "$n" == 1 && "$a1" == tools/cdwr/agent-queue/supabase/migrations/[0-9](#c14)_[a-z0-9_]##.sql ]] &&
         print -rl -- agent supabase-migrate "$a1" ;;
+    # _shared is never a target: the pattern rules it out, and the folder must be a real one
     supabase-function)
-      [[ "$n" == 1 && "$a1" == [a-z0-9][a-z0-9-]# && -d "$REPO/tools/cdwr/agent-queue/supabase/functions/$a1" ]] ;;
+      [[ "$n" == 1 && "$a1" == [a-z0-9][a-z0-9-]# && "$a1" != _shared &&
+        -d "$REPO/tools/cdwr/agent-queue/supabase/functions/$a1" &&
+        ! -L "$REPO/tools/cdwr/agent-queue/supabase/functions/$a1" ]] &&
+        print -rl -- agent supabase-function "$a1" ;;
     agent-deploy|nuc-install) [[ "$n" == 0 ]] ;;
     secret-copy|secret-rewrite|secret-set)
       local -a sargs
@@ -114,6 +118,12 @@ apply_cdwr() {
     supabase-migration)
       ( cd "$REPO" && AGENT_SUPABASE_DB_URL="$DESK_SUPABASE_DB_URL" FLY_API_TOKEN="" FLY_ACCESS_TOKEN="" \
           INFISICAL_SERVICE_TOKEN="" node tools/cdwr/bin/cdwr.mjs "$@" --yes --json 2>/dev/null </dev/null ) ;;
+    # The scoped Supabase token only; the project comes from AGENT_SUPABASE_URL
+    supabase-function)
+      ( cd "$REPO" && SUPABASE_ACCESS_TOKEN="$DESK_SUPABASE_ACCESS_TOKEN" AGENT_SUPABASE_URL="${AGENT_SUPABASE_URL:-}" AGENT_SUPABASE_DB_URL="" \
+          FLY_API_TOKEN="" FLY_ACCESS_TOKEN="" INFISICAL_SERVICE_TOKEN="" INFISICAL_CLIENT_ID="" INFISICAL_CLIENT_SECRET="" \
+          INFISICAL_PROJECT_ID="" AGENT_SUPABASE_SERVICE_KEY="" \
+          node tools/cdwr/bin/cdwr.mjs "$@" --yes --json 2>/dev/null </dev/null ) ;;
     # The NUC's Infisical identity only: the commands write derived or non-secret values
     secret-copy|secret-rewrite|secret-set)
       ( cd "$REPO" && INFISICAL_CLIENT_ID="$DESK_INFISICAL_CLIENT_ID" INFISICAL_CLIENT_SECRET="$DESK_INFISICAL_CLIENT_SECRET" \
@@ -195,7 +205,6 @@ apply_item() {
     fi
   fi
   case "$kind" in
-    supabase-function) print -r -- "refused not enabled"; return 0 ;;
     agent-deploy)
       out="$(apply_self_deploy "$sha")"
       if [[ "$out" == ok\ * ]]; then print -r -- "applied deployed ${out#ok }"
@@ -215,6 +224,14 @@ apply_item() {
       # The checkout moves on with main: the file must still read as it was merged
       git -C "$REPO" diff --quiet "$sha" HEAD -- "$(jq -r '.args[0]' <<<"$item")" 2>/dev/null ||
         { print -r -- "refused the file changed after the merge"; return 0; } ;;
+    supabase-function)
+      [[ -n "${DESK_SUPABASE_ACCESS_TOKEN:-}" ]] || { print -r -- "refused no DESK_SUPABASE_ACCESS_TOKEN on $(telemetry_host)"; return 0; }
+      # The deploy bundles the folder, _shared and the files beside them (an import map, deno.json)
+      # and reads the project config: all must read as merged
+      git -C "$REPO" diff --quiet "$sha" HEAD -- "tools/cdwr/agent-queue/supabase/functions/$(jq -r '.args[0]' <<<"$item")" \
+        tools/cdwr/agent-queue/supabase/functions/_shared ':(glob)tools/cdwr/agent-queue/supabase/functions/*' \
+        tools/cdwr/agent-queue/supabase/config.toml 2>/dev/null ||
+        { print -r -- "refused the function changed after the merge"; return 0; } ;;
     deploy-workflow) ( gh_identity ) || { print -r -- "refused no GitHub app"; return 0; } ;;
     secret-copy|secret-rewrite|secret-set)
       for v in DESK_INFISICAL_CLIENT_ID DESK_INFISICAL_CLIENT_SECRET DESK_INFISICAL_PROJECT_ID; do
@@ -261,25 +278,37 @@ apply_tick() {
 # entry with its apply updated. Sends the summary notice once the list is done.
 apply_list() {
   setopt local_options no_err_exit extended_glob
-  local id=$1 entry=$2 pr item spec i n res st outcome bad added summary sha ticked
+  local id=$1 entry=$2 pr item spec i n res st outcome bad added touched files fn summary sha ticked
+  local -a paths
   pr="$(jq -r '.pr' <<<"$entry")"
-  # The whole list is checked once, before anything runs: one item outside the vocabulary, or a
-  # migration the merged PR did not add, and nothing from it is applied. Checked against the merged
+  # The whole list is checked once, before anything runs: one item outside the vocabulary, a
+  # migration the merged PR did not add, or a function it did not touch (in its folder or
+  # _shared), and nothing from it is applied. Checked against the merged
   # checkout, and tried again next tick while that or the PR's files can't be read; without a merge
   # commit apply_item refuses the first item.
   sha="$(jq -r '.apply.sha // ""' <<<"$entry")"
   if [[ "$(jq -r '.apply.checked // false' <<<"$entry")" != true && "$sha" == [0-9a-f](#c40) ]]; then
     bad=""
     git -C "$REPO" merge-base --is-ancestor "$sha" HEAD 2>/dev/null || { print -r -- "$entry"; return 0; }
-    added="$( ( gh_identity && gh api --paginate "repos/codeware-sthlm/cdwr/pulls/$pr/files" \
-      --jq '.[] | select(.status == "added") | .filename' ) 2>/dev/null )" ||
+    # One line per file, its status and its name split by a tab
+    files="$( ( gh_identity && gh api --paginate "repos/codeware-sthlm/cdwr/pulls/$pr/files" \
+      --jq '.[] | "\(.status)\t\(.filename)"' ) 2>/dev/null )" ||
       { print -r -- "$entry"; return 0; }
+    added="$(print -r -- "$files" | sed -n 's/^added	//p')"
+    touched="$(print -r -- "$files" | sed -n 's/^[a-z]*	//p')"
     for item in ${(f)"$(jq -c '.apply.items[]' <<<"$entry")"}; do
       spec="$(jq -r '.spec' <<<"$item")"
       apply_argv "$item" >/dev/null || { bad="$spec: not in the vocabulary"; break; }
       if [[ "$(jq -r '.kind' <<<"$item")" == supabase-migration ]] &&
         ! (( ${${(f)added}[(Ie)$(jq -r '.args[0]' <<<"$item")]} )); then
         bad="$spec: PR $pr did not add it"; break
+      fi
+      if [[ "$(jq -r '.kind' <<<"$item")" == supabase-function ]]; then
+        fn="tools/cdwr/agent-queue/supabase/functions/$(jq -r '.args[0]' <<<"$item")/"
+        # Whole paths from the repository root, never a substring of another path
+        paths=("${(@f)touched}")
+        (( ${paths[(I)${fn}*]} || ${paths[(I)tools/cdwr/agent-queue/supabase/functions/_shared/*]} )) ||
+          { bad="$spec: PR $pr did not touch it"; break; }
       fi
     done
     entry="$(jq -c --arg bad "$bad" '.apply.checked = true
