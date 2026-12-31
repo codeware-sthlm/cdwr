@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import type { Issue, StatusType } from '../linear';
@@ -2973,5 +2976,31 @@ describe('controls', () => {
     expect(model(s, NOW).controls?.confirming).toBe(false);
     s.controls.confirm = { until: NOW.getTime() - 1, session };
     expect(model(s, NOW).controls?.confirming).toBe(false);
+  });
+});
+
+describe('planUsage fixtures', () => {
+  // The queue's plan_windows in watch.jq runs the same cases
+  const cases = JSON.parse(
+    readFileSync(
+      fileURLToPath(
+        new URL(
+          '../../../../tools/cdwr/agent-queue/fixtures/plan-windows.json',
+          import.meta.url
+        )
+      ),
+      'utf8'
+    )
+  ) as {
+    name: string;
+    rows: PlanUsageRow[];
+    now: string;
+    expected: unknown;
+  }[];
+
+  it.each(cases)('$name', ({ rows, now, expected }) => {
+    expect(JSON.parse(JSON.stringify(planUsage(rows, new Date(now))))).toEqual(
+      expected
+    );
   });
 });

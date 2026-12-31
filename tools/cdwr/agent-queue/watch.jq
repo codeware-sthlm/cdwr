@@ -2537,3 +2537,56 @@ def refine_pick($index):
                   and (.updatedAt | ts_epoch) > (.row.refined_at | ts_epoch))
          | .ticket ]
        | sort_by(ticket_number) | .[:(50 - ($base | length))]);
+
+# --- The plan's windows (plan-windows.json; the jq twin of planUsage in apps/desk/src/desk/model.ts) ---
+# The desk's constants (apps/desk/src/desk/constants.ts)
+def plan_stale_min: 60;
+def plan_warn_pct: 100;
+def plan_project_after: 0.1;
+def plan_reset_drift_ms: 15 * 6e4;
+def plan_window_h: { five_hour: 5, seven_day: 168 };
+
+# Milliseconds since epoch, like Date.parse: ts_epoch drops the fraction, so it comes back here
+def plan_ms:
+  ((capture("\\.(?<f>[0-9]+)") | (.f + "00")[:3] | tonumber) // 0) as $f
+  | ts_epoch * 1000 + $f;
+
+# A Date#toISOString() of whole milliseconds, which a fractional value truncates to
+def plan_iso:
+  floor as $ms
+  | (($ms / 1000 | floor) | todate | .[:-1]) + "." + ((1000 + ($ms - ($ms / 1000 | floor) * 1000) | tostring)[1:]) + "Z";
+
+# One window from the rows of its kind and $now in epoch seconds; null with no rows
+def plan_window($kind; $now):
+  [ .[] | select(.kind == $kind) | . + { resets_ms: (.resets_at | plan_ms), sampled_ms: (.sampled_at | plan_ms) } ] as $of_kind
+  | if ($of_kind | length) == 0 then null
+    else
+      ($of_kind | map(.resets_ms) | max) as $resets_ms
+      | if $resets_ms <= $now * 1000 then { kind: $kind, reset: true, resetsAt: ($resets_ms | plan_iso) }
+        else
+          # A reset time that drifts a little between samples is still the same window
+          ([ $of_kind[] | select($resets_ms - .resets_ms < plan_reset_drift_ms) ]
+           | . as $near
+           | reduce $near[1:][] as $b ($near[0]; if .sampled_ms >= $b.sampled_ms then . else $b end)) as $latest
+          | $latest.sampled_ms as $sampled_ms
+          | ($resets_ms - plan_window_h[$kind] * 36e5) as $start_ms
+          | $latest.used_percentage as $used
+          | ([0.1, ($sampled_ms - $start_ms) / 36e5] | max) as $elapsed_h
+          | ($used / $elapsed_h) as $rate
+          | ($used + $rate * ([0, ($resets_ms - $sampled_ms) / 36e5] | max)) as $projected
+          | (($now * 1000 - $sampled_ms) / 6e4) as $age_min
+          | ($sampled_ms - $start_ms < plan_project_after * plan_window_h[$kind] * 36e5) as $early
+          | { kind: $kind, reset: false, resetsAt: ($resets_ms | plan_iso), start: ($start_ms | plan_iso),
+              used: $used, sampledAt: ($sampled_ms | plan_iso), rate: $rate, projected: $projected,
+              runsOutAt: (if ($early | not) and $rate > 0 and $projected >= 100
+                          then ($start_ms + (100 / $rate) * 36e5 | plan_iso) else null end),
+              ageMin: $age_min, stale: ($age_min > plan_stale_min),
+              verdict: (if $used >= 100 then "bad"
+                        elif ($early | not) and $projected >= plan_warn_pct then "warn" else "ok" end) }
+        end
+    end;
+
+# Each window as the newest sample of its newest reset time says, with a straight-line projection to
+# the reset. Input: the plan_usage rows { kind, resets_at, used_percentage, sampled_at }
+def plan_windows($now):
+  { five_hour: plan_window("five_hour"; $now), seven_day: plan_window("seven_day"; $now) };

@@ -15278,3 +15278,24 @@ describe('draft_reply', () => {
     ).toEqual({ reply: 'wait' });
   });
 });
+
+describe('plan_windows', () => {
+  // The desk's planUsage runs the same cases (apps/desk/src/desk/model.spec.ts)
+  const cases = JSON.parse(
+    readFileSync(
+      fileURLToPath(
+        new URL(
+          '../../../agent-queue/fixtures/plan-windows.json',
+          import.meta.url
+        )
+      ),
+      'utf8'
+    )
+  ) as { name: string; rows: unknown[]; now: string; expected: unknown }[];
+
+  it.each(cases)('$name', ({ rows, now, expected }) => {
+    expect(run(`plan_windows(${Date.parse(now) / 1000})`, rows)).toEqual(
+      expected
+    );
+  });
+});

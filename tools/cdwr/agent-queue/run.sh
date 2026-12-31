@@ -49,6 +49,8 @@ REFINE_DAYS="${AGENT_QUEUE_REFINE_DAYS:-7}"
 REFINE_DRAFT_BUDGET_USD="${AGENT_QUEUE_REFINE_DRAFT_BUDGET_USD:-2}"
 # Budget for the Sentry triage session, same reading as above. It runs at most once an hour.
 TRIAGE_BUDGET_USD="${AGENT_QUEUE_TRIAGE_BUDGET_USD:-2}"
+# Budget for the plan probe (plan_probe), a tool-less one-word haiku turn of about $0.002.
+PLAN_PROBE_BUDGET_USD="${AGENT_QUEUE_PLAN_PROBE_BUDGET_USD:-0.05}"
 # The dev checkout's Claude memory directory; empty means no memory file is writable.
 MEMORY_DIR="${AGENT_QUEUE_MEMORY_DIR:-}"
 # In the container every claude run is the session user's (claude_launch in lib.sh), so the memory
@@ -271,6 +273,7 @@ implement_drift() {
 
 source "${0:A:h}/checkin.sh"
 source "${0:A:h}/telemetry.sh"
+source "${0:A:h}/plan-usage.sh"
 telemetry_env_search "$REPO"
 # Where session-hook.sh finds the key: the path goes to the sessions, never the key
 [[ -r "$REPO/tools/cdwr/.env" ]] && export AGENT_QUEUE_ENV_FILE="$REPO/tools/cdwr/.env"
@@ -1144,7 +1147,7 @@ job_line() {
   elif [[ "$secs" == <-> ]]; then out="Job: every $(( secs / 60 )) min"; else out="Job: interval unknown"; fi
   want="$(git -C "$REPO" show origin/main:tools/cdwr/src/commands/agent/agent.logic.ts 2>/dev/null | sed -n "$INTERVAL_SED")"
   if [[ -z "$want" ]]; then print -r -- "$out · $kind unknown"; return 0; fi
-  for f in lib.sh waits.sh deploy-watch.sh triage.sh apply.sh daily.sh desk.sh platform.sh run.sh watch.jq guard.jq implement.sh chat.sh chat.jq github-app.sh notify.sh checkin.sh telemetry.sh deploy-gate.sh capabilities.sh capabilities.jq guard-config.sh linear-tools.txt hold-paths.txt; do
+  for f in lib.sh waits.sh deploy-watch.sh triage.sh apply.sh daily.sh desk.sh platform.sh run.sh watch.jq guard.jq implement.sh chat.sh chat.jq github-app.sh notify.sh checkin.sh telemetry.sh plan-usage.sh plan-limits.jq deploy-gate.sh capabilities.sh capabilities.jq guard-config.sh linear-tools.txt hold-paths.txt; do
     theirs="$(git -C "$REPO" show "origin/main:$dir/$f" 2>/dev/null)" ||
       { print -r -- "$out · $kind unknown"; return 0; }
     [[ "$(cat "$HOME_DIR/$f" 2>/dev/null)" == "$theirs" ]] || differs+=("$f")
@@ -3421,12 +3424,65 @@ if $check; then
   [[ "$LINEAR_MCP" == key && -n "$LINEAR_PROXY_URL" ]] && via=" via proxy"
   if [[ -n "$why" ]]; then print -r -- "linear: missing ($why)"; else print -r -- "linear: ok ($LINEAR_MCP$via)"; fi
 fi
+
+# plan_probe: in the container, a fresh sample of the plan's windows when the newest is over 5
+# minutes old, so the desk's stays under 15 with ticks 10 apart. One haiku turn with no tools,
+# hooks or settings (so no session file), about $0.002; a chat turn records its own samples
+plan_probe() {
+  setopt local_options no_err_exit
+  [[ "${AGENT_QUEUE_HOST:-}" == container ]] || return 0
+  limit_held >/dev/null && return 0
+  local at newest limits out="$SCRATCH/plan-probe.$$"
+  local -a cap=()
+  at="$(jq -r '.at // empty | fromdateiso8601' "$HOME_DIR/rate-limits.json" 2>/dev/null)"
+  [[ "$at" == <-> ]] && (( $(date +%s) - at < 300 )) && return 0
+  # Another host's sample counts too, such as the Mac's status line
+  newest="$(supabase_select_checked plan_usage 'select=sampled_at&order=sampled_at.desc&limit=1' 2>/dev/null |
+    jq -r -L "$WATCH_DIR" 'include "watch"; .[0].sampled_at // empty | ts_epoch | floor' 2>/dev/null)"
+  [[ "$newest" == <-> ]] && (( $(date +%s) - newest < 300 )) && return 0
+  (( $+commands[timeout] )) && cap=(timeout 60)
+  # On a line of its own, so capabilities.sh reads the invocation
+  "${cap[@]}" "${claude_env[@]}" "${claude_launch[@]}" -p ok --model haiku --setting-sources '' \
+    --system-prompt 'Reply ok.' --tools '' --strict-mcp-config --no-session-persistence \
+    --max-budget-usd "$PLAN_PROBE_BUDGET_USD" --output-format stream-json --verbose > "$out" 2>/dev/null
+  # The newest event that carries a window
+  limits="$(jq -cS -f "$WATCH_DIR/plan-limits.jq" "$out" 2>/dev/null | grep -vx '{}' | tail -n 1)"
+  rm -f "$out"
+  [[ -n "$limits" ]] || { note "warn: plan probe: no plan windows in the stream"; return 0; }
+  plan_usage_record "$limits" force
+}
+
+# plan_windows_write: <queue home>/plan-windows.json every tick, the projection the desk shows
+# (plan_windows in watch.jq) over this host's newest sample and the newest plan_usage rows. A source
+# it could not read is named in `error`; the file is written anyway
+plan_windows_write() {
+  setopt local_options no_err_exit
+  local file="$HOME_DIR/plan-windows.json" own rows err=""
+  own="$(jq -c '.at as $at | .rate_limits | to_entries
+    | map({kind: .key, resets_at: (.value.resets_at | todate), used_percentage: .value.used_percentage, sampled_at: $at})' \
+    "$HOME_DIR/rate-limits.json" 2>/dev/null)" || own='[]'
+  [[ -n "$own" ]] || own='[]'
+  rows="$(supabase_select_checked plan_usage 'select=kind,resets_at,used_percentage,sampled_at&order=sampled_at.desc&limit=50')" ||
+    { rows='[]'; err="plan_usage unreadable"; }
+  watch -c --argjson own "$own" --argjson now "$(date +%s)" --arg err "$err" 'include "watch";
+    ($own + .) | plan_windows($now) + (if $err == "" then {} else {error: $err} end)' <<<"$rows" > "$file.tmp.$$" 2>/dev/null ||
+    { local why="watch.jq failed$(watch_err)${err:+, $err}"
+      note "warn: plan windows: $why"
+      jq -nc --arg e "$why" '{five_hour: null, seven_day: null, error: $e}' > "$file.tmp.$$"; }
+  mv -f "$file.tmp.$$" "$file" || rm -f "$file.tmp.$$"
+}
+
 attended
 # Publish the fresh queue view now: the plan and idle runs below can hold the run for minutes
 if [[ -n "$queue_view" ]]; then
   [[ "$last_outcome" == idle ]] && last_outcome=running
   keep_state
   record_queue_state sync
+fi
+# Before the plan query, whose failure ends the run: plan-windows.json is written every tick
+if ! $check; then
+  plan_probe
+  plan_windows_write
 fi
 
 read -r -d '' QUERY <<'GQL' || true
