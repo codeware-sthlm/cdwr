@@ -124,6 +124,14 @@ describe('deploy-gate.sh', () => {
       expect(state()).toBe('none');
     });
 
+    it('is working while the prune lock names a live pid, none once it is gone', () => {
+      liveProc(500);
+      lock('prune.lock', 500);
+      expect(state()).toBe('working');
+      rmSync(join(proc, '500'), { recursive: true });
+      expect(state()).toBe('none');
+    });
+
     it('lets the run lock win over a waiting implement lock', () => {
       liveProc(100);
       liveProc(200, 'wait.sh');
