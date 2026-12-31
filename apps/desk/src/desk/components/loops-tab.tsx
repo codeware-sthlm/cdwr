@@ -248,15 +248,16 @@ export const LoopsTab = ({
   const buttonOf = loopButtonsOf(m, state, needs, t);
   const shown = loopRows(loops, filter).map((loop): LoopCell => {
     const row = loopRowOf(needs, loop);
-    const { menu, note } = row
-      ? rowButtons(m, state, row, t)
-      : { menu: [], note: '' };
+    const buttons = row ? rowButtons(m, state, row, t) : null;
+    const { menu, note } = buttons ?? { menu: [], note: '' };
     const gap =
       loop.kind === 'gap'
         ? (needs.find((n) => n.gap && `gap:${n.ticket}` === loop.id)?.gap ??
           null)
         : null;
-    return { loop, button: buttonOf(loop), menu, note, gap };
+    // A hand-off's Done or Drop first, else the Needs you row's own primary, Label included
+    const button = buttonOf(loop) ?? buttons?.primary ?? null;
+    return { loop, button, menu, note, gap };
   });
   const snoozed = needs.filter((r) => r.snoozed && r.settled === null);
   // A ticketless loop opens where it is shown best: a deploy on Deploys, a refused platform command on Sites
