@@ -526,6 +526,9 @@ test.describe('Chat on a phone', () => {
     await card.locator('[data-card-chat="COD-20"]').click();
 
     await expect(page.locator('#chat')).toBeVisible();
+    await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText(
+      'COD-20: draft a ticket for the digest'
+    );
     await expect(panel(page).getByRole('heading', { level: 2 })).not.toHaveText(
       'New thread'
     );

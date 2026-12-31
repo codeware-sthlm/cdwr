@@ -1010,7 +1010,10 @@ export const flightLine = (
   stages: readonly FlightStage[] | null
 ): string | null => {
   if (stages === null) return null;
-  const held = stages.filter((s) => s.count !== null && s.count > 0);
+  // Done today is finished work, not in flight
+  const held = stages.filter(
+    (s) => s.stage !== 'done-today' && s.count !== null && s.count > 0
+  );
   return held.length === 0
     ? 'Nothing in flight'
     : held.map((s) => `${s.title} ${s.count}`).join(' · ');

@@ -777,21 +777,28 @@ describe('App pages per device', () => {
     ).toBeNull();
   });
 
-  it.each([
-    '#/needs',
-    '#/home',
-    '#/home?item=COD-12',
-    '#/waiting',
-    '#/waiting?item=COD-6'
-  ])('opens the Overview from the removed %s start hash on a phone', (hash) => {
-    stubDom(true);
-    const { container } = open(hash);
-    expect(store.state.ui.view).toBe('overview');
-    expect(window.location.hash).toBe('');
-    expect(
-      container.querySelector('[data-testid="phone-overview"]')
-    ).not.toBeNull();
-  });
+  it.each(['#/needs', '#/home', '#/waiting', '#/waiting/COD-6'])(
+    'opens the Overview from the removed %s start hash on a phone',
+    (hash) => {
+      stubDom(true);
+      const { container } = open(hash);
+      expect(store.state.ui.view).toBe('overview');
+      expect(window.location.hash).toBe('');
+      expect(
+        container.querySelector('[data-testid="phone-overview"]')
+      ).not.toBeNull();
+    }
+  );
+
+  it.each(['#/home?item=COD-12', '#/waiting?item=COD-12'])(
+    'opens the ticket a push names, %s, on Tickets on a phone',
+    (hash) => {
+      stubDom(true);
+      open(hash);
+      expect(store.state.ui.view).toBe('tickets');
+      expect(store.state.ui.ticketsTicket).toBe('COD-12');
+    }
+  );
 
   it('ends the In progress highlight on leaving the page, so a later visit does not replay it', () => {
     stubDom(true);
@@ -969,7 +976,7 @@ describe('App pages per device', () => {
 
   it('opens the Overview, not the remembered Sites, for a removed phone page on the desktop', () => {
     localStorage.setItem('aq-view', 'sites');
-    open('#/home?item=COD-12');
+    open('#/home');
     expect(store.state.ui.view).toBe('overview');
   });
 
