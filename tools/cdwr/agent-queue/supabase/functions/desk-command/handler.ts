@@ -47,7 +47,8 @@ export const KINDS = [
   'later',
   'later-clear',
   'pile',
-  'dismiss-batch'
+  'dismiss-batch',
+  'sentry-dismiss'
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -60,11 +61,18 @@ export const DISCARD_WORDS = [
 ] as const;
 export type DiscardWord = (typeof DISCARD_WORDS)[number];
 
+/** The reasons a Dismiss on a Sentry card carries, as triage-sentry reads them back */
+export const SENTRY_REASONS = ['expected', "won't fix", 'not a bug'] as const;
+export type SentryReason = (typeof SENTRY_REASONS)[number];
+
 /** The notify dial's levels, as `cdwr agent notify` takes them */
 export const NOTIFY_LEVELS = ['urgent', 'action', 'all'] as const;
 export type NotifyLevel = (typeof NOTIFY_LEVELS)[number];
 
-/** The Waiting on you row kinds a snooze may record, as the desk's WaitRow names them */
+/**
+ * The row kinds a snooze may record: the Waiting on you kinds, as the desk's WaitRow names them,
+ * and `sentry`, a Sentry card snoozed until its issue recurs
+ */
 export const ROW_KINDS = [
   'review',
   'hand-offs',
@@ -72,7 +80,8 @@ export const ROW_KINDS = [
   'plan',
   'ready to label',
   'idea',
-  'approved'
+  'approved',
+  'sentry'
 ] as const;
 export type RowKind = (typeof ROW_KINDS)[number];
 
@@ -174,7 +183,8 @@ export type Command = {
    * idea-decline; `thread` and its ticket-draft `event` for chat-file, and its ticket-edit `event` for
    * chat-edit, never the draft or the edit itself, since anon reads this table; `ticket` for ready and later-clear, with `until` (a date or
    * null) and the ticket's `updatedAt` for later; `op` add with `ticket` and `reason`, or remove
-   * with `ticket`, for pile; `items`, each a `ticket` and `reason`, for dismiss-batch
+   * with `ticket`, for pile; `items`, each a `ticket` and `reason`, for dismiss-batch; `ticket` and
+   * a `reason` from SENTRY_REASONS for sentry-dismiss
    */
   args: {
     thread?: string;
@@ -279,6 +289,20 @@ export const parseCommand = (payload: unknown): Command | string => {
     )
       return `idea-decline takes a ticket and a word: ${DISCARD_WORDS.join(', ')}`;
     return { host, kind, args: { ticket, word: word as DiscardWord } };
+  }
+  if (kind === 'sentry-dismiss') {
+    const ticket = isRecord(args) ? args['ticket'] : undefined;
+    const reason = isRecord(args) ? args['reason'] : undefined;
+    if (
+      !isRecord(args) ||
+      Object.keys(args).length !== 2 ||
+      typeof ticket !== 'string' ||
+      !TICKET.test(ticket) ||
+      typeof reason !== 'string' ||
+      !(SENTRY_REASONS as readonly string[]).includes(reason)
+    )
+      return `sentry-dismiss takes a ticket and a reason: ${SENTRY_REASONS.join(', ')}`;
+    return { host, kind, args: { ticket, reason: reason as SentryReason } };
   }
   if (kind === 'chat-file') {
     const thread = isRecord(args) ? args['thread'] : undefined;
@@ -702,7 +726,10 @@ export const changeText = (
                                                       : command.kind ===
                                                           'chat-edit'
                                                         ? `applying of chat edit ${command.args.event} asked on ${command.host} from the desk (${device})`
-                                                        : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                                                        : command.kind ===
+                                                            'sentry-dismiss'
+                                                          ? `dismiss of ${ticket} (${command.args.reason}) asked from the desk (${device})`
+                                                          : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -1014,6 +1041,7 @@ export const createHandler = ({
           command.kind === 'done' ||
           command.kind === 'idea-accept' ||
           command.kind === 'idea-decline' ||
+          command.kind === 'sentry-dismiss' ||
           command.kind === 'ready'
         )
           ticket = command.args.ticket ?? null;
