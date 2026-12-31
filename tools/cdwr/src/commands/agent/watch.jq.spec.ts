@@ -5582,7 +5582,7 @@ describe('attended picks', () => {
     const claimed = (wait: string, ago: number, claimAgo = 60) =>
       `${claimLine(claimAgo).replace(/\*\*Next:\*\*.*\n/, '')}${marker(wait, ago)}\n`;
     const parkedOf = (n: Node) => run('parked', n);
-    const state = (
+    const stateRaw = (
       n: Node,
       waits: Record<string, unknown> = {},
       watch?: Record<string, unknown>
@@ -5592,7 +5592,12 @@ describe('attended picks', () => {
           ? `wait_state(${NOW}; ${JSON.stringify(waits)})`
           : `wait_state(${NOW}; ${JSON.stringify(waits)}; ${JSON.stringify(watch)})`,
         n
-      );
+      ) as { resolved: boolean; outcome: string | null; at: number | null };
+    // The outcome alone; `at` has its own cases
+    const state = (...args: Parameters<typeof stateRaw>) => {
+      const { at: _at, ...rest } = stateRaw(...args);
+      return rest;
+    };
     const askedAt = (
       ago: number,
       over: Record<string, unknown> = {}
@@ -5820,6 +5825,73 @@ describe('attended picks', () => {
         expect(state(ci, { 'COD-1': { state: pr } })).toEqual({
           resolved: true,
           outcome
+        });
+      });
+
+      describe('at', () => {
+        // After the parks below, which start a minute or more before NOW
+        const T = iso(10).replace(/\.\d+Z$/, 'Z');
+        const at = Date.parse(T) / 1000;
+        const waitAt = (n: Node, entry: Record<string, unknown>) =>
+          stateRaw(n, { 'COD-1': entry }).at;
+
+        it('is the Copilot review time for reviewed', () => {
+          expect(waitAt(copilot(60), { reviewed: true, reviewedAt: T })).toBe(
+            at
+          );
+        });
+
+        it('is the request plus 20 minutes for no review, else since plus 20', () => {
+          expect(stateRaw(copilot(1800)).at).toBe(NOW - 1800 + 1200);
+          expect(stateRaw(copilot(1500), {}, askedAt(1300)).at).toBe(
+            NOW - 1300 + 1200
+          );
+        });
+
+        it('is the newest check time for success and failure', () => {
+          expect(
+            waitAt(ci, { rollup: 'SUCCESS', oid: HEAD, checkedAt: T })
+          ).toBe(at);
+          expect(
+            waitAt(ci, { rollup: 'FAILURE', oid: HEAD, checkedAt: T })
+          ).toBe(at);
+        });
+
+        it('is since plus an hour for a timeout', () => {
+          expect(
+            stateRaw(parkedNode('COD-1', 'agent:working', 'CI', 4000)).at
+          ).toBe(Date.parse(`${iso(4000).slice(0, 16)}Z`) / 1000 + 3600);
+        });
+
+        it('is the merge or close time', () => {
+          expect(waitAt(ci, { state: 'MERGED', mergedAt: T })).toBe(at);
+          expect(waitAt(ci, { state: 'CLOSED', closedAt: T })).toBe(at);
+        });
+
+        it.each([
+          ['reviewed', { reviewed: true }],
+          ['unreadable', { reviewed: true, reviewedAt: 'soon' }]
+        ])('is null when the time is %s', (_name, entry) => {
+          expect(waitAt(copilot(60), entry)).toBeNull();
+        });
+
+        it('is null while pending', () => {
+          expect(stateRaw(ci).at).toBeNull();
+        });
+
+        it("is the park's own time when the review or checks are older", () => {
+          const n = copilot(60);
+          const since = stateRaw(n, {
+            'COD-1': { reviewed: true, reviewedAt: '2026-01-01T00:00:00Z' }
+          }).at;
+          expect(since).toBe(Date.parse(`${iso(60).slice(0, 16)}Z`) / 1000);
+          expect(
+            waitAt(ci, {
+              rollup: 'SUCCESS',
+              oid: HEAD,
+              checkedAt: '2026-01-01T00:00:00Z'
+            })
+          ).toBeGreaterThan(Date.parse('2026-01-01T00:00:00Z') / 1000);
         });
       });
 
@@ -6325,6 +6397,33 @@ describe('attended picks', () => {
           }
         ]);
       });
+
+      it('carries when the wait resolved as since, only when it is known', () => {
+        const timed = {
+          'COD-1': { ...WAITS['COD-1'], checkedAt: '2026-10-11T11:55:00Z' }
+        };
+        expect(next([parked()], live(ended(false)), timed)).toEqual([
+          {
+            ticket: 'COD-1',
+            reason: 'parked wait resolved',
+            detail: 'success',
+            since: '2026-10-11T11:55:00Z'
+          }
+        ]);
+        const view = run(
+          `queue_view(${NOW}; 5; {}; ${JSON.stringify(live(ended(false)))}; ${JSON.stringify(timed)})`,
+          [parked()]
+        ) as { parked: Array<Record<string, unknown>> };
+        expect(view.parked[0]).toMatchObject({
+          resolved: true,
+          resolvedAt: '2026-10-11T11:55:00Z'
+        });
+        const bare = run(
+          `queue_view(${NOW}; 5; {}; ${JSON.stringify(live(ended(false)))}; ${JSON.stringify(WAITS)})`,
+          [parked()]
+        ) as { parked: Array<Record<string, unknown>> };
+        expect(bare.parked[0]).not.toHaveProperty('resolvedAt');
+      });
     });
 
     describe('a session of wait.sh', () => {
@@ -6387,6 +6486,12 @@ describe('attended picks', () => {
           action: 'launch',
           key: 'COD-1 parked wait resolved'
         });
+      });
+
+      it('leaves the polling session its own pick, whatever time the item carries', () => {
+        expect(
+          launch({ since: '2026-10-11T11:55:00Z' }, guards(polling))
+        ).toMatchObject({ action: 'skip', reason: 'a session is alive' });
       });
 
       it('leaves an item without here to the polling session', () => {
@@ -10545,7 +10650,114 @@ describe('audit and tree', () => {
     it('flags the top runnable item idle 16 minutes after a skipped launch', () => {
       const [g] = audit([idle(16)], {}, skipped, runnable, polling);
       expect(g).toMatchObject({ id: 'COD-1:untaken', kind: 'untaken' });
+      expect(g.what).toBe(
+        "COD-1: answered, not resumed, the agent's step, untaken for 16 min"
+      );
       expect(g.fix).toContain('cdwr agent attend COD-1');
+    });
+
+    describe('clock from the item', () => {
+      const resolved = (since: string, detail = 'success') => [
+        {
+          ticket: 'COD-1',
+          reason: 'parked wait resolved',
+          detail,
+          stamp: null,
+          since
+        }
+      ];
+      const working = (minutes: number, label = 'agent:working') =>
+        node('COD-1', label, { updatedAt: iso(minutes * MIN) });
+
+      it('is no gap when the wait resolved 10 minutes ago, the ticket 40 old', () => {
+        expect(
+          kinds([working(40)], {}, skipped, resolved(iso(10 * MIN)), polling)
+        ).toEqual([]);
+      });
+
+      it('flags it 16 minutes after the wait resolved and names the step', () => {
+        const [g] = audit(
+          [working(40)],
+          {},
+          skipped,
+          resolved(iso(16 * MIN)),
+          polling
+        );
+        expect(g?.what).toContain('PR ready not posted');
+        expect(g?.what).toContain('untaken for 16 min');
+      });
+
+      it('holds a ticket updated after the resolution until 15 min after the update', () => {
+        expect(
+          kinds([working(2)], {}, skipped, resolved(iso(16 * MIN)), polling)
+        ).toEqual([]);
+        expect(
+          kinds([working(15)], {}, skipped, resolved(iso(30 * MIN)), polling)
+        ).toEqual(['COD-1:untaken']);
+      });
+
+      it('reads the report case: CI green 11:49, ticket updated 11:40', () => {
+        const at = (clock: string) =>
+          run(
+            `audit(${Date.parse(clock) / 1000}; {}; ${JSON.stringify(skipped)}; ${JSON.stringify(resolved('2026-12-31T11:49:00Z'))}; []; ${JSON.stringify(polling)})`,
+            [
+              node('COD-1', 'agent:working', {
+                updatedAt: '2026-12-31T11:40:00Z'
+              })
+            ]
+          ) as Array<{ kind: string }>;
+        expect(at('2026-12-31T12:03:00Z')).toEqual([]);
+        expect(at('2026-12-31T12:04:00Z').map((g) => g.kind)).toEqual([
+          'untaken'
+        ]);
+      });
+
+      it.each([
+        ['success', 'agent:review', 'review addressed not posted'],
+        [
+          'reviewed',
+          'agent:review',
+          'Copilot reviewed, Copilot round not started'
+        ],
+        [
+          'no review',
+          'agent:review',
+          'no Copilot review, Copilot round not started'
+        ],
+        ['failure', 'agent:working', 'CI failed, fix not started'],
+        ['timeout', 'agent:working', 'CI timed out, not read yet'],
+        ['merged', 'agent:review', 'PR merged, not wrapped up'],
+        ['closed', 'agent:review', 'PR closed, not wrapped up']
+      ])('names the step of a %s wait on %s', (detail, label, text) => {
+        const [g] = audit(
+          [working(40, label)],
+          {},
+          skipped,
+          resolved(iso(20 * MIN), detail),
+          polling
+        );
+        expect(g?.what).toContain(text);
+      });
+
+      it.each([
+        ['plan approved', 'plan approved, implementation not started'],
+        ['take over', 'claim stale, not taken over'],
+        ['review feedback', 'review feedback, not addressed'],
+        ['conflicts with main', 'conflicts with main, not rebased'],
+        ['merge queue failed', 'merge queue refused, not fixed'],
+        ['merged comment', 'comment on a merged ticket, not answered'],
+        ['merge checks', 'merge checks, not run'],
+        ['something new', 'something new, not taken']
+      ])('names the step of a %s item', (reason, text) => {
+        const [g] = audit(
+          [working(40)],
+          {},
+          skipped,
+          [{ ticket: 'COD-1', reason, detail: null, stamp: null }],
+          polling
+        );
+        expect(g?.what).toContain(text);
+      });
     });
 
     it('is no gap while the only session is in a turn, busy elsewhere', () => {
