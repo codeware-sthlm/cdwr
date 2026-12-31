@@ -62,7 +62,7 @@ export type FindingAction =
 
 export const findingAction = (f: FlowFinding): FindingAction => {
   const by: Record<FlowRule, FindingAction> = {
-    plans: { kind: 'needs', label: 'Open Needs you' },
+    plans: { kind: 'needs', label: 'Open the Overview' },
     attended: {
       kind: 'copy',
       label: 'Copy command',
