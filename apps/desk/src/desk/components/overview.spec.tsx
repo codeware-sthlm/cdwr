@@ -268,7 +268,7 @@ describe('Overview Open loops', () => {
   it('hands a ticket and the page links to the page', () => {
     const { container, a } = mount();
     const loops = card(container, 'Open loops');
-    fireEvent.click(within(loops).getByRole('button', { name: 'Needs you →' }));
+    fireEvent.click(within(loops).getByRole('button', { name: 'All loops →' }));
     expect(a.onQueue).toHaveBeenLastCalledWith('loops');
     const row = loops.querySelector('[data-loop]') as HTMLElement;
     fireEvent.click(within(row).getAllByRole('button')[0]);

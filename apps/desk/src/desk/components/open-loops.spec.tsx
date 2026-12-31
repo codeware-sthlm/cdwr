@@ -239,7 +239,7 @@ describe('Open loops, a row', () => {
     expect(onTicket).not.toHaveBeenCalled();
   });
 
-  it('goes to the Needs you page for any other loop without a ticket', () => {
+  it('goes to the Loops tab for any other loop without a ticket', () => {
     const { onAll, onTicket, onSites } = mount([
       loop({
         id: 'gap:cleanup',
@@ -283,9 +283,9 @@ describe('Open loops, a row', () => {
 });
 
 describe('Open loops, the header link', () => {
-  it('goes to the Needs you page', () => {
+  it('goes to the Loops tab', () => {
     const { onAll } = mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Needs you →' }));
+    fireEvent.click(screen.getByRole('button', { name: 'All loops →' }));
     expect(onAll).toHaveBeenCalled();
   });
 });

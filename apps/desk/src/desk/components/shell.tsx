@@ -9,6 +9,7 @@ import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
 import type { AgentTab, DeskState, QueueTab, SitesTab, View } from '../state';
 import { deckFromData } from '../view/deck';
+import type { Loop } from '../view/loops';
 import { type Page, navCounts } from '../view/nav';
 import type { Press } from '../view/needs-buttons';
 import { needsRowsOf } from '../view/overview';
@@ -53,6 +54,8 @@ type Props = {
   /** The run or host whose pane is drawn, with its crumb; a null id when none is */
   agentItem: { id: string | null; label?: string };
   waits: readonly WaitRow[];
+  /** Every open loop, which the Overview row counts the waiting ones of */
+  loops?: readonly Loop[];
   now: Date;
   /** The connection line's text: Updated 14:02 */
   fresh: string;
@@ -76,6 +79,7 @@ export const Shell = ({
   siteKey,
   agentItem,
   waits,
+  loops = [],
   now,
   fresh,
   actions,
@@ -91,7 +95,8 @@ export const Shell = ({
       notReady: deckFromData(m, state.data, state.ui.refineFilter, new Date())
         .cards.length,
       pile: state.data.deck?.pile.length ?? 0
-    }
+    },
+    loops
   );
   const bounded = panePage(state.ui.view);
   const sites =

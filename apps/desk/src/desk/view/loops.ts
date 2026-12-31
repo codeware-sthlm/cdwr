@@ -228,6 +228,76 @@ export const siteLoops = (sites: readonly SiteProblem[]): Loop[] =>
       : []
   );
 
+/** A short word for each kind of loop */
+export const LOOP_KIND_TEXT: Record<LoopKind, string> = {
+  'apply-stopped': 'Apply stopped',
+  'before-merge': 'Before merge',
+  'after-merge': 'After merge',
+  handoff: 'Hand-off',
+  'deploy-failed': 'Deploy',
+  'merge-queue': 'Merge queue',
+  gap: 'Gap',
+  'command-refused': 'Refused',
+  review: 'Review',
+  plan: 'Plan',
+  question: 'Question',
+  label: 'Label',
+  request: 'Request',
+  approved: 'Approved'
+};
+
+/** The groups in the order a list shows them */
+export const LOOP_GROUPS: readonly LoopGroup[] = [
+  'broken',
+  'waiting',
+  'watching'
+];
+
+/** What the Loops tab's filters ask for; `any` keeps every group or kind */
+export type LoopFilter = { group: LoopGroup | 'any'; kind: LoopKind | 'any' };
+
+export const NO_LOOP_FILTER: LoopFilter = { group: 'any', kind: 'any' };
+
+/** The filter as it applies to the loops open now: a group or kind whose last loop closed falls back to any, so the list never stands blank */
+export const liveLoopFilter = (
+  loops: readonly Loop[],
+  { group, kind }: LoopFilter
+): LoopFilter => ({
+  group:
+    group === 'any' || loops.some((l) => l.group === group) ? group : 'any',
+  kind: kind === 'any' || loops.some((l) => l.kind === kind) ? kind : 'any'
+});
+
+/** The loops the filter keeps, broken first, then waiting, then watching, each oldest first with the undated last */
+export const loopRows = (
+  loops: readonly Loop[],
+  { group, kind }: LoopFilter
+): Loop[] => {
+  const time = (l: Loop): number => {
+    const at = l.since === null ? NaN : Date.parse(l.since);
+    return Number.isNaN(at) ? Infinity : at;
+  };
+  return loops
+    .filter(
+      (l) =>
+        (group === 'any' || l.group === group) &&
+        (kind === 'any' || l.kind === kind)
+    )
+    .map((l, i) => ({ l, i }))
+    .sort(
+      (a, b) =>
+        LOOP_GROUPS.indexOf(a.l.group) - LOOP_GROUPS.indexOf(b.l.group) ||
+        (time(a.l) === time(b.l) ? 0 : time(a.l) < time(b.l) ? -1 : 1) ||
+        a.i - b.i
+    )
+    .map(({ l }) => l);
+};
+
+/** The kinds the loops carry, in the order they first appear */
+export const loopKinds = (loops: readonly Loop[]): LoopKind[] => [
+  ...new Set(loops.map((l) => l.kind))
+];
+
 /** `n left` of a `merge checks` pick's detail; 0 when it does not say */
 const checksLeft = (detail: string | null | undefined): number =>
   Number(/^(\d+) left/.exec(detail ?? '')?.[1] ?? 0);
@@ -263,7 +333,9 @@ export const loopsOf = (
 
   const needs = needsRowsOf(waits);
   waits.forEach((r, i) => {
-    if (r.settled !== null || r.gap?.kind === 'apply-stopped') return;
+    // A snoozed row sleeps until it changes; the Loops tab lists it apart, with its Wake
+    if (r.settled !== null || r.snoozed || r.gap?.kind === 'apply-stopped')
+      return;
     const n = needs[i];
     const at = { since: r.gateAt, action: n.action };
     if (r.kind === 'gap' || r.kind === 'cleanup') {

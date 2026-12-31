@@ -41,7 +41,6 @@ import {
   type AgentTab,
   type AgentTarget,
   type Connection,
-  type NeedsMode,
   type NoticeFilter,
   PAGE_TARGET,
   type QueueTab,
@@ -1142,18 +1141,6 @@ export function clickPr(
     c.mergeConfirm.delete(ticket);
   }
   sendPr(ticket, kind, host, pr);
-}
-
-/** Opens or closes the Needs you tab's fold of snoozed rows */
-export function setSnoozedOpen(open: boolean): void {
-  state.ui.snoozedOpen = open;
-  render();
-}
-
-/** Switches the Needs you tab between its table and one item at a time */
-export function setNeedsMode(mode: NeedsMode): void {
-  state.ui.needsMode = mode;
-  render();
 }
 
 const TREE_OPEN_KEY = 'aq-tree-open';

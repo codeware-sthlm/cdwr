@@ -5,8 +5,16 @@ import { parseApplyList } from '../parsers';
 import type { DeskState } from '../state';
 import type { QueueView } from '../types';
 
-import { NOW, filled, gap, runs, view } from './fixtures';
-import { type Loop, loopsOf, siteLoops } from './loops';
+import { NOW, activity, filled, gap, runs, view } from './fixtures';
+import {
+  type Loop,
+  NO_LOOP_FILTER,
+  liveLoopFilter,
+  loopKinds,
+  loopRows,
+  loopsOf,
+  siteLoops
+} from './loops';
 
 const HOUR = 36e5;
 const ago = (hours: number): string =>
@@ -90,6 +98,23 @@ describe("today's rows", () => {
       ['label:COD-6', 'label', 'waiting'],
       ['approved:COD-8', 'approved', 'watching']
     ]);
+  });
+
+  it('leave a snoozed row out', () => {
+    const s = filled();
+    // No gate activity, so the snooze still holds
+    s.data.activity = { ...activity, rows: [] };
+    s.data.snoozes = [
+      {
+        ticket: 'COD-3',
+        kind: 'review',
+        event_at: null,
+        at: NOW.toISOString(),
+        actor: 'desk'
+      }
+    ];
+    expect(ids(loops(s))).not.toContain('review:COD-3');
+    expect(ids(loops(s))).toContain('handoff:COD-5');
   });
 
   it('carry the row`s button, its gate time and its line', () => {
@@ -689,5 +714,70 @@ describe('order', () => {
   it('gives every loop a distinct id', () => {
     const found = loops(filled());
     expect(new Set(ids(found)).size).toBe(found.length);
+  });
+});
+
+describe('loopRows', () => {
+  const loop = (
+    id: string,
+    group: Loop['group'],
+    since: string | null,
+    kind: Loop['kind'] = 'gap'
+  ): Loop => ({
+    id,
+    kind,
+    group,
+    ticket: null,
+    since,
+    why: id,
+    action: null
+  });
+  const all = [
+    loop('w-new', 'watching', ago(1), 'approved'),
+    loop('b-undated', 'broken', null),
+    loop('u-new', 'waiting', ago(2), 'plan'),
+    loop('b-old', 'broken', ago(9)),
+    loop('u-old', 'waiting', ago(5), 'review'),
+    loop('b-undated-2', 'broken', null)
+  ];
+
+  it('sorts by group, then oldest first, undated last and otherwise stable', () => {
+    expect(ids(loopRows(all, NO_LOOP_FILTER))).toEqual([
+      'b-old',
+      'b-undated',
+      'b-undated-2',
+      'u-old',
+      'u-new',
+      'w-new'
+    ]);
+  });
+
+  it('keeps the group and the kind asked for', () => {
+    expect(ids(loopRows(all, { group: 'waiting', kind: 'any' }))).toEqual([
+      'u-old',
+      'u-new'
+    ]);
+    expect(ids(loopRows(all, { group: 'any', kind: 'plan' }))).toEqual([
+      'u-new'
+    ]);
+    expect(ids(loopRows(all, { group: 'broken', kind: 'plan' }))).toEqual([]);
+  });
+
+  it('falls back to any for a group or kind whose last loop closed', () => {
+    expect(liveLoopFilter(all, { group: 'waiting', kind: 'plan' })).toEqual({
+      group: 'waiting',
+      kind: 'plan'
+    });
+    expect(
+      liveLoopFilter(all, { group: 'waiting', kind: 'merge-queue' })
+    ).toEqual({ group: 'waiting', kind: 'any' });
+    const left = all.filter((l) => l.group !== 'watching');
+    expect(liveLoopFilter(left, { group: 'watching', kind: 'any' })).toEqual(
+      NO_LOOP_FILTER
+    );
+  });
+
+  it('lists the kinds present in the order they first appear', () => {
+    expect(loopKinds(all)).toEqual(['approved', 'gap', 'plan', 'review']);
   });
 });

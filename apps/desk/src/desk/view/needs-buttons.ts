@@ -526,15 +526,27 @@ export const loopButtonsOf = (
     }
     const { action } = loop;
     if (action === null || !ROW_ACTIONS.includes(action.kind)) return null;
-    const row = rows.find(
+    const row = loopRowOf(rows, loop);
+    return row ? rowButtons(m, state, row, now).primary : null;
+  };
+};
+
+/** The Needs you row a loop came from, found by ticket and action; null for a ticketless loop or one no row offers */
+export const loopRowOf = (
+  rows: readonly NeedsRow[],
+  loop: Loop
+): NeedsRow | null => {
+  const { action } = loop;
+  if (loop.ticket === null || action === null) return null;
+  return (
+    rows.find(
       (r) =>
         r.ticket === loop.ticket &&
         r.action.kind === action.kind &&
         r.action.label === action.label &&
         r.action.target === action.target
-    );
-    return row ? rowButtons(m, state, row, now).primary : null;
-  };
+    ) ?? null
+  );
 };
 
 /** The button of one loop's row; see `loopButtonsOf` */

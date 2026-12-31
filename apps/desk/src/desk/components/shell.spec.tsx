@@ -14,6 +14,7 @@ import { tenantsView } from '../../tenants/status';
 import { model } from '../model';
 import { type DeskState, type View, pagesOn } from '../state';
 import { NOW, filled } from '../view/fixtures';
+import { loopsOf } from '../view/loops';
 import { sidebarPages } from '../view/nav';
 import { waitRows } from '../view/waiting';
 
@@ -58,6 +59,7 @@ const mount = (
 ) => {
   s.ui.view = view;
   const m = model(s, NOW);
+  const waits = m.runs ? waitRows(m, s.details, NOW) : [];
   const utils = render(
     <Shell
       m={m}
@@ -65,7 +67,8 @@ const mount = (
       tenants={tenantsView(s.data.tenants, NOW)}
       siteKey={s.ui.sitesKey}
       agentItem={agentItem}
-      waits={m.runs ? waitRows(m, s.details, NOW) : []}
+      waits={waits}
+      loops={m.runs ? loopsOf(m, s.details, NOW, [], waits) : []}
       now={NOW}
       fresh="Updated 14:02"
       actions={a}

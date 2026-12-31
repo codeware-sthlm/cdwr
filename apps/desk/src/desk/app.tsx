@@ -63,11 +63,9 @@ import {
   sendReady,
   sendSeen,
   setActFilter,
-  setNeedsMode,
   setNoticeFilter,
   setRefineFilter,
   setReviewOpen,
-  setSnoozedOpen,
   setTreeFilter,
   setTreeFinished,
   setTreeOpen,
@@ -425,6 +423,7 @@ export const App = () => {
               : { id: null }
         }
         waits={waits}
+        loops={loops}
         now={now}
         fresh={fresh(state)}
         actions={shell}
@@ -875,9 +874,9 @@ export const App = () => {
                 onPrs={(ticket) => showQueue('prs', ticket, false)}
                 onPress={press}
                 onCopy={copyText}
-                onSnoozedOpen={setSnoozedOpen}
-                onNeedsMode={setNeedsMode}
+                onSites={(tab) => showSites(tab, null, false)}
                 waits={waits}
+                loops={loops}
                 pane={ticketPane(state.ui.queueTicket)}
                 notReady={{
                   deck,

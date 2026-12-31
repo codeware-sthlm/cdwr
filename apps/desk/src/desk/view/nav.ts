@@ -5,7 +5,7 @@ import { type Model, agentState } from '../model';
 import { PAGES, PAGE_DEVICE, type View, pagesOn } from '../state';
 
 import { health } from './header';
-import { loopsOf } from './loops';
+import type { Loop } from './loops';
 import { phoneItems, phonePlatform, phoneWaiting } from './phone';
 import { unseenAgentRows } from './seen';
 import { filterTree, treeContext } from './tree';
@@ -107,7 +107,9 @@ export const navCounts = (
   waits: readonly WaitRow[],
   tenants: TenantsView,
   seen: ActivitySeen = { activity: null, mark: null },
-  deck: { notReady: number; pile: number } = { notReady: 0, pile: 0 }
+  deck: { notReady: number; pile: number } = { notReady: 0, pile: 0 },
+  /** Every open loop, which the page works out once a render */
+  loops: readonly Loop[] = []
 ): Partial<Record<Page, NavCount>> => {
   const counts: Partial<Record<Page, NavCount>> = {};
   // The cards of the Not ready deck, and the tickets in the Dismiss pile
@@ -116,9 +118,7 @@ export const navCounts = (
   if (deck.pile) counts.pile = { text: String(deck.pile), tone: 'muted' };
   if (m.runs) {
     // The loops that wait on you, which the Overview lists
-    const needs = loopsOf(m, new Map(), new Date(), [], waits).filter(
-      (l) => l.group === 'waiting'
-    ).length;
+    const needs = loops.filter((l) => l.group === 'waiting').length;
     if (needs) counts.overview = { text: String(needs), tone: 'warn' };
     // Only what you must act on; what the agent handles itself is no count
     const waiting = phoneWaiting(phoneItems(m, waits, tenants)).count;
