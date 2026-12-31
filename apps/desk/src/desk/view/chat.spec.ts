@@ -666,9 +666,9 @@ describe('chatSource', () => {
     ).toEqual(linear('COD-9'));
   });
 
-  it('opens a ticket of the Not ready deck there on the phone', () => {
+  it('opens a ticket of the Not ready deck in Decide on the phone', () => {
     expect(chatSource('Question about cod-7', reel, deck, 'phone')).toEqual({
-      label: 'Open in Not ready',
+      label: 'Open in Decide',
       href: '#/decide/COD-7'
     });
   });
