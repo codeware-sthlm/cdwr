@@ -15887,6 +15887,222 @@ describe('run.sh sweep step', () => {
   });
 });
 
+describe('run.sh prune step', () => {
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  const today = () => new Date().toLocaleDateString('sv');
+  const RESULT = '{"removed":["COD-1"],"kept":[],"failed":[]}';
+  let root: string;
+  let bin: string;
+
+  const read = (name: string) =>
+    existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const calls = () => read('node.calls').split('\n').filter(Boolean).length;
+
+  // A stub node standing in for the cdwr command
+  const stubNode = (body: string) => {
+    writeFileSync(
+      join(bin, 'node'),
+      `#!/bin/sh\necho "$@" >> "${root}/node.calls"\n${body}\n`
+    );
+    chmodSync(join(bin, 'node'), 0o755);
+  };
+
+  // One tick's record_prune, run with the given environment; the detached part is waited for
+  const tick = async (
+    env: Record<string, string>,
+    near = false,
+    held = false
+  ) => {
+    const script = [
+      `exec 2>>"${root}/err"`,
+      'set -euo pipefail',
+      `HOME_DIR="${root}"; REPO="${root}"; check=false`,
+      `note() { print -r -- "$*" >> "${root}/notes"; }`,
+      `record() { print -r -- "$*" >> "${root}/records"; }`,
+      `notice() { print -r -- "$*" >> "${root}/notices"; }`,
+      near
+        ? 'implement_near() { return 0; }'
+        : 'implement_near() { return 1; }',
+      fn('prune_warn'),
+      fn('record_prune'),
+      'record_prune'
+    ].join('\n');
+    const res = spawnSync('zsh', ['-c', script], {
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env['PATH']}`,
+        AGENT_QUEUE_HOST: 'container',
+        ...env
+      },
+      stdio: 'ignore'
+    });
+    expect(res.status).toBe(0);
+    for (
+      let i = 0;
+      i < 100 && !held && existsSync(join(root, 'prune.lock'));
+      i++
+    )
+      await sleep(50);
+    expect(read('err')).toBe('');
+  };
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'prune-'));
+    bin = join(root, 'bin');
+    mkdirSync(bin);
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('runs every tick, right after the sweep step', () => {
+    const at = SCRIPT.indexOf('\nrecord_prune\n');
+    expect(at).toBeGreaterThan(SCRIPT.indexOf('\nrecord_sweep\n'));
+    expect(at).toBeLessThan(SCRIPT.indexOf('\nCHECKIN_ID=""\n'));
+  });
+
+  it('runs once a day, from 04:00, and writes prune.json', async () => {
+    stubNode(`echo '${RESULT}'`);
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '03' });
+    expect(calls()).toBe(0);
+    expect(read('prune-ran-on')).toBe('');
+    // a leading zero is not octal
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '08' });
+    expect(read('node.calls')).toBe(
+      'tools/cdwr/bin/cdwr.mjs agent worktree prune --yes --json\n'
+    );
+    expect(read('prune-ran-on')).toBe(`${today()}\n`);
+    expect(read('notes')).toContain('prune: started');
+    const out = JSON.parse(read('prune.json'));
+    expect(out.ok).toBe(true);
+    expect(out.result).toEqual(JSON.parse(RESULT));
+    expect(typeof out.at).toBe('string');
+    expect(existsSync(join(root, 'prune.out'))).toBe(false);
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '09' });
+    expect(calls()).toBe(1);
+    // another day
+    writeFileSync(join(root, 'prune-ran-on'), '2000-01-01\n');
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '23' });
+    expect(calls()).toBe(2);
+  });
+
+  it('does nothing outside the container', async () => {
+    stubNode('exit 0');
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '05', AGENT_QUEUE_HOST: '' });
+    await sleep(200);
+    expect(calls()).toBe(0);
+    expect(read('notes')).toBe('');
+    expect(read('prune-ran-on')).toBe('');
+  });
+
+  it('waits while an implement run is near, and does not stamp the day', async () => {
+    stubNode('exit 0');
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '05' }, true);
+    await sleep(200);
+    expect(calls()).toBe(0);
+    expect(read('prune-ran-on')).toBe('');
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '05' });
+    expect(calls()).toBe(1);
+  });
+
+  it('waits while a session file reads working', async () => {
+    stubNode('exit 0');
+    mkdirSync(join(root, 'sessions'));
+    writeFileSync(join(root, 'sessions', 'a.json'), '{"state":"idle"}');
+    writeFileSync(join(root, 'sessions', 'b.json'), '{"state":"working"}');
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '05' });
+    await sleep(200);
+    expect(calls()).toBe(0);
+    expect(read('prune-ran-on')).toBe('');
+    writeFileSync(join(root, 'sessions', 'b.json'), '{"state":"ended"}');
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '05' });
+    expect(calls()).toBe(1);
+  });
+
+  it('keeps a second run out while the lock is held, and takes over an old one', async () => {
+    stubNode('exit 0');
+    mkdirSync(join(root, 'prune.lock'));
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '05' }, false, true);
+    await sleep(200);
+    expect(calls()).toBe(0);
+    expect(read('prune-ran-on')).toBe('');
+    const old = new Date(Date.now() - 61 * 60 * 1000);
+    utimesSync(join(root, 'prune.lock'), old, old);
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '05' });
+    expect(calls()).toBe(1);
+    expect(read('notes')).toContain('warn: cleared prune.lock');
+  });
+
+  it('kills a run past its deadline and records the failure', async () => {
+    stubNode('exec sleep 30');
+    await tick({
+      AGENT_QUEUE_PRUNE_HOUR: '05',
+      AGENT_QUEUE_PRUNE_DEADLINE: '1'
+    });
+    expect(read('prune-failed')).toBe(
+      'cdwr agent worktree prune timed out after 1s\n'
+    );
+    expect(JSON.parse(read('prune.json'))).toMatchObject({
+      ok: false,
+      result: null
+    });
+  });
+
+  it('puts the detached run pid in the lock while it runs, and removes the lock after', async () => {
+    stubNode(
+      `sleep 1; cp "${root}/prune.lock/pid" "${root}/seen.pid"; echo '${RESULT}'`
+    );
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '05' });
+    expect(read('seen.pid')).toMatch(/^\d+\n$/);
+    expect(existsSync(join(root, 'prune.lock'))).toBe(false);
+    expect(existsSync(join(root, 'prune.err'))).toBe(false);
+  });
+
+  it('warns about a failed run once, and clears it', async () => {
+    stubNode(
+      `echo '${RESULT}'; echo 'first' >&2; echo 'could not remove it' >&2; exit 3`
+    );
+    const env = { AGENT_QUEUE_PRUNE_HOUR: '05' };
+    await tick(env);
+    const msg = 'cdwr agent worktree prune failed (3): could not remove it';
+    expect(read('prune-failed')).toBe(`${msg}\n`);
+    expect(JSON.parse(read('prune.json'))).toMatchObject({
+      ok: false,
+      error: msg,
+      result: JSON.parse(RESULT)
+    });
+    expect(read('records')).toBe('');
+    // the same day: no new run, the failure is warned and removed
+    await tick(env);
+    expect(read('records')).toBe(`warn  prune: ${msg}\n`);
+    expect(read('notes')).toContain(`warn: prune: ${msg}`);
+    expect(read('notices')).toBe(`action prune Prune: ${msg}\n`);
+    expect(existsSync(join(root, 'prune-failed'))).toBe(false);
+    expect(calls()).toBe(1);
+  });
+
+  it('sends at most one notice an hour', async () => {
+    stubNode('exit 3');
+    const env = { AGENT_QUEUE_PRUNE_HOUR: '05' };
+    await tick(env);
+    await tick(env);
+    writeFileSync(
+      join(root, 'prune-failed'),
+      'cdwr agent worktree prune failed (4)\n'
+    );
+    await tick(env);
+    expect(read('notices')).toBe(
+      'action prune Prune: cdwr agent worktree prune failed (3)\n'
+    );
+    expect(read('notes')).toContain(
+      'warn: prune: cdwr agent worktree prune failed (4)'
+    );
+  });
+});
+
 describe('run.sh notice', () => {
   let root: string;
   let repo: string;

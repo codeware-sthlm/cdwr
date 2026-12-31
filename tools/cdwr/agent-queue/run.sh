@@ -987,6 +987,82 @@ record_sweep() {
   return 0
 }
 
+# A daily prune of the ticket worktrees whose PR merged or closed, made by `cdwr agent worktree prune`
+# (in the container it hands off to the session user). Run like record_sweep, in the container only: every
+# tick, a paused one too, but started only once a day from 04:00 local time, with a prune-ran-on
+# stamp written when a run starts, and only while the queue is idle: no implementing session near and
+# no session file reading working. A prune.lock directory taken over after 60 minutes, a deadline
+# (AGENT_QUEUE_PRUNE_DEADLINE, default 60 minutes) and AGENT_QUEUE_PRUNE_HOUR for tests. The command's
+# result, or the error, goes to prune.json. A failure goes to prune-failed and is warned about at
+# most once an hour.
+prune_warn() {
+  local stamp="$HOME_DIR/prune-warned-at" last
+  note "warn: prune: $1"
+  last="$(cat "$stamp" 2>/dev/null)"
+  [[ "$last" == <-> ]] || last=0
+  (( $(date +%s) - last > 3600 )) || return 0
+  date +%s > "$stamp"
+  record warn "" "prune: $1"
+  notice action prune "Prune: $1"
+}
+record_prune() {
+  $check && return 0
+  setopt local_options no_err_exit
+  [[ "${AGENT_QUEUE_HOST:-}" == container ]] || return 0
+  local lockdir="$HOME_DIR/prune.lock" failed="$HOME_DIR/prune-failed" deadline="${AGENT_QUEUE_PRUNE_DEADLINE:-3600}" hour today f
+  if [[ -r "$failed" ]]; then
+    prune_warn "$(cat "$failed")"
+    rm -f "$failed"
+  fi
+  hour="${AGENT_QUEUE_PRUNE_HOUR:-$(date +%H)}"
+  [[ "$hour" == <-> ]] || return 0
+  (( 10#$hour >= 4 )) || return 0
+  today="$(date +%F)"
+  [[ "$(cat "$HOME_DIR/prune-ran-on" 2>/dev/null)" == "$today" ]] && return 0
+  implement_near && return 0
+  for f in "$HOME_DIR/sessions"/*.json(N); do
+    [[ "$(jq -r '.state // empty' "$f" 2>/dev/null)" == working ]] && return 0
+  done
+  if [[ -d "$lockdir" && -n "$(find "$lockdir" -maxdepth 0 -mmin +60 2>/dev/null)" ]]; then
+    rm -rf "$lockdir" && note "warn: cleared prune.lock; its run is gone"
+  fi
+  mkdir "$lockdir" 2>/dev/null || return 0
+  print -r -- "$today" > "$HOME_DIR/prune-ran-on"
+  rm -f "$HOME_DIR/prune-timeout"
+  note "prune: started"
+  # The detached run's pid in the lock, so deploy-gate.sh reads the queue as working while it lives.
+  # A failure keeps the command's own result (what it removed and what failed) and its last stderr line.
+  ( cd "$REPO" || { rm -rf "$lockdir"; exit 0; }
+    AGENT_QUEUE_HOME="$HOME_DIR" \
+      node tools/cdwr/bin/cdwr.mjs agent worktree prune --yes --json >"$HOME_DIR/prune.out" 2>"$HOME_DIR/prune.err" </dev/null &
+    cpid=$!
+    ( sleep "$deadline"; : > "$HOME_DIR/prune-timeout"; kill -TERM $cpid 2>/dev/null ) &
+    watchdog=$!
+    wait $cpid
+    rc=$?
+    kill $watchdog 2>/dev/null
+    at="$(date -u +%FT%TZ)"
+    err="$(tail -n 1 "$HOME_DIR/prune.err" 2>/dev/null)"
+    if [[ -e "$HOME_DIR/prune-timeout" ]]; then
+      rm -f "$HOME_DIR/prune-timeout"
+      print -r -- "cdwr agent worktree prune timed out after ${deadline}s" > "$failed"
+    elif (( rc != 0 )); then
+      print -r -- "cdwr agent worktree prune failed ($rc)${err:+: $err}" > "$failed"
+    fi
+    result="$(jq -sc 'last // null' "$HOME_DIR/prune.out" 2>/dev/null)"
+    [[ -n "$result" ]] || result=null
+    if [[ -e "$failed" ]]; then
+      jq -n --arg at "$at" --arg error "$(cat "$failed")" --argjson r "$result" '{at: $at, ok: false, error: $error, result: $r}' > "$HOME_DIR/prune.json.tmp" 2>/dev/null
+    else
+      jq -n --arg at "$at" --argjson r "$result" '{at: $at, ok: true, result: $r}' > "$HOME_DIR/prune.json.tmp" 2>/dev/null
+    fi
+    mv "$HOME_DIR/prune.json.tmp" "$HOME_DIR/prune.json" 2>/dev/null
+    rm -f "$HOME_DIR/prune.out" "$HOME_DIR/prune.err" "$HOME_DIR/prune.json.tmp"
+    rm -rf "$lockdir" ) &!
+  print -r -- $! > "$lockdir/pid" 2>/dev/null
+  return 0
+}
+
 # Before the queue lock, so a busy tick starts it too, right after a restart or rollback it applied
 motion_watch
 
@@ -1018,6 +1094,7 @@ fi
 record_platform
 record_backup
 record_sweep
+record_prune
 CHECKIN_ID=""
 
 source "${0:A:h}/lib.sh"

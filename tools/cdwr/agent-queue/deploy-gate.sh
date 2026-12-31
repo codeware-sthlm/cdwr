@@ -35,6 +35,8 @@ held() {
 state() {
   local lock="$HOME_DIR/implement.lock" waiting
   if held "$HOME_DIR/lock"; then print working; return 0; fi
+  # The daily worktree prune runs detached from the tick; a restart under it leaves a tree half removed
+  if held "$HOME_DIR/prune.lock"; then print working; return 0; fi
   if ! held "$lock"; then print none; return 0; fi
   # A session polling in wait.sh is safe to interrupt: the next tick resumes it
   waiting="$(cat "$lock/waiting" 2>/dev/null)" || waiting=""
