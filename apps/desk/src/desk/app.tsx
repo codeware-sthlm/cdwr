@@ -122,7 +122,7 @@ import { TicketsPage } from './components/tickets-page';
 import { TOUCH } from './device';
 import { notice } from './notice';
 import { press } from './press';
-import { useActivityMark, useActivitySeen } from './seen';
+import { OverviewSeen, useActivityMark, useActivitySeen } from './seen';
 import { type DeskState, PAGE_TARGET, bucketsLoaded } from './state';
 import { useStore } from './store';
 import { hostPane, runPane } from './view/agent';
@@ -467,35 +467,44 @@ export const App = () => {
               <h1 id="overview-title" tabIndex={-1} className="sr-only">
                 Overview
               </h1>
-              {onPhone ? (
-                <PhoneOverview
-                  m={m}
-                  state={state}
-                  now={now}
-                  tenants={tenants}
-                  motions={motions}
-                  loops={loops}
-                  needs={needs}
-                  actions={overviewActions}
-                  problems={
-                    problems ? (
-                      <Alert m={m} onSeeProblems={problemActions.seeProblems} />
-                    ) : null
-                  }
-                />
-              ) : (
-                <Overview
-                  m={m}
-                  state={state}
-                  now={now}
-                  platform={platform}
-                  tenants={tenants}
-                  motions={motions}
-                  loops={loops}
-                  needs={needs}
-                  actions={overviewActions}
-                />
-              )}
+              <OverviewSeen>
+                {(mark) =>
+                  onPhone ? (
+                    <PhoneOverview
+                      m={m}
+                      state={state}
+                      now={now}
+                      tenants={tenants}
+                      motions={motions}
+                      loops={loops}
+                      needs={needs}
+                      actions={overviewActions}
+                      mark={mark}
+                      problems={
+                        problems ? (
+                          <Alert
+                            m={m}
+                            onSeeProblems={problemActions.seeProblems}
+                          />
+                        ) : null
+                      }
+                    />
+                  ) : (
+                    <Overview
+                      m={m}
+                      state={state}
+                      now={now}
+                      platform={platform}
+                      tenants={tenants}
+                      motions={motions}
+                      loops={loops}
+                      needs={needs}
+                      actions={overviewActions}
+                      mark={mark}
+                    />
+                  )
+                }
+              </OverviewSeen>
             </main>
           ) : surface === 'decide' ? (
             <main

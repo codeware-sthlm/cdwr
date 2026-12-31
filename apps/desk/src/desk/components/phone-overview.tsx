@@ -5,7 +5,6 @@ import type { ReactNode } from 'react';
 
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
-import { useOverviewSeen } from '../seen';
 import { type DeskState, type View, bucketsLoaded } from '../state';
 import { LOOP_KIND_TEXT, type Loop } from '../view/loops';
 import { loopButtonsOf } from '../view/needs-buttons';
@@ -112,6 +111,8 @@ type Props = {
   loops: readonly Loop[];
   needs: readonly NeedsRow[];
   actions: OverviewActions;
+  /** The Overview mark in ms, read when the Overview shows (see `OverviewSeen`) */
+  mark: number | null;
   /** The problems banner; the page draws it for every page but the Overview */
   problems?: ReactNode;
 };
@@ -126,10 +127,9 @@ export const PhoneOverview = ({
   loops,
   needs,
   actions,
+  mark,
   problems = null
 }: Props) => {
-  // The mark is read when the Overview shows, so the digest does not empty while it is looked at
-  const mark = useOverviewSeen();
   const { data } = state;
   const view = phoneOverview(
     [
@@ -150,12 +150,13 @@ export const PhoneOverview = ({
     target.page === 'queue'
       ? actions.onQueue(target.tab)
       : actions.onPage(target.page);
-  // A ticketless loop opens where it is shown best, as on the desktop
-  const openLoop = (loop: Loop) => {
-    if (loop.ticket !== null) return actions.onTicket(loop.ticket);
-    if (loop.kind === 'deploy-failed') return actions.onSites('deploys');
-    if (loop.kind === 'command-refused') return actions.onSites('sites');
-    return actions.onQueue('loops');
+  // A ticketless loop opens where it is shown best, as on the desktop; the phone has no Queue page, so any other has no target
+  const openOf = (loop: Loop): (() => void) | null => {
+    const { ticket } = loop;
+    if (ticket !== null) return () => actions.onTicket(ticket);
+    if (loop.kind === 'deploy-failed') return () => actions.onSites('deploys');
+    if (loop.kind === 'command-refused') return () => actions.onSites('sites');
+    return null;
   };
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="phone-overview">
@@ -198,6 +199,29 @@ export const PhoneOverview = ({
                   {g.loops.map((l) => {
                     const button = g.group === 'watching' ? null : buttonOf(l);
                     const age = ageOf(l.since, now);
+                    const target = openOf(l);
+                    const text = (
+                      <span className="grid min-w-0 flex-1">
+                        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                          <span className="truncate">
+                            {LOOP_KIND_TEXT[l.kind]}
+                          </span>
+                          {age ? (
+                            <span className="ml-auto flex-none font-mono">
+                              {age}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="truncate text-sm">
+                          {l.ticket ? (
+                            <span className="font-mono font-semibold">
+                              {l.ticket} ·{' '}
+                            </span>
+                          ) : null}
+                          {l.why}
+                        </span>
+                      </span>
+                    );
                     return (
                       <li
                         key={l.id}
@@ -205,37 +229,24 @@ export const PhoneOverview = ({
                         data-loop={l.id}
                         data-group={l.group}
                       >
-                        <button
-                          type="button"
-                          className="flex w-full min-w-0 items-center gap-2 text-left after:absolute after:inset-0"
-                          data-open
-                          onClick={() => openLoop(l)}
-                        >
-                          <span className="grid min-w-0 flex-1">
-                            <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                              <span className="truncate">
-                                {LOOP_KIND_TEXT[l.kind]}
-                              </span>
-                              {age ? (
-                                <span className="ml-auto flex-none font-mono">
-                                  {age}
-                                </span>
-                              ) : null}
-                            </span>
-                            <span className="truncate text-sm">
-                              {l.ticket ? (
-                                <span className="font-mono font-semibold">
-                                  {l.ticket} ·{' '}
-                                </span>
-                              ) : null}
-                              {l.why}
-                            </span>
-                          </span>
-                          <ChevronRight
-                            className="size-4 flex-none text-muted-foreground"
-                            aria-hidden="true"
-                          />
-                        </button>
+                        {target ? (
+                          <button
+                            type="button"
+                            className="flex w-full min-w-0 items-center gap-2 text-left after:absolute after:inset-0"
+                            data-open
+                            onClick={target}
+                          >
+                            {text}
+                            <ChevronRight
+                              className="size-4 flex-none text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                          </button>
+                        ) : (
+                          <div className="flex w-full min-w-0 items-center gap-2 text-left">
+                            {text}
+                          </div>
+                        )}
                         {button ? (
                           <div className="relative min-w-0">
                             <PressButton

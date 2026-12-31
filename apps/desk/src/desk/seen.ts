@@ -1,4 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  type ReactNode,
+  useEffect,
+  useState,
+  useSyncExternalStore
+} from 'react';
 
 import type { ActivityPayload, DeskMarkRow } from '../supabase';
 
@@ -123,3 +128,10 @@ export const useOverviewSeen = (): number | null => {
   }, []);
   return mark;
 };
+
+/** Keeps the Overview mark across the layout switch: mounted once around both layouts, so one leaving does not write the mark */
+export const OverviewSeen = ({
+  children
+}: {
+  children: (mark: number | null) => ReactNode;
+}): ReactNode => children(useOverviewSeen());

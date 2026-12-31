@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { tenantsView } from '../../tenants/status';
 import { model } from '../model';
+import { OverviewSeen } from '../seen';
 import type { DeskState } from '../state';
 import { NOW, down, filled } from '../view/fixtures';
 import { loopsOf } from '../view/loops';
@@ -41,16 +42,21 @@ const actions = (): OverviewActions => ({
 const mount = (s: DeskState = filled(), a = actions()) => {
   const m = model(s, NOW);
   const utils = render(
-    <PhoneOverview
-      m={m}
-      state={s}
-      now={NOW}
-      tenants={tenantsView(s.data.tenants, NOW)}
-      motions={inMotion(m, s.data.githubEvents, s.data.deployRuns, NOW)}
-      loops={m.runs ? loopsOf(m, s.details, NOW) : []}
-      needs={m.runs ? needsRows(m, s.details, NOW) : []}
-      actions={a}
-    />
+    <OverviewSeen>
+      {(mark) => (
+        <PhoneOverview
+          m={m}
+          state={s}
+          now={NOW}
+          tenants={tenantsView(s.data.tenants, NOW)}
+          motions={inMotion(m, s.data.githubEvents, s.data.deployRuns, NOW)}
+          loops={m.runs ? loopsOf(m, s.details, NOW) : []}
+          needs={m.runs ? needsRows(m, s.details, NOW) : []}
+          actions={a}
+          mark={mark}
+        />
+      )}
+    </OverviewSeen>
   );
   return { ...utils, a };
 };
@@ -100,6 +106,39 @@ describe('PhoneOverview', () => {
     const first = rows[0] as HTMLElement;
     fireEvent.click(first.querySelector('[data-open]') as HTMLElement);
     expect(a.onTicket).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a ticketless gap loop from a cleanup row without an open target: the phone has no Queue page', () => {
+    const s = filled();
+    const m = model(s, NOW);
+    const a = actions();
+    const { container } = render(
+      <PhoneOverview
+        m={m}
+        state={s}
+        now={NOW}
+        tenants={tenantsView(s.data.tenants, NOW)}
+        motions={[]}
+        loops={[
+          {
+            id: 'gap:cleanup-1',
+            kind: 'gap',
+            group: 'broken',
+            ticket: null,
+            since: null,
+            why: 'A branch is left behind',
+            action: null
+          }
+        ]}
+        needs={[]}
+        actions={a}
+        mark={null}
+      />
+    );
+    const row = container.querySelector('[data-loop="gap:cleanup-1"]');
+    expect(row?.textContent).toContain('A branch is left behind');
+    expect(row?.querySelector('[data-open]')).toBeNull();
+    expect(a.onQueue).not.toHaveBeenCalled();
   });
 
   it('keeps a watching loop quiet: no button on its row', () => {
@@ -160,6 +199,7 @@ describe('PhoneOverview', () => {
         loops={[]}
         needs={[]}
         actions={actions()}
+        mark={null}
         problems={<div role="alert">Problem</div>}
       />
     );

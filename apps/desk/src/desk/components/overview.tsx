@@ -1,7 +1,6 @@
 import type { PlatformApi } from '../../tenants/actions';
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
-import { useOverviewSeen } from '../seen';
 import {
   type DeskState,
   type QueueTab,
@@ -61,9 +60,11 @@ type Props = {
   loops: readonly Loop[];
   needs: readonly NeedsRow[];
   actions: OverviewActions;
+  /** The Overview mark in ms, read when the Overview shows (see `OverviewSeen`) */
+  mark: number | null;
 };
 
-/** The Overview: the state cards, the problems, the stages in flight, the open loops beside what can wait */
+/** The Overview:the state cards, the problems, the stages in flight, the open loops beside what can wait */
 export const Overview = ({
   m,
   state,
@@ -73,10 +74,9 @@ export const Overview = ({
   motions,
   loops,
   needs,
-  actions
+  actions,
+  mark
 }: Props) => {
-  // The mark is read when the Overview shows, so the digest does not empty while it is looked at
-  const mark = useOverviewSeen();
   const { data } = state;
   const widgets = [
     sitesWidget(tenants, motions, now),
