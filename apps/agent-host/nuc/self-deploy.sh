@@ -14,7 +14,8 @@
 # there, pull, `up -d desk`, and roll back to the previous desk tag (or `main`) when the desk does
 # not answer within a minute. The desk carries no queue work, so it neither pauses the queue nor
 # waits for it. Its state is `desk` in the state file and in every deploy.json record.
-# Each part writes only its own line of image.env.
+# Each part writes only its own line of image.env. Last, the old agent and desk images are removed
+# (cleanup_images), outside a checking deploy.
 # A tick holds deploy.lock (flock) throughout, the lock `cdwr agent deploy` holds too, and skips
 # itself while a deploy by hand has it.
 # GitHub's REST reads sign with the read-only token in /etc/cdwr-agent/github-read.token when it is
@@ -29,6 +30,9 @@ DIR="${SELF_DEPLOY_DIR:-/opt/cdwr-agent}"
 CONTAINER=cdwr-agent
 SERVICE=agent
 REPO=codeware-sthlm/cdwr
+IMAGE_OWNER=codeware-sthlm
+# The agent build this tick would deploy, set by agent_tick for the image cleanup
+NEWEST_TAG=""
 WORKFLOW=agent-host-image.yml
 API="${SELF_DEPLOY_API:-https://api.github.com}"
 RAW="${SELF_DEPLOY_RAW:-https://raw.githubusercontent.com}"
@@ -462,6 +466,8 @@ agent_tick() {
   read -r sha _ <<<"$out"
   tag="sha-${sha:0:7}"
   [[ "$tag" == "$(current_tag)" ]] && return 0
+  # The cleanup keeps it: a deploy that backs off after its pull tries again on the next tick
+  NEWEST_TAG="$tag"
   if [[ " $(field failed) " == *" $tag "* ]]; then log "$tag was rolled back once: waiting for a newer build"; return 0; fi
   # `cdwr agent deploy --tag` holds an older tag until main builds past the build it saw
   if [[ -f "$HOLD" ]]; then
@@ -583,6 +589,35 @@ desk_tick() {
   return "$rc"
 }
 
+# Removes the agent's and the desk's old images once the tick's deploys are done, and the dangling
+# ones. Kept for each: the tag image.env names, the tag image.env.previous names (the agent's
+# rollback), the agent's newest green build not yet deployed, the desk's previous tag, `main`, and
+# every image a container uses, running or stopped.
+# Only `sha-*` tags go, with `docker image rm` and never -f, so Docker itself refuses an image in
+# use. Skipped while the agent's deploy is checking, so its rollback image stays whatever happens.
+# A refused removal is a log line, never a failed tick.
+cleanup_images() {
+  local image key keep used ref id gone=0
+  [[ "$(field phase)" == checking ]] && return 0
+  used="$(docker ps -aq --no-trunc 2>/dev/null | xargs -r docker inspect -f '{{.Image}}' 2>/dev/null)"
+  for image in "ghcr.io/$IMAGE_OWNER/cdwr-agent" "ghcr.io/$IMAGE_OWNER/cdwr-desk"; do
+    if [[ "$image" == */cdwr-agent ]]; then
+      key=AGENT_IMAGE_TAG keep=" main $(tag_of $key) $(tag_of $key "$DIR/image.env.previous") $NEWEST_TAG "
+    else
+      key=DESK_IMAGE_TAG keep=" main $(tag_of $key) $(tag_of $key "$DIR/image.env.previous") $(desk_field previous) "
+    fi
+    while read -r ref id; do
+      [[ "$ref" == "$image:sha-"* ]] || continue
+      [[ "$keep" == *" ${ref##*:} "* ]] && continue
+      [[ -n "$id" && "$used" == *"$id"* ]] && continue
+      if docker image rm "$ref" >/dev/null 2>&1; then gone=$((gone + 1)); else log "could not remove $ref"; fi
+    done < <(docker image ls --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' "$image" 2>/dev/null)
+  done
+  (( gone > 0 )) && log "removed $gone old image tag(s)"
+  docker image prune -f >/dev/null 2>&1 || log "could not prune the dangling images"
+  return 0
+}
+
 main() {
   [[ -f "$DIR/image.env" && -f "$DIR/compose.yaml" ]] || { log "no deploy in $DIR yet: run cdwr agent deploy once"; return 0; }
   # Read-only, so a lock file the Mac's ssh user created still opens; flock(2) needs no write
@@ -593,6 +628,7 @@ main() {
   local rc=0
   agent_tick || rc=$?
   desk_tick || rc=1
+  cleanup_images
   return "$rc"
 }
 
