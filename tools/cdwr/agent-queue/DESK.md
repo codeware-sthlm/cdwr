@@ -52,7 +52,7 @@ The Activity feed is no longer on the Overview; its page stays. The card's All l
 
 ### The phone
 
-The phone opens on the Overview too, in a compact form of the same order (`phoneOverview` in `apps/desk/src/desk/view/phone.ts`, from the same functions as the desktop's): the state widgets as status pills, the open loops by group with their buttons, In flight as one line, the Decide chips, and Since you last looked folded. Its bottom bar is Overview, Decide, Tickets and More, with the count of waiting loops on Overview and the Not ready deck's count on Decide. Decide holds the Decide chips over the [Not ready deck](#not-ready-deck), and the Dismiss pile is reached from it.
+The phone opens on the Overview too, in a compact form of the same order (`phoneOverview` in `apps/desk/src/desk/view/phone.ts`, from the same functions as the desktop's): the state widgets as status pills (Sites and Deploys open the Platform page; the phone has no page for the others), the open loops by group with their buttons, In flight as one line that opens In progress, the Decide chips, and Since you last looked folded. Its bottom bar is Overview, Decide, Tickets and More, with the count of waiting loops on Overview and the Not ready deck's count on Decide. Decide holds the Decide chips over the [Not ready deck](#not-ready-deck), and the Dismiss pile is reached from it.
 
 Home and Waiting on me are gone: `#/home` and `#/waiting`, with or without a ticket, open the Overview (`redirectOf` in `apps/desk/src/desk/state.ts`).
 

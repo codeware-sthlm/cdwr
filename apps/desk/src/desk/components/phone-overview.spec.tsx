@@ -75,20 +75,18 @@ describe('PhoneOverview', () => {
       );
   });
 
-  it('has a pill for each state widget, opening its page', () => {
+  it('has a pill for each state widget, a button only where the phone has its page', () => {
     const { container, a } = mount();
     const pills = [...container.querySelectorAll<HTMLElement>('[data-pill]')];
-    expect(pills.map((p) => p.dataset.pill)).toEqual([
-      'sites',
-      'deploys',
-      'database',
-      'sentry',
-      'agent'
+    expect(pills.map((p) => [p.dataset.pill, p.tagName])).toEqual([
+      ['sites', 'BUTTON'],
+      ['deploys', 'BUTTON'],
+      ['database', 'DIV'],
+      ['sentry', 'DIV'],
+      ['agent', 'DIV']
     ]);
-    fireEvent.click(pills[2]);
-    expect(a.onPage).toHaveBeenLastCalledWith('database');
     fireEvent.click(pills[1]);
-    expect(a.onSites).toHaveBeenLastCalledWith('deploys');
+    expect(a.onPage).toHaveBeenLastCalledWith('platform');
   });
 
   it('lists the open loops by group, each row opening its ticket', () => {
@@ -112,12 +110,12 @@ describe('PhoneOverview', () => {
       expect(row.querySelectorAll('button')).toHaveLength(1);
   });
 
-  it('shows In flight as one line that opens the Queue', () => {
+  it('shows In flight as one line that opens In progress', () => {
     const { a } = mount();
     const line = screen.getByTestId('phone-flight');
     expect(line.textContent).toContain('In flight');
     fireEvent.click(within(line).getByRole('button'));
-    expect(a.onQueue).toHaveBeenLastCalledWith('table');
+    expect(a.onPage).toHaveBeenLastCalledWith('progress');
   });
 
   it('says it is loading before the queue arrives', () => {

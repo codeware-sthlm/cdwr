@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
 import { useOverviewSeen } from '../seen';
-import { type DeskState, bucketsLoaded } from '../state';
+import { type DeskState, type View, bucketsLoaded } from '../state';
 import { LOOP_KIND_TEXT, type Loop } from '../view/loops';
 import { loopButtonsOf } from '../view/needs-buttons';
 import {
@@ -56,29 +56,46 @@ const Section = ({
   </section>
 );
 
+/** A pill, a button when the phone has a page for it */
 const Pill = ({
   pill,
   onOpen
 }: {
   pill: PhonePill;
-  onOpen: (pill: PhonePill) => void;
-}) => (
-  <button
-    type="button"
-    className="flex min-w-0 items-center gap-2 rounded-md border bg-card px-2.5 py-2 text-left"
-    data-pill={pill.part}
-    data-tone={pill.tone}
-    onClick={() => onOpen(pill)}
-  >
-    <span className={toneDot({ tone: pill.tone })} aria-hidden="true" />
-    <span className="grid min-w-0 flex-1">
-      <span className="truncate text-xs text-muted-foreground">
-        {pill.title}
+  onOpen: (page: View) => void;
+}) => {
+  const body = (
+    <>
+      <span className={toneDot({ tone: pill.tone })} aria-hidden="true" />
+      <span className="grid min-w-0 flex-1">
+        <span className="truncate text-xs text-muted-foreground">
+          {pill.title}
+        </span>
+        <span className="truncate text-sm">{pill.headline}</span>
       </span>
-      <span className="truncate text-sm">{pill.headline}</span>
-    </span>
-  </button>
-);
+    </>
+  );
+  const { page } = pill;
+  return page === null ? (
+    <div
+      className="flex min-w-0 items-center gap-2 rounded-md border bg-card px-2.5 py-2"
+      data-pill={pill.part}
+      data-tone={pill.tone}
+    >
+      {body}
+    </div>
+  ) : (
+    <button
+      type="button"
+      className="flex min-w-0 items-center gap-2 rounded-md border bg-card px-2.5 py-2 text-left"
+      data-pill={pill.part}
+      data-tone={pill.tone}
+      onClick={() => onOpen(page)}
+    >
+      {body}
+    </button>
+  );
+};
 
 const GROUP_TONE = {
   broken: 'text-bad-text',
@@ -133,8 +150,6 @@ export const PhoneOverview = ({
     target.page === 'queue'
       ? actions.onQueue(target.tab)
       : actions.onPage(target.page);
-  const openPill = (pill: PhonePill) =>
-    pill.tab ? actions.onSites(pill.tab) : actions.onPage(pill.page);
   // A ticketless loop opens where it is shown best, as on the desktop
   const openLoop = (loop: Loop) => {
     if (loop.ticket !== null) return actions.onTicket(loop.ticket);
@@ -150,7 +165,7 @@ export const PhoneOverview = ({
         data-testid="phone-pills"
       >
         {view.pills.map((p) => (
-          <Pill key={p.part} pill={p} onOpen={openPill} />
+          <Pill key={p.part} pill={p} onOpen={actions.onPage} />
         ))}
       </section>
       {problems}
@@ -252,7 +267,7 @@ export const PhoneOverview = ({
         <button
           type="button"
           className="text-left"
-          onClick={() => actions.onQueue('table')}
+          onClick={() => actions.onPage('progress')}
         >
           <span className="font-semibold">In flight</span>{' '}
           <span className="text-muted-foreground">
