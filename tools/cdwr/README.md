@@ -1308,14 +1308,27 @@ cdwr agent mirror clear                   # stop mirroring
 The NUC treats a file from another host as alive for three hours while it waits at a prompt or
 polls, and otherwise while its heartbeat is under 15 minutes old. It deletes the file after a day.
 
-The plan's own usage reaches the desk only from an interactive session: Claude Code hands its status
-line the 5-hour and weekly `rate_limits`, and nothing else exposes them. `agent-queue/statusline.sh`
-prints a one-line status, keeps the newest figures in `~/.cdwr/agent-queue/rate-limits.json` and
-sends a `plan_usage` row when a value changes (at most once a minute) and every 10 minutes while it
-holds, detached. Set it once on the Mac; it refuses to replace a status line that isn't its own:
+The plan's own usage comes from two sources. An interactive session's status line gets the 5-hour and
+weekly `rate_limits` from Claude Code, and a headless `claude -p` run in `stream-json` mode carries
+them in its `rate_limit_event` line (`unifiedWindows`, the used share as a fraction).
+`agent-queue/plan-usage.sh` records them both ways: it keeps the newest figures in
+`<queue home>/rate-limits.json` and sends a `plan_usage` row, detached, when a value changes (at most
+once a minute) and every 10 minutes while it holds.
 
-```sh
-cdwr agent statusline install   # points ~/.claude/settings.json at the main checkout's statusline.sh
-```
+- On the Mac, `agent-queue/statusline.sh` prints a one-line status and records what Claude Code hands
+  it. Set it once; the command refuses to replace a status line that isn't its own:
 
-The figures age while only the NUC runs, and the desk shows how old they are.
+  ```sh
+  cdwr agent statusline install   # points ~/.claude/settings.json at the main checkout's statusline.sh
+  ```
+
+- On the NUC, every desk chat turn records its stream's event (`plan-limits.jq`). When the newest
+  figures are over 5 minutes old, each scheduler tick runs a probe: one haiku turn with no tools,
+  hooks or settings, about $0.002. With ticks 10 minutes apart, the desk's figures stay under 15
+  minutes old with the Mac off. No probe runs while a session-limit hold is in force.
+
+Each tick the scheduler also writes `<queue home>/plan-windows.json`. It holds the desk's projection
+(`plan_windows` in `watch.jq`, the twin of `planUsage` in the desk's `model.ts`) over this host's
+`rate-limits.json` and the newest 50 `plan_usage` rows, so the newest sample from any host counts. A
+source it couldn't read is named in `error`. One fixture file,
+`agent-queue/fixtures/plan-windows.json`, is run by both specs, which keeps the two projections equal.

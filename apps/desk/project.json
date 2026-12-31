@@ -14,6 +14,12 @@
         { "env": "VITE_DESK_SHA" }
       ]
     },
+    "test": {
+      "inputs": [
+        "...",
+        "{workspaceRoot}/tools/cdwr/agent-queue/fixtures/plan-windows.json"
+      ]
+    },
     "tauri-dev": {
       "metadata": {
         "description": "Opens the desktop app in development, starting the Vite dev server first"

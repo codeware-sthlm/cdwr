@@ -1,0 +1,313 @@
+[
+  {
+    "name": "no rows",
+    "rows": [],
+    "now": "2026-12-31T12:00:00.000Z",
+    "expected": {
+      "five_hour": null,
+      "seven_day": null
+    }
+  },
+  {
+    "name": "a reset that has passed",
+    "rows": [
+      {
+        "kind": "five_hour",
+        "resets_at": "2026-12-31T11:00:00.000Z",
+        "used_percentage": 80,
+        "sampled_at": "2026-12-31T10:50:00.000Z",
+        "host": "mac"
+      }
+    ],
+    "now": "2026-12-31T12:00:00.000Z",
+    "expected": {
+      "five_hour": {
+        "kind": "five_hour",
+        "reset": true,
+        "resetsAt": "2026-12-31T11:00:00.000Z"
+      },
+      "seven_day": null
+    }
+  },
+  {
+    "name": "samples whose resets drift within 15 minutes are one window",
+    "rows": [
+      {
+        "kind": "five_hour",
+        "resets_at": "2026-12-31T14:00:00.000Z",
+        "used_percentage": 20,
+        "sampled_at": "2026-12-31T11:00:00.000Z",
+        "host": "mac"
+      },
+      {
+        "kind": "five_hour",
+        "resets_at": "2026-12-31T14:10:00.000Z",
+        "used_percentage": 25,
+        "sampled_at": "2026-12-31T11:30:00.000Z",
+        "host": "mac"
+      }
+    ],
+    "now": "2026-12-31T12:00:00.000Z",
+    "expected": {
+      "five_hour": {
+        "kind": "five_hour",
+        "reset": false,
+        "resetsAt": "2026-12-31T14:10:00.000Z",
+        "start": "2026-12-31T09:10:00.000Z",
+        "used": 25,
+        "sampledAt": "2026-12-31T11:30:00.000Z",
+        "rate": 10.714285714285714,
+        "projected": 53.57142857142857,
+        "runsOutAt": null,
+        "ageMin": 30,
+        "stale": false,
+        "verdict": "ok"
+      },
+      "seven_day": null
+    }
+  },
+  {
+    "name": "an older window more than 15 minutes earlier is ignored",
+    "rows": [
+      {
+        "kind": "five_hour",
+        "resets_at": "2026-12-31T13:40:00.000Z",
+        "used_percentage": 90,
+        "sampled_at": "2026-12-31T11:55:00.000Z",
+        "host": "mac"
+      },
+      {
+        "kind": "five_hour",
+        "resets_at": "2026-12-31T14:10:00.000Z",
+        "used_percentage": 25,
+        "sampled_at": "2026-12-31T11:30:00.000Z",
+        "host": "mac"
+      }
+    ],
+    "now": "2026-12-31T12:00:00.000Z",
+    "expected": {
+      "five_hour": {
+        "kind": "five_hour",
+        "reset": false,
+        "resetsAt": "2026-12-31T14:10:00.000Z",
+        "start": "2026-12-31T09:10:00.000Z",
+        "used": 25,
+        "sampledAt": "2026-12-31T11:30:00.000Z",
+        "rate": 10.714285714285714,
+        "projected": 53.57142857142857,
+        "runsOutAt": null,
+        "ageMin": 30,
+        "stale": false,
+        "verdict": "ok"
+      },
+      "seven_day": null
+    }
+  },
+  {
+    "name": "early in the window a high projection is ok",
+    "rows": [
+      {
+        "kind": "five_hour",
+        "resets_at": "2026-12-31T16:50:00.000Z",
+        "used_percentage": 5,
+        "sampled_at": "2026-12-31T11:55:00.000Z",
+        "host": "mac"
+      }
+    ],
+    "now": "2026-12-31T12:00:00.000Z",
+    "expected": {
+      "five_hour": {
+        "kind": "five_hour",
+        "reset": false,
+        "resetsAt": "2026-12-31T16:50:00.000Z",
+        "start": "2026-12-31T11:50:00.000Z",
+        "used": 5,
+        "sampledAt": "2026-12-31T11:55:00.000Z",
+        "rate": 50,
+        "projected": 250.83333333333334,
+        "runsOutAt": null,
+        "ageMin": 5,
+        "stale": false,
+        "verdict": "ok"
+      },
+      "seven_day": null
+    }
+  },
+  {
+    "name": "a projection past 100 runs out before the reset",
+    "rows": [
+      {
+        "kind": "five_hour",
+        "resets_at": "2026-12-31T15:00:00.000Z",
+        "used_percentage": 33.3,
+        "sampled_at": "2026-12-31T11:30:00.000Z",
+        "host": "mac"
+      }
+    ],
+    "now": "2026-12-31T12:00:00.000Z",
+    "expected": {
+      "five_hour": {
+        "kind": "five_hour",
+        "reset": false,
+        "resetsAt": "2026-12-31T15:00:00.000Z",
+        "start": "2026-12-31T10:00:00.000Z",
+        "used": 33.3,
+        "sampledAt": "2026-12-31T11:30:00.000Z",
+        "rate": 22.2,
+        "projected": 111,
+        "runsOutAt": "2026-12-31T14:30:16.216Z",
+        "ageMin": 30,
+        "stale": false,
+        "verdict": "warn"
+      },
+      "seven_day": null
+    }
+  },
+  {
+    "name": "a sample older than an hour is stale",
+    "rows": [
+      {
+        "kind": "five_hour",
+        "resets_at": "2026-12-31T15:00:00.000Z",
+        "used_percentage": 10,
+        "sampled_at": "2026-12-31T10:30:00.000Z",
+        "host": "mac"
+      }
+    ],
+    "now": "2026-12-31T12:00:00.000Z",
+    "expected": {
+      "five_hour": {
+        "kind": "five_hour",
+        "reset": false,
+        "resetsAt": "2026-12-31T15:00:00.000Z",
+        "start": "2026-12-31T10:00:00.000Z",
+        "used": 10,
+        "sampledAt": "2026-12-31T10:30:00.000Z",
+        "rate": 20,
+        "projected": 100,
+        "runsOutAt": "2026-12-31T15:00:00.000Z",
+        "ageMin": 90,
+        "stale": true,
+        "verdict": "warn"
+      },
+      "seven_day": null
+    }
+  },
+  {
+    "name": "used at 100 is bad",
+    "rows": [
+      {
+        "kind": "five_hour",
+        "resets_at": "2026-12-31T15:00:00.000Z",
+        "used_percentage": 100.5,
+        "sampled_at": "2026-12-31T11:45:00.000Z",
+        "host": "mac"
+      }
+    ],
+    "now": "2026-12-31T12:00:00.000Z",
+    "expected": {
+      "five_hour": {
+        "kind": "five_hour",
+        "reset": false,
+        "resetsAt": "2026-12-31T15:00:00.000Z",
+        "start": "2026-12-31T10:00:00.000Z",
+        "used": 100.5,
+        "sampledAt": "2026-12-31T11:45:00.000Z",
+        "rate": 57.42857142857143,
+        "projected": 287.1428571428571,
+        "runsOutAt": "2026-12-31T11:44:28.656Z",
+        "ageMin": 15,
+        "stale": false,
+        "verdict": "bad"
+      },
+      "seven_day": null
+    }
+  },
+  {
+    "name": "PostgREST timestamps with offsets and fractional seconds",
+    "rows": [
+      {
+        "kind": "five_hour",
+        "resets_at": "2026-12-31T15:00:00+00:00",
+        "used_percentage": 12.5,
+        "sampled_at": "2026-12-31T11:45:30.123456+00:00",
+        "host": "mac"
+      },
+      {
+        "kind": "five_hour",
+        "resets_at": "2026-12-31T17:00:00+02:00",
+        "used_percentage": 14.25,
+        "sampled_at": "2026-12-31T13:50:10.5+02:00",
+        "host": "mac"
+      }
+    ],
+    "now": "2026-12-31T12:00:00.000Z",
+    "expected": {
+      "five_hour": {
+        "kind": "five_hour",
+        "reset": false,
+        "resetsAt": "2026-12-31T15:00:00.000Z",
+        "start": "2026-12-31T10:00:00.000Z",
+        "used": 14.25,
+        "sampledAt": "2026-12-31T11:50:10.500Z",
+        "rate": 7.760381211708646,
+        "projected": 38.801906058543224,
+        "runsOutAt": null,
+        "ageMin": 9.825,
+        "stale": false,
+        "verdict": "ok"
+      },
+      "seven_day": null
+    }
+  },
+  {
+    "name": "both windows",
+    "rows": [
+      {
+        "kind": "five_hour",
+        "resets_at": "2026-12-31T15:00:00.000Z",
+        "used_percentage": 40,
+        "sampled_at": "2026-12-31T11:50:00.000Z",
+        "host": "mac"
+      },
+      {
+        "kind": "seven_day",
+        "resets_at": "2027-01-04T00:00:00.000Z",
+        "used_percentage": 35,
+        "sampled_at": "2026-12-31T11:50:00.000Z",
+        "host": "mac"
+      }
+    ],
+    "now": "2026-12-31T12:00:00.000Z",
+    "expected": {
+      "five_hour": {
+        "kind": "five_hour",
+        "reset": false,
+        "resetsAt": "2026-12-31T15:00:00.000Z",
+        "start": "2026-12-31T10:00:00.000Z",
+        "used": 40,
+        "sampledAt": "2026-12-31T11:50:00.000Z",
+        "rate": 21.81818181818182,
+        "projected": 109.0909090909091,
+        "runsOutAt": "2026-12-31T14:35:00.000Z",
+        "ageMin": 10,
+        "stale": false,
+        "verdict": "warn"
+      },
+      "seven_day": {
+        "kind": "seven_day",
+        "reset": false,
+        "resetsAt": "2027-01-04T00:00:00.000Z",
+        "start": "2026-12-28T00:00:00.000Z",
+        "used": 35,
+        "sampledAt": "2026-12-31T11:50:00.000Z",
+        "rate": 0.41749502982107356,
+        "projected": 70.13916500994037,
+        "runsOutAt": null,
+        "ageMin": 10,
+        "stale": false,
+        "verdict": "ok"
+      }
+    }
+  }
+]

@@ -74,6 +74,7 @@ const SOURCES = [
   'run.sh',
   'checkin.sh',
   'telemetry.sh',
+  'plan-usage.sh',
   'github-app.sh',
   'lib.sh',
   'waits.sh',
@@ -6145,6 +6146,8 @@ describe('run.sh job.json', () => {
     'notify.sh',
     'checkin.sh',
     'telemetry.sh',
+    'plan-usage.sh',
+    'plan-limits.jq',
     'deploy-gate.sh',
     'capabilities.sh',
     'capabilities.jq',
@@ -16741,5 +16744,252 @@ describe('queue scripts under zsh', () => {
       );
       expect(r.stdout.trim().split('\n')).toEqual(['--own', '/x']);
     });
+  });
+});
+
+// The plan's windows each tick: the container's probe and plan-windows.json
+describe('run.sh plan windows', () => {
+  requireTools('zsh', 'jq');
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  const QUEUE = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
+  const PROBE_LINE = JSON.stringify({
+    type: 'rate_limit_event',
+    rate_limit_info: {
+      status: 'allowed',
+      unifiedWindows: { seven_day: { utilization: 0.22, resetsAt: 1798902000 } }
+    }
+  });
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'run-sh-plan-'));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const run = (body: string, env: Record<string, string> = {}) =>
+    spawnSync(
+      'zsh',
+      [
+        '-c',
+        [
+          // run.sh's own options: a failure the functions don't guard ends the tick
+          'set -euo pipefail',
+          `HOME_DIR="${dir}" SCRATCH="${dir}" WATCH_DIR="${QUEUE}" PLAN_PROBE_BUDGET_USD=0.05`,
+          `note() { print -r -- "$*" >> "${dir}/notes"; }`,
+          'supabase_select_checked() { return 1; }',
+          `plan_usage_record() { print -r -- "$*" >> "${dir}/recorded"; }`,
+          `limit_held() { [[ -e "${dir}/held" ]]; }`,
+          'claude_env=(env)',
+          `claude_launch=("${dir}/claude")`,
+          fn('watch'),
+          fn('watch_err'),
+          fn('plan_probe'),
+          fn('plan_windows_write'),
+          body
+        ].join('\n')
+      ],
+      { encoding: 'utf8', env: { ...process.env, ...env } }
+    );
+  const read = (name: string) =>
+    existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '';
+  const stubClaude = (lines: string[]) => {
+    writeFileSync(
+      join(dir, 'claude'),
+      `#!/bin/zsh\nprint -r -- "$*" > "${dir}/claude-args"\n${lines.map((l) => `print -r -- '${l}'`).join('\n')}\n`
+    );
+    chmodSync(join(dir, 'claude'), 0o755);
+  };
+
+  describe('plan_probe', () => {
+    it('records the windows of the stream with the throttle skipped, in the container', () => {
+      stubClaude(['{"type":"system"}', PROBE_LINE, '{"type":"result"}']);
+      const r = run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
+      expect(r.status).toBe(0);
+      expect(read('recorded').trim()).toBe(
+        '{"seven_day":{"resets_at":1798902000,"used_percentage":22}} force'
+      );
+      // No tools, hooks or settings, and the cheap model
+      expect(read('claude-args')).toContain('--model haiku');
+      expect(read('claude-args')).toContain(
+        '--setting-sources  --system-prompt'
+      );
+      expect(read('claude-args')).toContain('--tools  --strict-mcp-config');
+      expect(read('claude-args')).toContain(
+        '--output-format stream-json --verbose'
+      );
+    });
+
+    it('runs nowhere but the container', () => {
+      stubClaude([PROBE_LINE]);
+      run('plan_probe', { AGENT_QUEUE_HOST: 'launchd' });
+      expect(read('claude-args')).toBe('');
+      expect(read('recorded')).toBe('');
+    });
+
+    it('skips a sample under 5 minutes old, and runs once it is older', () => {
+      stubClaude([PROBE_LINE]);
+      const at = (s: number) =>
+        writeFileSync(
+          join(dir, 'rate-limits.json'),
+          JSON.stringify({
+            at: new Date(Date.now() - s * 1000)
+              .toISOString()
+              .replace(/\.\d+Z$/, 'Z'),
+            rate_limits: {}
+          })
+        );
+      at(120);
+      run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
+      expect(read('claude-args')).toBe('');
+      at(400);
+      run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
+      expect(read('recorded')).toContain('force');
+    });
+
+    it('runs no probe while a session-limit hold is in force', () => {
+      stubClaude([PROBE_LINE]);
+      writeFileSync(join(dir, 'held'), '');
+      run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
+      expect(read('claude-args')).toBe('');
+    });
+
+    it('notes a stream without windows and records nothing', () => {
+      stubClaude(['{"type":"result"}']);
+      const r = run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
+      expect(r.status).toBe(0);
+      expect(read('recorded')).toBe('');
+      expect(read('notes')).toContain('plan probe: no plan windows');
+    });
+
+    it('survives a claude that fails without output, as the tick must', () => {
+      writeFileSync(join(dir, 'claude'), '#!/bin/zsh\nexit 3\n');
+      chmodSync(join(dir, 'claude'), 0o755);
+      const r = run('plan_probe; print -r -- after', {
+        AGENT_QUEUE_HOST: 'container'
+      });
+      expect(r.status).toBe(0);
+      expect(r.stdout.trim()).toBe('after');
+      expect(read('notes')).toContain('plan probe: no plan windows');
+    });
+
+    it("skips while another host's sample is under 5 minutes old", () => {
+      stubClaude([PROBE_LINE]);
+      const fresh = new Date(Date.now() - 60_000)
+        .toISOString()
+        .replace('Z', '+00:00');
+      const r = run(
+        `supabase_select_checked() { print -r -- '[{"sampled_at":"${fresh}"}]'; }\nplan_probe`,
+        { AGENT_QUEUE_HOST: 'container' }
+      );
+      expect(r.status).toBe(0);
+      expect(read('claude-args')).toBe('');
+    });
+  });
+
+  describe('plan_windows_write', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const iso = (s: number) => new Date(s * 1000).toISOString();
+    const rowsFn = (rows: unknown[] | null) =>
+      rows === null
+        ? 'supabase_select_checked() { return 1; }'
+        : `supabase_select_checked() { print -r -- '${JSON.stringify(rows)}'; }`;
+
+    it("takes this host's newest sample over the older plan_usage rows", () => {
+      writeFileSync(
+        join(dir, 'rate-limits.json'),
+        JSON.stringify({
+          at: iso(now - 60).replace(/\.\d+Z$/, 'Z'),
+          rate_limits: {
+            seven_day: { used_percentage: 30, resets_at: now + 86400 }
+          }
+        })
+      );
+      const old = {
+        kind: 'seven_day',
+        resets_at: iso(now + 86400).replace('Z', '+00:00'),
+        used_percentage: 20,
+        sampled_at: iso(now - 3600).replace('Z', '+00:00')
+      };
+      const r = run(`${rowsFn([old])}\nplan_windows_write`);
+      expect(r.status).toBe(0);
+      const out = JSON.parse(read('plan-windows.json'));
+      expect(out.five_hour).toBeNull();
+      expect(out.seven_day).toMatchObject({
+        reset: false,
+        used: 30,
+        stale: false
+      });
+      expect(out.error).toBeUndefined();
+    });
+
+    it('writes the file with the reason when plan_usage is unreadable', () => {
+      const r = run(`${rowsFn(null)}\nplan_windows_write`);
+      expect(r.status).toBe(0);
+      expect(JSON.parse(read('plan-windows.json'))).toEqual({
+        five_hour: null,
+        seven_day: null,
+        error: 'plan_usage unreadable'
+      });
+    });
+  });
+});
+
+// plan-usage.sh as the run scripts source it: under err_exit, on a host with no state yet
+describe('plan-usage.sh in the run scripts', () => {
+  requireTools('zsh', 'jq');
+  const LIB = fileURLToPath(
+    new URL('../../../agent-queue/plan-usage.sh', import.meta.url)
+  );
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'plan-usage-'));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const run = (body: string) =>
+    spawnSync(
+      'zsh',
+      [
+        '-c',
+        [
+          'set -euo pipefail',
+          `source "${LIB}"`,
+          `plan_usage_send() { print -r -- "$1" >> "${dir}/sent"; }`,
+          body
+        ].join('\n')
+      ],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, AGENT_QUEUE_HOME: join(dir, 'home') }
+      }
+    );
+
+  it('records on a fresh host without failing the caller', () => {
+    const r = run(
+      `plan_usage_record '{"seven_day":{"resets_at":1798902000,"used_percentage":22}}'; sleep 0.2; print -r -- after`
+    );
+    expect(r.status).toBe(0);
+    expect(r.stdout.trim()).toBe('after');
+    expect(
+      JSON.parse(readFileSync(join(dir, 'home', 'rate-limits.json'), 'utf8'))
+        .rate_limits
+    ).toEqual({ seven_day: { resets_at: 1798902000, used_percentage: 22 } });
+  });
+
+  it('records again at once with force, inside the throttle', () => {
+    const limits = `'{"seven_day":{"resets_at":1798902000,"used_percentage":22}}'`;
+    const r = run(
+      `plan_usage_record ${limits}; plan_usage_record ${limits}; plan_usage_record ${limits} force; sleep 0.2`
+    );
+    expect(r.status).toBe(0);
+    expect(
+      readFileSync(join(dir, 'sent'), 'utf8').trim().split('\n')
+    ).toHaveLength(2);
+  });
+
+  it("leaves the external stat alone, which github-app.sh's mode check runs", () => {
+    const r = run('whence -w stat');
+    expect(r.stdout.trim()).toBe('stat: command');
   });
 });
