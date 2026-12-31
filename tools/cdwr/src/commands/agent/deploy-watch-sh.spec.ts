@@ -35,6 +35,7 @@ describe('deploy-watch.sh read_deploy', () => {
   const source = [
     cutFn('deploy_warn'),
     cutFn('deploy_of'),
+    cutFn('later_builds'),
     cutFn('later_deploy'),
     cutFn('read_deploy')
   ].join('\n');
@@ -99,6 +100,8 @@ describe('deploy-watch.sh read_deploy', () => {
       // a run or a job with a file of its own gets that answer
       'gh_read() { print -r -- "$3" >> "$ROOT/calls"; local k f; case "$3" in',
       '*fly-deployment.yml/runs*) [[ -f "$ROOT/later-fail" ]] && return 1; cat "$ROOT/later.json" ;;',
+      // A later image build list answers from builds-<workflow file>.json, else an empty list
+      '*-image.yml/runs*) [[ -f "$ROOT/builds-fail" ]] && return 1; k=${${3##*workflows/}%%/*}; f="$ROOT/builds-$k.json"; [[ -f "$f" ]] && cat "$f" || print -r -- \'{"workflow_runs":[]}\' ;;',
       '*actions/runs\\?head_sha*) [[ -f "$ROOT/gh-fail" ]] && return 1; k=${${3##*head_sha=}%%&*}; f="$ROOT/allruns-$k.json"; [[ -f "$f" ]] || f="$ROOT/allruns.json"; cat "$f" ;;',
       '*/jobs\\?*) k=${${3#*actions/runs/}%%/*}; f="$ROOT/jobs-$k.json"; [[ -f "$f" ]] || f="$ROOT/jobs.json"; cat "$f" ;;',
       '*) k=${${3#*check-runs/}%%/*}; f="$ROOT/annotations-$k.json"; [[ -f "$f" ]] || f="$ROOT/annotations.json"; cat "$f" ;; esac; }',
@@ -397,6 +400,185 @@ describe('deploy-watch.sh read_deploy', () => {
         state: 'failure',
         run: ref('Desk image').url,
         failed: [ref('Desk image')]
+      });
+    });
+  });
+
+  describe('a failed image build superseded on main', () => {
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+    const recheck = (over: Record<string, unknown> = {}) => ({
+      ...merged,
+      deploy: {
+        state: 'failure',
+        run: ref('Desk image').url,
+        at: ago(3_600_000)
+      },
+      ...over
+    });
+    const laterUrl = 'https://github.com/codeware-sthlm/cdwr/actions/runs/401';
+    const laterRun = (head: string, over: Record<string, unknown> = {}) => ({
+      head_sha: head,
+      status: 'completed',
+      conclusion: 'success',
+      created_at: '2026-01-04T00:00:00Z',
+      html_url: laterUrl,
+      ...over
+    });
+    const desk = (runs: unknown[], total_count?: number) => ({
+      'builds-desk-image.yml.json': { total_count, workflow_runs: runs }
+    });
+    const failedDesk = [build('Desk image', 'failure')];
+
+    it('lists the later runs of the failed workflow on main since the merge', () => {
+      expect(cutFn('later_builds')).toContain(
+        'actions/workflows/$file/runs?branch=main&event=push&created=%3E%3D$merged&per_page=100'
+      );
+      run(merged, [newest], [], failedDesk);
+      expect(read('calls')).toContain(
+        `actions/workflows/desk-image.yml/runs?branch=main&event=push&created=%3E%3D${merged.mergedAt}&per_page=100`
+      );
+    });
+
+    it('recovers on a recheck once a later run on a descendant is green', () => {
+      const r = run(recheck(), [newest], [], failedDesk, {
+        contains: ['beef4561'],
+        files: desk([laterRun('beef4561')])
+      });
+      const deploy = JSON.parse(r.stdout);
+      expect(deploy).toMatchObject({
+        state: 'success',
+        run: newest.html_url,
+        failed: [],
+        pending: [],
+        recovered: 'failure',
+        superseded: [{ ...ref('Desk image'), by: 'beef456' }]
+      });
+      expect(deploy).not.toHaveProperty('via');
+    });
+
+    it('reads success on a first read too', () => {
+      const r = run(merged, [newest], [], failedDesk, {
+        contains: ['beef4561'],
+        files: desk([laterRun('beef4561')])
+      });
+      expect(JSON.parse(r.stdout)).toMatchObject({
+        state: 'success',
+        superseded: [{ ...ref('Desk image'), by: 'beef456' }]
+      });
+    });
+
+    it('keeps the failure for a green run on a commit that does not contain it', () => {
+      const r = run(recheck(), [newest], [], failedDesk, {
+        files: desk([laterRun('aaa1111')])
+      });
+      const deploy = JSON.parse(r.stdout);
+      expect(deploy).toMatchObject({
+        state: 'failure',
+        failed: [ref('Desk image')]
+      });
+      expect(deploy).not.toHaveProperty('superseded');
+      expect(read('git-calls')).toContain('aaa1111');
+    });
+
+    it('reads unknown with by while the later run still goes past 3 hours', () => {
+      const r = run(
+        recheck({ mergedAt: ago(4 * 3_600_000) }),
+        [newest],
+        [],
+        failedDesk,
+        {
+          contains: ['beef4561'],
+          files: desk([
+            laterRun('beef4561', { status: 'in_progress', conclusion: null })
+          ])
+        }
+      );
+      expect(JSON.parse(r.stdout)).toMatchObject({
+        state: 'unknown',
+        failed: [],
+        pending: [{ name: 'Desk image', url: laterUrl, by: 'beef456' }]
+      });
+    });
+
+    it('prefers an older green run over a newer one still going', () => {
+      const r = run(recheck(), [newest], [], failedDesk, {
+        contains: ['beef4561', 'f00d7890'],
+        files: desk([
+          laterRun('beef4561'),
+          laterRun('f00d7890', {
+            status: 'in_progress',
+            conclusion: null,
+            created_at: '2026-01-05T00:00:00Z'
+          })
+        ])
+      });
+      expect(JSON.parse(r.stdout)).toMatchObject({
+        state: 'success',
+        superseded: [{ ...ref('Desk image'), by: 'beef456' }]
+      });
+    });
+
+    it('keeps the failure and notes a warn when the list cannot be read', () => {
+      writeFileSync(join(root, 'builds-fail'), '');
+      const r = run(recheck(), [newest], [], failedDesk, {
+        contains: ['beef4561']
+      });
+      expect(JSON.parse(r.stdout)).toMatchObject({ state: 'failure' });
+      expect(read('notes')).toContain(
+        'warn: watch: could not read the later desk-image.yml runs of cafe123 (COD-5)'
+      );
+    });
+
+    it('keeps the failure past one page of runs', () => {
+      const r = run(recheck(), [newest], [], failedDesk, {
+        contains: ['beef4561'],
+        files: desk([laterRun('beef4561')], 101)
+      });
+      expect(JSON.parse(r.stdout)).toMatchObject({ state: 'failure' });
+      expect(read('notes')).toContain(
+        'warn: watch: more than 100 desk-image.yml runs since cafe123 (COD-5), not read'
+      );
+    });
+
+    it('keeps the failure when a run head is not fetched', () => {
+      const r = run(recheck(), [newest], [], failedDesk, {
+        contains: ['beef4561'],
+        unknown: ['f00d7890'],
+        files: desk([
+          laterRun('beef4561'),
+          laterRun('f00d7890', { created_at: '2026-01-05T00:00:00Z' })
+        ])
+      });
+      expect(JSON.parse(r.stdout)).toMatchObject({ state: 'failure' });
+      expect(read('notes')).toContain(
+        'warn: watch: could not tell whether f00d7890 contains cafe123 (COD-5)'
+      );
+    });
+
+    it('passes over a run on the merge commit itself', () => {
+      const r = run(recheck(), [newest], [], failedDesk, {
+        files: desk([laterRun('cafe123')])
+      });
+      expect(JSON.parse(r.stdout)).toMatchObject({ state: 'failure' });
+      expect(read('git-calls')).not.toContain('cafe123 cafe123');
+    });
+
+    it('never lists later builds when no image build failed', () => {
+      run(merged, [newest], [], [build('Desk image', 'success')]);
+      expect(read('calls')).not.toContain('actions/workflows/');
+    });
+
+    it('leaves a failed Fly Deployment failed', () => {
+      const r = run(
+        recheck(),
+        [{ ...newest, conclusion: 'failure' }],
+        [],
+        failedDesk,
+        { contains: ['beef4561'], files: desk([laterRun('beef4561')]) }
+      );
+      expect(JSON.parse(r.stdout)).toMatchObject({
+        state: 'failure',
+        failed: [{ name: 'Fly Deployment', url: newest.html_url }]
       });
     });
   });

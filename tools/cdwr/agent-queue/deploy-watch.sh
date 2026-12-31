@@ -17,11 +17,13 @@ deploy_warn() {
 # deploy_of <sha> <mergedAt> <id> [builds]: the production deploy of one commit, from its Fly
 # Deployment push runs and the annotations of the newest run's jobs, with its image builds unless
 # builds is false. Prints { state, run, failed, pending, settled } (settled: the newest run is
-# completed), or nothing after a warn when a read failed. The runs reach jq cut to the push runs and
-# the fields the checks read: a full list of 100 runs passes the 128 KiB a single argument may hold
+# completed), plus superseded when a failed image build was superseded by a later green run of its
+# workflow (later_builds), or nothing after a warn when a read failed. The runs reach jq cut to the
+# push runs and the fields the checks read: a full list of 100 runs passes the 128 KiB a single
+# argument may hold
 deploy_of() {
   setopt local_options no_err_exit
-  local sha="$1" merged="$2" id="$3" builds="${4:-true}" runs allruns newest rid jobs job notes="$HOME_DIR/watch-notes.jsonl" state
+  local sha="$1" merged="$2" id="$3" builds="${4:-true}" runs allruns newest rid jobs job notes="$HOME_DIR/watch-notes.jsonl" state paths later='{}'
   allruns="$(gh_read gh api "repos/codeware-sthlm/cdwr/actions/runs?head_sha=$sha&per_page=100" 2>/dev/null)" ||
     { note "warn: watch: could not read the workflow runs of $sha ($id)"; deploy_warn "$id"; return 1; }
   # Only push runs: a manual dispatch may deploy a preview, one app or one tenant, and the runs list
@@ -32,6 +34,15 @@ deploy_of() {
     <<<"$allruns" 2>/dev/null)" &&
     newest="$(jq -c '[.workflow_runs[]?] | sort_by(.created_at // "") | last' <<<"$runs" 2>/dev/null)" ||
     { note "warn: watch: unreadable workflow runs for $sha ($id)"; deploy_warn "$id"; return 1; }
+  # A failed image build may be superseded by a later green run of its workflow on main that contains
+  # the commit (later_builds); a later deploy's own reading (builds false) never looks
+  if [[ "$builds" == true ]]; then
+    paths="$(watch -nc --argjson all "$allruns" 'include "watch"; include "guard"; failed_build_paths($all)' 2>/dev/null)"
+    if [[ -n "$paths" && "$paths" != "[]" ]]; then
+      later="$(later_builds "$sha" "$merged" "$id" "$paths")"
+      [[ -n "$later" ]] || later='{}'
+    fi
+  fi
   : > "$notes"
   # A cancelled run's annotations tell a timeout from a newer merge's cancel
   if [[ "$(jq -r '.status == "completed" and (.conclusion | IN("success", "cancelled"))' <<<"$newest")" == true ]]; then
@@ -44,18 +55,57 @@ deploy_of() {
     done
   fi
   state="$(watch -nc --argjson runs "$runs" --argjson all "$allruns" --argjson newest "$newest" --slurpfile notes "$notes" --arg merged "$merged" \
-    --argjson builds "$builds" --argjson now "$(date +%s)" 'include "watch"; include "guard";
+    --argjson builds "$builds" --argjson later "$later" --argjson now "$(date +%s)" 'include "watch"; include "guard";
     (if $merged == "" then null else $merged end) as $m
     | deploy_state($runs; ($notes | add // []); $m; $now) as $d
-    | builds_state({workflow_runs: (if $builds then [ ($all.workflow_runs // [])[] | select(.event == "push") ] else [] end)}) as $b
+    | builds_state({workflow_runs: (if $builds then [ ($all.workflow_runs // [])[] | select(.event == "push") ] else [] end)}; $later) as $b
     | merge_state($d; $b; $m; $now) as $s
     | ($newest.html_url // null) as $dr
     | ((if $d == "failure" then [{name: "Fly Deployment", url: $dr}] else [] end) + $b.failed) as $failed
     | { state: $s, run: (if $s == "failure" then ($failed[0].url // $dr) else $dr end),
-        failed: $failed, pending: $b.pending, settled: (($newest.status // "completed") == "completed") }')"
+        failed: $failed, pending: $b.pending, settled: (($newest.status // "completed") == "completed") }
+      + (if $b.superseded then {superseded: $b.superseded} else {} end)')"
   rm -f "$notes"
   [[ -n "$state" ]] || { note "warn: watch: deploy_state failed for $sha ($id)$(watch_err)"; deploy_warn "$id"; return 1; }
   print -r -- "$state"
+}
+# later_builds <sha> <mergedAt> <id> <paths json>: for the image builds that failed on a merge commit
+# (their workflow paths), the later push run of each workflow on main that contains the commit, so
+# watch.jq builds_state can count the failure superseded: the image of a later commit holds this
+# code too. Re-running the failed run rebuilds the old commit, so after a fix on main nothing else
+# clears it. Prints { <path>: { state, sha, url } } with the newest green run (state success), else
+# the newest still running (pending); a workflow without one is left out. A failed list read, a list
+# past one page or a head it can't tell about is a note, and that workflow is left out: the failure
+# stands
+later_builds() {
+  setopt local_options no_err_exit
+  local sha="$1" merged="$2" id="$3" paths="$4" out='{}' p file list line head found rc
+  [[ -n "$merged" ]] || { print -r -- "$out"; return 0; }
+  for p in ${(f)"$(jq -r '.[]?' <<<"$paths" 2>/dev/null)"}; do
+    file="${p:t}"
+    # created takes `>=` and an ISO date-time; `>=` is URL-encoded
+    list="$(gh_read gh api "repos/codeware-sthlm/cdwr/actions/workflows/$file/runs?branch=main&event=push&created=%3E%3D$merged&per_page=100" 2>/dev/null)" ||
+      { note "warn: watch: could not read the later $file runs of $sha ($id)"; continue; }
+    (( $(jq -r '.total_count // 0' <<<"$list" 2>/dev/null || print 0) <= 100 )) ||
+      { note "warn: watch: more than 100 $file runs since $sha ($id), not read"; continue; }
+    found=""
+    # Newest first, green or still running only: the first green run that contains the commit wins,
+    # else the first running one
+    for line in ${(f)"$(jq -c '[.workflow_runs[]? | select(.head_sha) | select(.status != "completed" or .conclusion == "success")]
+      | sort_by(.created_at // "") | reverse | .[]
+      | {state: (if .status == "completed" then "success" else "pending" end), sha: .head_sha, url: .html_url}' <<<"$list" 2>/dev/null)"}; do
+      head="$(jq -r '.sha' <<<"$line")"
+      [[ "$head" == "$sha" ]] && continue
+      # 1 is not an ancestor; anything else (a head not fetched yet) leaves the workflow out
+      rc=0; git -C "$REPO" merge-base --is-ancestor "$sha" "$head" 2>/dev/null || rc=$?
+      (( rc == 1 )) && continue
+      (( rc == 0 )) || { note "warn: watch: could not tell whether $head contains $sha ($id)"; found=""; break; }
+      if [[ "$(jq -r '.state' <<<"$line")" == success ]]; then found="$line"; break; fi
+      [[ -n "$found" ]] || found="$line"
+    done
+    [[ -n "$found" ]] && out="$(jq -c --arg p "$p" --argjson r "$found" '.[$p] = $r' <<<"$out")"
+  done
+  print -r -- "$out"
 }
 # later_deploy <sha> <mergedAt> <id>: for a merge commit whose own deploy is not success, the later
 # successful push deploy on main that contains it. Pre-deploy picks its apps from the last successful
@@ -96,7 +146,9 @@ later_deploy() {
 # (derived from the one list of its runs; GitHub gives each run its newest attempt) and, once the
 # newest one succeeded, the annotations of its jobs, and the image builds (`*-image.yml`) among the
 # push runs. Prints { state, run, at, failed, pending } from watch.jq
-# deploy_state, builds_state and merge_state; failed and pending are [{ name, url }]. A re-read adds
+# deploy_state, builds_state and merge_state; failed and pending are [{ name, url }], with `by` on
+# a pending entry and a superseded [{ name, url, by }] when a later run of a failed image build's
+# workflow on main contains the merge commit (later_builds), on every read. A re-read adds
 # checkedAt, and recovered (the state it had) once it reads success; while a re-run still goes it
 # prints the settled deploy with only checkedAt stamped. Prints nothing when there is nothing to
 # read or a read failed: the deploy stays as it was, with one warn.
