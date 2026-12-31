@@ -12390,6 +12390,112 @@ describe('deploy after a self-merge', () => {
         pending: []
       });
     });
+
+    describe('with later runs on main', () => {
+      const DESK = '.github/workflows/desk-image.yml';
+      const later = (runs: BuildRun[], l: Record<string, unknown>) =>
+        run(
+          `builds_state(${JSON.stringify({ workflow_runs: runs })}; ${JSON.stringify(l)})`
+        );
+      const green = {
+        state: 'success',
+        sha: 'beef4561234',
+        url: 'https://x/runs/later'
+      };
+
+      it('counts a failed run superseded by a later green run', () => {
+        const b = later([wf('Desk image', 'failure')], { [DESK]: green });
+        expect(b).toEqual({
+          state: 'success',
+          failed: [],
+          pending: [],
+          superseded: [{ ...ref('Desk image'), by: 'beef456' }]
+        });
+        expect(
+          run(`merge_state("success"; ${JSON.stringify(b)}; null; ${NOW})`)
+        ).toBe('success');
+      });
+
+      it('turns a failed run pending while a later run still goes, with by and its url', () => {
+        const b = later([wf('Desk image', 'failure')], {
+          [DESK]: { ...green, state: 'pending' }
+        });
+        expect(b).toEqual({
+          state: 'pending',
+          failed: [],
+          pending: [
+            { name: 'Desk image', url: 'https://x/runs/later', by: 'beef456' }
+          ]
+        });
+        expect(
+          run(
+            `merge_state("success"; ${JSON.stringify(b)}; ${JSON.stringify(iso(4 * HOUR))}; ${NOW})`
+          )
+        ).toBe('unknown');
+      });
+
+      it('keeps the failure with no later entry, or one that is neither green nor running', () => {
+        expect(later([wf('Desk image', 'failure')], {})).toEqual({
+          state: 'failure',
+          failed: [ref('Desk image')],
+          pending: []
+        });
+        expect(
+          later([wf('Desk image', 'failure')], {
+            [DESK]: { ...green, state: 'failure' }
+          }).state
+        ).toBe('failure');
+      });
+
+      it('does not let one superseded workflow hide another one’s failure', () => {
+        expect(
+          later(
+            [wf('Desk image', 'failure'), wf('Agent host image', 'failure')],
+            {
+              [DESK]: green
+            }
+          )
+        ).toEqual({
+          state: 'failure',
+          failed: [ref('Agent host image')],
+          pending: [],
+          superseded: [{ ...ref('Desk image'), by: 'beef456' }]
+        });
+      });
+
+      it('never touches a successful or running run', () => {
+        expect(later([wf('Desk image', null)], { [DESK]: green })).toEqual({
+          state: 'pending',
+          failed: [],
+          pending: [ref('Desk image')]
+        });
+      });
+    });
+  });
+
+  describe('failed_build_paths', () => {
+    it('lists the paths of the failed image builds only, once each', () => {
+      const r = (name: string, conclusion: string | null) => ({
+        name,
+        path: `.github/workflows/${name}.yml`,
+        status: conclusion === null ? 'in_progress' : 'completed',
+        conclusion,
+        created_at: iso(HOUR)
+      });
+      expect(
+        run(
+          `failed_build_paths(${JSON.stringify({
+            workflow_runs: [
+              r('desk-image', 'failure'),
+              r('docs-image', 'success'),
+              r('agent-host-image', null),
+              r('ci', 'failure'),
+              r('lint-image', 'cancelled')
+            ]
+          })})`
+        )
+      ).toEqual(['.github/workflows/desk-image.yml']);
+    });
   });
 
   describe('merge_state', () => {
@@ -13037,6 +13143,23 @@ describe('deploy after a self-merge', () => {
           }
         })[0].what
       ).toBe('COD-1 merged on its own and its Desk image run never settled');
+    });
+
+    it('says a superseded run is still going and to wait for it', () => {
+      const g = gaps({
+        deploy: {
+          state: 'unknown',
+          pending: [
+            { name: 'Desk image', url: 'https://x/runs/later', by: 'beef456' }
+          ]
+        }
+      })[0];
+      expect(g.what).toBe(
+        'COD-1 merged on its own and its Desk image run failed, superseded by beef456, still running'
+      );
+      expect(g.fix).toBe(
+        'Wait for the Desk image run (https://x/runs/later) on beef456, which contains abcdef0: the hold clears once it is green. If it fails, fix it, then clear agent:review from COD-1'
+      );
     });
 
     it('keeps the deploy wording for a skipped deploy and an unknown one with nothing pending', () => {
