@@ -701,7 +701,7 @@ RERUN_ANSWERS="$HOME_DIR/rerun-answers"
 apply_commands() {
   telemetry_on || return 0
   setopt local_options no_err_exit
-  local host rows line id kind actor at ticket pr args value verdict why change effect body acked stamp now target ranat level mute rc
+  local host rows line id kind actor at ticket pr args value verdict why change effect body acked stamp now target ranat level mute rc background work
   host="$(telemetry_host)"
   # A drop or done waits for drop_pass, an idea decision for idea_pass, ready for ready_pass, dismiss-batch
   # for dismiss_pass, sentry-dismiss for sentry_dismiss_pass, a refinement accept for refine_pass and a
@@ -749,13 +749,12 @@ apply_commands() {
           if [[ "$value" == <-> ]] && (( value >= 1 && value <= 20 )); then
             effect=limit change="PR limit set to $value from the desk ($actor)"
           else verdict=refused why="bad value"; fi ;;
-        cap)
-          if [[ "$value" == <->(|.<->) ]] && (( value <= 500 )); then
-            effect=implement-cap change="implement cap set to \$$value from the desk ($actor)"
-          else verdict=refused why="bad value"; fi ;;
-        chat-cap)
-          if [[ "$value" == <->(|.<->) ]] && (( value <= 500 )); then
-            effect=chat-cap change="chat cap set to \$$value from the desk ($actor)"
+        cap|chat-cap) verdict=refused why="retired: the plan's windows hold launches now" ;;
+        plan-hold)
+          background="$(jq -r '.background // ""' <<<"$args" 2>/dev/null)"
+          work="$(jq -r '.work // ""' <<<"$args" 2>/dev/null)"
+          if [[ "$background" == <-> && "$work" == <-> ]] && (( background >= 10 && work <= 100 && background <= work )); then
+            effect=plan-hold change="plan hold set to background $background%, work $work% from the desk ($actor)"
           else verdict=refused why="bad value"; fi ;;
         notify)
           level="$(jq -r '.level // ""' <<<"$args" 2>/dev/null)"
@@ -806,8 +805,10 @@ apply_commands() {
       pause) : > "$HOME_DIR/paused" ;;
       resume) rm -f "$HOME_DIR/paused" ;;
       review) : > "$HOME_DIR/review-requested" ;;
-      limit|implement-cap|chat-cap)
+      limit)
         print -r -- "$value" > "$HOME_DIR/$effect.tmp" && mv "$HOME_DIR/$effect.tmp" "$HOME_DIR/$effect" ;;
+      plan-hold)
+        jq -nc --argjson b "$background" --argjson w "$work" '{background:$b,work:$w}' > "$HOME_DIR/plan-hold.json.tmp" && mv "$HOME_DIR/plan-hold.json.tmp" "$HOME_DIR/plan-hold.json" ;;
       notify)
         print -r -- "$level" > "$HOME_DIR/notify-level.tmp" && mv "$HOME_DIR/notify-level.tmp" "$HOME_DIR/notify-level" &&
           if [[ -n "$mute" ]]; then

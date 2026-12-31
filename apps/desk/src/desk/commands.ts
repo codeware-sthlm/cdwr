@@ -42,7 +42,8 @@ export type CommandKind =
   | 'chat-edit'
   | 'chat-cap'
   | 'apply-retry'
-  | 'command-dismiss';
+  | 'command-dismiss'
+  | 'plan-hold';
 
 /**
  * The kinds a refused command's Resend may send again: the scheduler re-checks each one when it applies it, so
@@ -66,6 +67,7 @@ export type PlatformCommandKind = 'restart' | 'rollback' | 'gate';
 /** The kinds behind a control; snooze, wake, copilot, merge, rerun, dismiss, gap-dismiss, gap-restore, drop, done, triage, idea-accept, idea-decline, sentry-dismiss and refine-accept belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file and chat-edit file a chat thread's draft and apply its ticket edit, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
+  | 'plan-hold'
   | 'seen'
   | 'chat-file'
   | 'chat-edit'

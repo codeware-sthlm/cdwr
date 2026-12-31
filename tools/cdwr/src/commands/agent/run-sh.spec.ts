@@ -11785,37 +11785,50 @@ describe('run.sh apply_commands', () => {
     }
   });
 
-  it('sets the implement cap up to 500 and refuses the rest', () => {
-    const zero = apply([{ id: 1, kind: 'cap', value: 0 }]);
-    expect(file('implement-cap')).toBe('0');
-    expect(statuses(zero)).toEqual([['applied', null]]);
-
-    const frac = apply([{ id: 1, kind: 'cap', value: 25.5 }]);
-    expect(file('implement-cap')).toBe('25.5');
-    expect(changes(frac)).toEqual([
-      'implement cap set to $25.5 from the desk (mac)'
-    ]);
-
-    const big = apply([{ id: 1, kind: 'cap', value: 501 }]);
-    expect(statuses(big)).toEqual([['refused', 'bad value']]);
-    expect(file('implement-cap')).toBe('25.5');
+  it('refuses the retired cap and chat-cap commands and writes nothing', () => {
+    for (const kind of ['cap', 'chat-cap']) {
+      const r = apply([{ id: 1, kind, value: 5 }]);
+      expect(statuses(r)).toEqual([
+        ['refused', "retired: the plan's windows hold launches now"]
+      ]);
+      expect(changes(r)).toEqual([
+        `${kind} refused from the desk (mac): retired: the plan's windows hold launches now`
+      ]);
+      expect(file('implement-cap')).toBeNull();
+      expect(file('chat-cap')).toBeNull();
+    }
   });
 
-  it('sets the chat cap up to 500 and refuses the rest', () => {
-    const zero = apply([{ id: 1, kind: 'chat-cap', value: 0 }]);
-    expect(file('chat-cap')).toBe('0');
-    expect(statuses(zero)).toEqual([['applied', null]]);
-
-    const frac = apply([{ id: 1, kind: 'chat-cap', value: 25.5 }]);
-    expect(file('chat-cap')).toBe('25.5');
-    expect(changes(frac)).toEqual([
-      'chat cap set to $25.5 from the desk (mac)'
+  it('sets the plan hold and refuses bad thresholds', () => {
+    const ok = apply([
+      { id: 1, kind: 'plan-hold', args: { background: 80, work: 95 } }
+    ]);
+    expect(statuses(ok)).toEqual([['applied', null]]);
+    expect(JSON.parse(file('plan-hold.json') ?? '')).toEqual({
+      background: 80,
+      work: 95
+    });
+    expect(changes(ok)).toEqual([
+      'plan hold set to background 80%, work 95% from the desk (mac)'
     ]);
 
-    const big = apply([{ id: 1, kind: 'chat-cap', value: 501 }]);
-    expect(statuses(big)).toEqual([['refused', 'bad value']]);
-    expect(file('chat-cap')).toBe('25.5');
-    expect(file('implement-cap')).toBeNull();
+    for (const args of [
+      { background: 96, work: 95 },
+      { background: 9, work: 95 },
+      { background: 80, work: 101 },
+      { background: 80 },
+      { background: 80.5, work: 95 }
+    ]) {
+      const r = apply([{ id: 1, kind: 'plan-hold', args }]);
+      expect(statuses(r)).toEqual([['refused', 'bad value']]);
+      expect(changes(r)).toEqual([
+        'plan-hold refused from the desk (mac): bad value'
+      ]);
+      expect(JSON.parse(file('plan-hold.json') ?? '')).toEqual({
+        background: 80,
+        work: 95
+      });
+    }
   });
 
   it('refuses a command 3 hours old and applies nothing', () => {
