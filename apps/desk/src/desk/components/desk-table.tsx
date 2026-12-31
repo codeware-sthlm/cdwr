@@ -1,9 +1,10 @@
 import {
   TableCell,
-  TableHead
+  TableHead,
+  TableRow
 } from '@codeware/shared/ui/shadcn/components/table';
 import { cn } from '@codeware/shared/util/ui';
-import type { ReactNode, TdHTMLAttributes } from 'react';
+import type { KeyboardEvent, ReactNode, TdHTMLAttributes } from 'react';
 
 import { HIDE_BELOW, type HideBelow } from './hide-below';
 
@@ -55,3 +56,42 @@ export function cells<R>(cols: readonly DeskColumn<R>[], row: R) {
     </TableCell>
   ));
 }
+
+/** A row that opens its pane on a click, Enter or Space */
+export const OpenRow = ({
+  id,
+  rowId = `agent-row-${id}`,
+  selected,
+  onSelect,
+  data,
+  children
+}: {
+  id: string;
+  /** The row's DOM id, which the pane gives focus back to; the Agent page's by default */
+  rowId?: string;
+  selected: boolean;
+  onSelect: (id: string) => void;
+  data: Record<string, string>;
+  children: ReactNode;
+}) => {
+  const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
+    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      onSelect(id);
+    }
+  };
+  return (
+    <TableRow
+      id={rowId}
+      tabIndex={0}
+      className="cursor-pointer"
+      data-state={selected ? 'selected' : undefined}
+      aria-current={selected ? 'true' : undefined}
+      onClick={() => onSelect(id)}
+      onKeyDown={key}
+      {...data}
+    >
+      {children}
+    </TableRow>
+  );
+};

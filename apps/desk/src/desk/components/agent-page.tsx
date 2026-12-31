@@ -11,7 +11,7 @@ import { Tabs, TabsTrigger } from '@codeware/shared/ui/shadcn/components/tabs';
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
 import { Bot } from 'lucide-react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { NONE, elapsed } from '../format';
 import type { Model } from '../model';
@@ -38,6 +38,7 @@ import {
 } from './agent-tabs';
 import { CpuDay, EffortMeter, PrsMeter, percent } from './capacity';
 import { CmdButton, ControlStatus } from './controls';
+import { OpenRow } from './desk-table';
 import { PageColumn, PaneList, PaneRow } from './detail-pane';
 import { EffortBody, ShippedBody } from './effort-tabs';
 import { FlowBody } from './flow-tab';
@@ -114,42 +115,6 @@ export const AgentHeader = ({
         ) : null}
       </div>
     </Card>
-  );
-};
-
-/** A row that opens its pane on a click, Enter or Space */
-const OpenRow = ({
-  id,
-  selected,
-  onSelect,
-  data,
-  children
-}: {
-  id: string;
-  selected: boolean;
-  onSelect: (id: string) => void;
-  data: Record<string, string>;
-  children: ReactNode;
-}) => {
-  const key = (e: KeyboardEvent<HTMLTableRowElement>) => {
-    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-      e.preventDefault();
-      onSelect(id);
-    }
-  };
-  return (
-    <TableRow
-      id={`agent-row-${id}`}
-      tabIndex={0}
-      className="cursor-pointer"
-      data-state={selected ? 'selected' : undefined}
-      aria-current={selected ? 'true' : undefined}
-      onClick={() => onSelect(id)}
-      onKeyDown={key}
-      {...data}
-    >
-      {children}
-    </TableRow>
   );
 };
 
@@ -288,7 +253,7 @@ const TabBody = ({
     case 'session':
       return (
         <BodyCard>
-          <SessionBody m={m} state={state} now={now} />
+          <SessionBody m={m} state={state} now={now} onTicket={flow.onTicket} />
         </BodyCard>
       );
     case 'runs': {
