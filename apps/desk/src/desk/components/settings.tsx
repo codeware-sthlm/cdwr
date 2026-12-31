@@ -172,7 +172,7 @@ const ConnectionForm = ({
   };
 
   return (
-    <form className="settings grid gap-[14px]" noValidate onSubmit={submit}>
+    <form className="settings grid gap-3.5" noValidate onSubmit={submit}>
       <Note className="settings-note">
         Create a personal API key in Linear (Settings → Account → Security &
         access). Give it write scope (or issues:create) to use Label
@@ -192,7 +192,7 @@ const ConnectionForm = ({
         const id = `settings-${field}`;
         return (
           <Field key={field} className="gap-1" data-invalid={Boolean(issue)}>
-            <FieldLabel htmlFor={id} className="text-[0.8rem] font-semibold">
+            <FieldLabel htmlFor={id} className="font-semibold">
               {label}
             </FieldLabel>
             <Input
@@ -220,7 +220,7 @@ const ConnectionForm = ({
           </Field>
         );
       })}
-      <div className="settings-actions flex gap-[10px]">
+      <div className="settings-actions flex gap-2.5">
         <Button type="submit" disabled={busy}>
           Save
         </Button>

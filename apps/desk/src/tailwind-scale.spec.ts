@@ -8,12 +8,8 @@ import {
 } from '@codeware/shared/util/testing/tailwind-scale';
 import { describe, expect, it } from 'vitest';
 
-// A value the scale lacks is added to the theme in styles.css and used by its name. The exceptions
-// are old views not yet rebuilt, with the number of arbitrary values each still holds.
-scaleSpec(import.meta.dirname, {
-  'desk/components/settings.tsx': 3,
-  'desk/components/sheet.tsx': 22
-});
+// A value the scale lacks is added to the theme in styles.css and used by its name
+scaleSpec(import.meta.dirname);
 
 const ROOT = import.meta.dirname;
 
