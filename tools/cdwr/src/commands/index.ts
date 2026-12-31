@@ -466,6 +466,12 @@ export const ENTRIES: Entry[] = [
     load: () => import('./agent/supabase-migrate').then((m) => m.default)
   },
   {
+    path: ['agent', 'supabase-function'],
+    summary: 'Deploy an agent-queue edge function from the checkout',
+    danger: 'mutate',
+    load: () => import('./agent/supabase-function').then((m) => m.default)
+  },
+  {
     path: ['agent', 'rotate', 'fly'],
     summary: 'New Fly tokens for the agent host, the old ones revoked',
     danger: 'destructive',

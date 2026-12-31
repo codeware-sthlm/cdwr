@@ -845,6 +845,19 @@ export const CATALOG: readonly CatalogEntry[] = [
   {
     project: 'agent-host',
     path: '/agent-queue',
+    key: 'DESK_SUPABASE_ACCESS_TOKEN',
+    kind: 'token',
+    purpose:
+      "Supabase scoped access token (edge_functions_write, edge_functions_read) for the apply list's function deploys",
+    rotation: {
+      manual:
+        'Create a new scoped token in the Supabase dashboard (edge_functions_write, edge_functions_read), store it as DESK_SUPABASE_ACCESS_TOKEN and revoke the old one'
+    },
+    expiry: { source: 'unknown' }
+  },
+  {
+    project: 'agent-host',
+    path: '/agent-queue',
     key: 'FLY_API_TOKEN',
     kind: 'token',
     purpose: 'Read-only Fly org token for platform reads',
