@@ -3362,10 +3362,14 @@ attended() {
   local guards limited_until
   # When the plan's session limit lifts (`07:10 UTC`), or empty with no hold in force
   limited_until="$(limit_held || true)"
+  # Why the usage hold waits (lib.sh usage_hold), or empty when this launch may go
+  local usage_reason
+  usage_reason="$(usage_hold implement || true)"
   guards="$(jq -nc --argjson session "$session" --argjson locked "$locked" --argjson spent "$spent" \
-    --argjson cap "$cap" --argjson last "$last" --arg limited "$limited_until" \
+    --argjson cap "$cap" --argjson last "$last" --arg limited "$limited_until" --arg held "$usage_reason" \
     '{session: $session, locked: $locked, spent: $spent, cap: $cap, last: $last,
-      limitedUntil: (if $limited == "" then null else $limited end)}')"
+      limitedUntil: (if $limited == "" then null else $limited end),
+      usageHold: (if $held == "" then null else $held end)}')"
   decision="$(watch -c --argjson g "$guards" 'include "watch"; include "guard"; launch($g)' <<<"$verdict" 2>/dev/null)" ||
     { local why="watch.jq failed$(watch_err)"; note "warn: launch: $why"
       decision="$(jq -c --arg r "$why" '{action: "skip", reason: $r, key: null, pick: (if .verdict == "run" and .reason != "ready" then {ticket, reason, detail} else null end)}' <<<"$verdict")"; }
@@ -3619,6 +3623,7 @@ fi
 # A live /work-queue session holds only the ticket it claimed; a note, not a row, each tick
 hold="$(session_hold)"; [[ -n "$hold" ]] && { note "$hold"; exit 0; }
 if limit_at="$(limit_held)"; then note "skip: session limit, planning held until $limit_at"; exit 0; fi
+if usage_hold plan >/dev/null; then $USAGE_HOLD_NEW && note "skip: planning $USAGE_HOLD_REASON"; exit 0; fi
 linear_ok || exit 0
 cd "$REPO"
 to_main planning

@@ -1953,7 +1953,7 @@ def launch_waits($prev):
 # spent and cap (today's implement spend and the daily cap, USD; spent is null when the ledger
 # is unreadable), last ({ key, launches, stamp, ended } of the previous launch, or null: stamp is
 # the ticket's updatedAt at launch, ended is set by implement.sh when the launch counts), limitedUntil (when the plan's session limit lifts, `07:10 UTC`, or
-# null) }. Output: { action: launch|notify|skip, reason, key }, plus `last`,
+# null), usageHold (why the usage hold waits, or null). }. Output: { action: launch|notify|skip, reason, key }, plus `last`,
 # the state to store, only when the action is launch.
 def launch($guards):
   # Old callers pass a bare pick: a `run` verdict is the one runnable item
@@ -1991,6 +1991,9 @@ def launch($guards):
       # The plan's session limit: nothing starts before the reset (lib.sh limit_held)
       elif ($guards.limitedUntil | type) == "string"
         then { action: "notify", reason: "session limit, resets \($guards.limitedUntil)" }
+      # The usage hold (plan_hold over the plan's windows): usageHold is its reason, or null
+      elif ($guards.usageHold | type) == "string"
+        then { action: "notify", reason: "held: \($guards.usageHold)" }
       # No cap is no licence to spend: fail safe
       elif ($guards.cap | type) != "number" then { action: "notify", reason: "no daily implement cap set" }
       # run.sh passes null for a ledger it couldn't sum: fail closed, and say so

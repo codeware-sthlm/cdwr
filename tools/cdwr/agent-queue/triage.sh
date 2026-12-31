@@ -177,6 +177,8 @@ triage_run() {
   local -a want given done_lines all skipped
   want=(${(s:,:)ids})
   run_kind=triage
+  # Held by the plan's usage: nothing is stamped, the issues stay due for the next tick
+  if usage_hold triage >/dev/null; then $USAGE_HOLD_NEW && note "triage: $USAGE_HOLD_REASON"; return 0; fi
   linear_ok || { note "triage: no Linear tools"; return 0; }
   cd "$REPO"
   to_main triaging

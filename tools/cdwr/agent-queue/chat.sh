@@ -230,6 +230,15 @@ while :; do
     fi
   fi
 
+  # The plan's window at its threshold (lib.sh usage_hold): the message waits for the next answer
+  if why="$(usage_hold chat)"; then
+    say "The plan's usage window is at its threshold ($why), so I can't answer right now. It will be answered together with your next message." || true
+    turn_end "$newest" '{"error":"held"}' || true
+    note "held: ${THREAD[1,8]}: $why"
+    record held "$why"
+    break
+  fi
+
   cap="$(chat_cap)"
   # The check and the reservation under one host-wide lock: turns on other threads share the ledger
   if ! zsystem flock -t 10 -f ledger_fd "$LEDGER_LOCK" 2>/dev/null; then
