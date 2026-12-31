@@ -41,6 +41,7 @@ import {
   type Press,
   type RowButton,
   loopButtonsOf,
+  loopEmphasis,
   loopRowOf,
   loopSecondaryOf,
   rowButtons
@@ -51,7 +52,7 @@ import type { WaitRow } from '../view/waiting';
 
 import { CopyCommand, type OnCopy, TicketIds } from './copy-command';
 import { type DeskColumn, cells, heads } from './desk-table';
-import { ageOf } from './open-loops';
+import { LoopKindBadge, LoopText, ageOf } from './loop-row';
 import { PressButton, RowMenu } from './row-actions';
 import { Loading, Nothing } from './states';
 
@@ -68,8 +69,6 @@ type LoopCell = {
   button: RowButton | null;
   /** The quiet second button: Dismiss beside a refused command's Resend */
   secondary: RowButton | null;
-  /** Whether the button is drawn filled: merge, approve or rerun */
-  emphasis: boolean;
   /** The row's other actions behind its ⋯, from the Needs you row it came from */
   menu: readonly MenuItem[];
   /** What a menu item was refused, or a snooze refusal */
@@ -263,18 +262,11 @@ export const LoopsTab = ({
         : null;
     // A hand-off's Done or Drop first, else the Needs you row's own primary, Label included
     const button = buttonOf(loop) ?? buttons?.primary ?? null;
-    // Filled for the action that settles the row, as on Needs you; a hand-off's Done or Drop stays outlined
-    const emphasis =
-      (buttons?.emphasis ?? false) &&
-      button !== null &&
-      button.press.kind !== 'done' &&
-      button.press.kind !== 'drop';
     const secondary = secondaryOf(loop);
     return {
       loop,
       button,
       secondary,
-      emphasis,
       menu,
       note: [note, button?.note ?? '', secondary?.note ?? '']
         .filter(Boolean)
@@ -293,26 +285,18 @@ export const LoopsTab = ({
   };
   const columns: DeskColumn<LoopCell>[] = [
     {
-      key: 'ticket',
-      label: 'Ticket',
-      cellClassName: 'font-mono font-semibold',
-      cell: ({ loop }) => loop.ticket ?? NONE
-    },
-    {
       key: 'kind',
       label: 'Kind',
       hideBelow: 'sm',
-      cell: ({ loop }) => (
-        <Badge variant="muted">{LOOP_KIND_TEXT[loop.kind]}</Badge>
-      )
+      cell: ({ loop }) => <LoopKindBadge kind={loop.kind} />
     },
     {
-      key: 'why',
-      label: 'Why',
+      key: 'loop',
+      label: 'Loop',
       cellClassName: 'w-full max-w-0 min-w-32',
       cell: ({ loop, note, gap }) => (
-        <div className="grid min-w-0 gap-1">
-          <div className="truncate">{loop.why}</div>
+        <div className="grid min-w-0 grid-cols-1 gap-1">
+          <LoopText loop={loop} oneLine={loop.group === 'watching'} />
           {gap?.command || (gap && loop.ticket === null) ? (
             // The command and the ids are the row's own controls: a click on them does not open it
             <div
@@ -353,13 +337,13 @@ export const LoopsTab = ({
       // The buttons do not open the row
       cellProps: ({ button, menu }) =>
         button || menu.length ? { onClick: (e) => e.stopPropagation() } : {},
-      cell: ({ loop, button, secondary, emphasis, menu }) =>
+      cell: ({ loop, button, secondary, menu }) =>
         button || menu.length ? (
           <div className="flex items-center justify-end gap-1">
             {button ? (
               <PressButton
                 button={button}
-                primary={emphasis}
+                primary={loopEmphasis(loop, button)}
                 onPress={onPress}
               />
             ) : null}

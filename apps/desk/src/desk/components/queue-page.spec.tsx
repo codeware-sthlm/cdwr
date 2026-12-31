@@ -287,12 +287,20 @@ describe('QueuePage Loops', () => {
     group: 'waiting',
     ticket: 'COD-1',
     since: ago(1),
+    title: null,
     why: 'waits on you',
+    detail: null,
     action: null,
     ...over
   });
   const LOOPS = [
-    loop({ id: 'plan:COD-1', since: ago(2), why: 'asks a plan' }),
+    loop({
+      id: 'plan:COD-1',
+      since: ago(2),
+      title: 'The desk chat proposes ticket edits as cards',
+      why: 'asks a plan',
+      detail: '4 steps'
+    }),
     loop({
       id: 'deploy:nuc:agent',
       kind: 'deploy-failed',
@@ -320,7 +328,7 @@ describe('QueuePage Loops', () => {
     fireEvent.click(screen.getByRole('option', { name: option }));
   };
 
-  it('lists a loop per row, broken first, with kind, why and since', () => {
+  it('lists a loop per row, broken first, with kind, title, detail and since', () => {
     const { container } = mount(desk('loops'), null, undefined, LOOPS);
     expect(shown(container)).toEqual([
       'deploy:nuc:agent',
@@ -329,14 +337,17 @@ describe('QueuePage Loops', () => {
     ]);
     expect(
       [...container.querySelectorAll('thead th')].map((h) => h.textContent)
-    ).toEqual(['Ticket', 'Kind', 'Why', 'Since', 'Action']);
+    ).toEqual(['Kind', 'Loop', 'Since', 'Action']);
     const cells = [
       ...(container.querySelector<HTMLTableRowElement>(
         'tr[data-loop="plan:COD-1"]'
       )?.cells ?? [])
     ].map((c) => c.textContent);
-    expect(cells.slice(0, 3)).toEqual(['COD-1', 'Plan', 'asks a plan']);
-    expect(cells[3]).not.toBe('');
+    expect(cells.slice(0, 2)).toEqual([
+      'Plan',
+      'COD-1 · The desk chat proposes ticket edits as cards4 steps'
+    ]);
+    expect(cells[2]).not.toBe('');
     expect(screen.getByRole('tab', { name: /Loops/ }).textContent).toBe(
       'Loops3'
     );
@@ -411,13 +422,13 @@ describe('QueuePage Loops', () => {
     expect(
       container.querySelector('tr[data-loop="label:COD-6"] [data-press]')
     ).not.toBeNull();
-    // Merge is filled, as on Needs you; Label stays outlined
+    // The button that moves the loop is filled: Merge, Label
     const filled = (loop: string) =>
       container
         .querySelector(`tr[data-loop="${loop}"] [data-press]`)
         ?.classList.contains('bg-primary');
     expect(filled('review:COD-3')).toBe(true);
-    expect(filled('label:COD-6')).toBe(false);
+    expect(filled('label:COD-6')).toBe(true);
   });
 
   it('lists a snoozed row apart, with its Wake', () => {

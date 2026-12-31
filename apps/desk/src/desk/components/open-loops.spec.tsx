@@ -29,7 +29,9 @@ const loop = (
 ): Loop => ({
   ticket: 'COD-1',
   since: null,
+  title: null,
   why: 'because',
+  detail: null,
   action: null,
   ...over
 });

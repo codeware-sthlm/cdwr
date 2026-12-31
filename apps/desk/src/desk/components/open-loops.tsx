@@ -5,15 +5,14 @@ import {
   ToggleGroup,
   ToggleGroupItem
 } from '@codeware/shared/ui/shadcn/components/toggle-group';
-import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cva } from 'class-variance-authority';
 import { useState } from 'react';
 
 import type { SitesTab } from '../state';
-import { LOOP_KIND_TEXT, type Loop, type LoopGroup } from '../view/loops';
+import type { Loop, LoopGroup } from '../view/loops';
 import type { Press, RowButton } from '../view/needs-buttons';
 
-import { PressButton } from './row-actions';
+import { LoopButtons, LoopRow } from './loop-row';
 import { Nothing } from './states';
 
 const GROUPS: readonly LoopGroup[] = ['broken', 'waiting', 'watching'];
@@ -42,29 +41,6 @@ const groupHeader = cva('flex items-baseline gap-2 px-4 pt-3 pb-1 text-xs', {
   }
 });
 
-const rowStyle = cva(
-  'relative flex items-center gap-3 border-t px-4 hover:bg-muted/50',
-  {
-    variants: {
-      group: {
-        broken: 'py-2.5',
-        waiting: 'py-2.5',
-        watching: 'py-1.5 text-xs text-muted-foreground'
-      }
-    }
-  }
-);
-
-const kindBadge = cva('w-28 shrink-0 justify-start', {
-  variants: {
-    group: {
-      broken: 'border-bad/25 bg-bad/12 text-bad-text',
-      waiting: 'border-warn/25 bg-warn/12 text-warn-text',
-      watching: 'text-muted-foreground'
-    }
-  }
-});
-
 type Props = {
   loops: readonly Loop[];
   /** The button a loop's row carries, or null for a row that opens its ticket */
@@ -81,14 +57,8 @@ type Props = {
   onAll: () => void;
 };
 
-/** The age of a loop, from when it began; empty when the source does not say */
-export const ageOf = (since: string | null, now: Date): string => {
-  if (since === null) return '';
-  const at = Date.parse(since);
-  return Number.isNaN(at) ? '' : shortAge((now.getTime() - at) / 6e4);
-};
-
-const LoopRow = ({
+/** A loop's row with its button; the buttons sit above the row's link, and a refused press says why: the primary's note, else the second button's */
+const OpenRow = ({
   loop,
   button,
   secondary,
@@ -102,54 +72,28 @@ const LoopRow = ({
   now: Date;
   onPress: (press: Press) => void;
   onOpen: () => void;
-}) => {
-  const age = ageOf(loop.since, now);
-  return (
-    <li
-      className={rowStyle({ group: loop.group })}
-      data-loop={loop.id}
-      data-group={loop.group}
-    >
-      <Badge variant="muted" className={kindBadge({ group: loop.group })}>
-        {LOOP_KIND_TEXT[loop.kind]}
-      </Badge>
-      {/* The row's link covers the whole row; the command button sits above it */}
-      <button
-        type="button"
-        className="min-w-0 flex-1 truncate rounded-sm text-left text-sm after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        onClick={onOpen}
+}) => (
+  <LoopRow loop={loop} now={now} layout="wide" onOpen={onOpen}>
+    {button ? (
+      <div className="relative flex shrink-0 gap-2">
+        <LoopButtons
+          loop={loop}
+          button={button}
+          secondary={secondary}
+          onPress={onPress}
+        />
+      </div>
+    ) : null}
+    {button && (button.note ?? secondary?.note) ? (
+      <span
+        className="max-w-48 truncate text-xs text-muted-foreground"
+        data-note
       >
-        {loop.ticket ? (
-          <span className="font-mono font-semibold">{loop.ticket}</span>
-        ) : null}
-        {loop.ticket ? ' · ' : ''}
-        <span className="text-muted-foreground">{loop.why}</span>
-      </button>
-      {age ? (
-        <span className="font-mono text-xs text-muted-foreground" data-age>
-          {age}
-        </span>
-      ) : null}
-      {button ? (
-        <div className="relative flex shrink-0 gap-2">
-          <PressButton button={button} primary={false} onPress={onPress} />
-          {secondary ? (
-            <PressButton button={secondary} primary={false} onPress={onPress} />
-          ) : null}
-        </div>
-      ) : null}
-      {/* A refused press says why: the primary's note, else the second button's */}
-      {button && (button.note ?? secondary?.note) ? (
-        <span
-          className="max-w-48 truncate text-xs text-muted-foreground"
-          data-note
-        >
-          {button.note ?? secondary?.note}
-        </span>
-      ) : null}
-    </li>
-  );
-};
+        {button.note ?? secondary?.note}
+      </span>
+    ) : null}
+  </LoopRow>
+);
 
 /** The card of every loop still open, by group, each row with the one button that moves it */
 export const OpenLoops = ({
@@ -222,7 +166,7 @@ export const OpenLoops = ({
               </h3>
               <ul>
                 {rows.map((l) => (
-                  <LoopRow
+                  <OpenRow
                     key={l.id}
                     loop={l}
                     // A watching row is quiet: no button
