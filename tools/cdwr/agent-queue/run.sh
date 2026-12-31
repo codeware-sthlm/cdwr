@@ -702,9 +702,9 @@ apply_commands() {
   host="$(telemetry_host)"
   # A drop or done waits for drop_pass, an idea decision for idea_pass, ready for ready_pass, dismiss-batch
   # for dismiss_pass, sentry-dismiss for sentry_dismiss_pass, a refinement accept for refine_pass and a
-  # chat-file or chat-edit for chat_pass,
+  # chat-file or chat-edit for chat_pass, apply-retry for apply_retry_pass,
   # after the watch: Linear is not reachable yet here
-  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=not.in.(abandon,drop,done,idea-accept,idea-decline,ready,dismiss-batch,sentry-dismiss,refine-accept,chat-file,chat-edit)&order=id.asc&select=id,at,kind,args,actor")"
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=not.in.(abandon,apply-retry,drop,done,idea-accept,idea-decline,ready,dismiss-batch,sentry-dismiss,refine-accept,chat-file,chat-edit)&order=id.asc&select=id,at,kind,args,actor")"
   if $check; then say "commands: $(jq 'length' <<<"$rows" 2>/dev/null || print 0) pending"; return 0; fi
   now="$(date +%s)"
   # One line per row: id, kind, actor, at in epoch seconds (0 when unreadable, so expired), ticket

@@ -342,12 +342,85 @@ apply_save() {
   jq -c --arg id "$1" --argjson e "$2" '.[$id] = $e' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
 }
 
+# apply_retry_pass: this host's pending apply-retry desk commands (apply_commands leaves them here,
+# where Linear is reachable), oldest first. A stopped list (done, a refused item, not invalid, fewer
+# than 3 retries) whose refused item is still open in the PR-ready comment starts again from that
+# item: every refused item goes back to pending, so apply_lists, right after, runs it through
+# apply_item unchanged. Checked before its ack and written after it, as drop_pass does; a comment
+# that can't be read leaves the row pending for the next tick. An activity row says what happened.
+apply_retry_pass() {
+  setopt local_options no_err_exit extended_glob
+  local file="$HOME_DIR/watch.json" now host rows line id actor at ticket entry spec why verdict stamp acked open change
+  telemetry_on || return 0
+  now="$(date +%s)"
+  host="$(telemetry_host)"
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=eq.apply-retry&order=id.asc&select=id,at,kind,args,actor")"
+  for line in ${(f)"$(jq -c '.[] | {id, actor: (.actor // "unknown"), ticket: (.args.ticket // ""),
+      at: (.at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do
+    id="$(jq -r '.id' <<<"$line")"
+    [[ "$id" == <-> ]] || continue
+    actor="$(jq -r '.actor' <<<"$line")" at="$(jq -r '.at' <<<"$line")" ticket="$(jq -r '.ticket' <<<"$line")"
+    verdict=refused why="" spec="" entry=""
+    if [[ "$at" != <-> ]] || (( now - at > DESK_STALE_SECS )); then why=expired
+    elif [[ "$ticket" != COD-<-> ]]; then why="bad ticket"
+    else
+      entry="$(jq -c --arg t "$ticket" '.[$t] // null' "$file" 2>/dev/null)"
+      why="$(jq -r --arg t "$ticket" '
+        if .apply == null then "\($t) has no apply list"
+        elif .apply.invalid != null then "the list is invalid: drop the item instead"
+        elif .apply.done != true then
+          (if any(.apply.items[]; .status == "pending") then "a retry is running" else "nothing stopped" end)
+        elif all(.apply.items[]; .status != "refused") then "nothing stopped"
+        elif (.apply.retries // 0) >= 3 then "retried 3 times; drop it or do it by hand"
+        else "" end' <<<"$entry" 2>/dev/null)"
+      if [[ -z "$why" ]]; then
+        spec="$(jq -r '[.apply.items[] | select(.status == "refused")] | first | .spec' <<<"$entry")"
+        # A comment that can't be read is no verdict: the command stays pending for the next tick
+        open="$(linear "$COMMENT_READ" "$(jq -nc --arg id "$(jq -r '.apply.commentId' <<<"$entry")" '{id: $id}')" |
+          watch -r --arg s "$spec" 'include "watch"; include "guard";
+            .data.comment.body // error("no comment") | split("\n") as $l
+            | [apply_block_indexes($l)[] | apply_parse($l[.]) | select(.spec == $s and (.checked | not) and (.dropped | not))]
+            | length')"
+        if [[ "$open" != <-> ]]; then
+          note "desk command $id (apply-retry): the comment was not read, tried again next tick"; continue
+        fi
+        if (( open > 0 )); then verdict=applied why="retrying from $spec"
+        else why="$spec was dropped or ticked"; fi
+      fi
+    fi
+    stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    acked="$(supabase_patch desk_commands "id=eq.$id&status=eq.pending" "$(jq -nc --arg s "$verdict" --arg n "$why" --arg at "$stamp" \
+      '{status: $s, applied_at: $at, note: (if $n == "" then null else $n end)}')")"
+    if [[ "$(jq 'length' <<<"$acked" 2>/dev/null)" != 1 ]]; then
+      note "desk command $id (apply-retry): not acked here, left to the tick that did or the next one"
+      continue
+    fi
+    if [[ "$verdict" == applied ]]; then
+      entry="$(jq -c '.apply.items |= map(if .status == "refused" then .status = "pending" | .outcome = null | .ticked = true else . end)
+        | .apply.done = false | .apply.told = false | del(.apply.stoppedAt) | .apply.retries = ((.apply.retries // 0) + 1)' <<<"$entry")"
+      if ! apply_save "$ticket" "$entry"; then
+        supabase_patch desk_commands "id=eq.$id" '{"status": "pending", "applied_at": null, "note": null}' >/dev/null
+        note "desk command $id (apply-retry): watch.json not saved, tried again next tick"
+        continue
+      fi
+      change="apply list of $ticket retried from $spec from the desk ($actor)"
+    else change="apply-retry refused from the desk ($actor): $why"; fi
+    note "desk command $id (apply-retry): $verdict${why:+ ($why)}"
+    [[ "$ticket" == COD-<-> ]] || ticket=""
+    supabase_upsert activity event_id "$(jq -nc --arg id "desk:$id" --arg at "$stamp" --arg change "$change" --arg host "$host" \
+      --arg ticket "$ticket" \
+      '{event_id: $id, at: $at, ticket: (if $ticket == "" then null else $ticket end), actor: "human", change: $change, host: $host}')" merge
+  done
+  return 0
+}
+
 # Every unfinished list in watch.json, or one with a tick left to retry, each written back as soon
 # as it moved. Nothing while paused.
 apply_lists() {
   setopt local_options no_err_exit
   local file="$HOME_DIR/watch.json" id entry
   [[ -e "$HOME_DIR/paused" || ! -r "$file" ]] && return 0
+  apply_retry_pass
   for id in ${(f)"$(jq -r 'to_entries[] | select(.value.apply != null and (.value.apply.done != true or any(.value.apply.items[]; .ticked == false))) | .key' "$file" 2>/dev/null)"}; do
     [[ "$id" == COD-<-> ]] || continue
     entry="$(apply_list "$id" "$(jq -c --arg id "$id" '.[$id]' "$file")")"

@@ -1004,9 +1004,17 @@ describe('apply list', () => {
 
     it('skips lines already checked or with an outcome', () => {
       const b =
-        'Apply list:\n- [x] restart cdwr-cms · applied\n- [ ] restart cdwr-cms · refused: x\n- [ ] restart cdwr-cms';
+        'Apply list:\n- [x] restart cdwr-cms · applied\n- [ ] restart cdwr-cms · already 2\n- [ ] restart cdwr-cms';
       expect(mark(b, 'restart cdwr-cms')).toBe(
-        'Apply list:\n- [x] restart cdwr-cms · applied\n- [ ] restart cdwr-cms · refused: x\n- [x] restart cdwr-cms · applied now'
+        'Apply list:\n- [x] restart cdwr-cms · applied\n- [ ] restart cdwr-cms · already 2\n- [x] restart cdwr-cms · applied now'
+      );
+    });
+
+    it('re-marks a refused line, a retry', () => {
+      const b =
+        'Apply list:\n- [x] scale cdwr-cms 2 · applied\n- [ ] restart cdwr-cms · refused: no machines\n- [ ] agent-deploy';
+      expect(mark(b, 'restart cdwr-cms')).toBe(
+        'Apply list:\n- [x] scale cdwr-cms 2 · applied\n- [x] restart cdwr-cms · applied now\n- [ ] agent-deploy'
       );
     });
 
@@ -12957,6 +12965,7 @@ describe('deploy after a self-merge', () => {
       const g = gaps(refused, [ticked, `- [ ] ${MIG} · refused: ${WHY}`]);
       expect(g).toHaveLength(1);
       expect(g[0].what).toBe(`COD-1's apply list stopped at ${MIG}: ${WHY}`);
+      expect(g[0].fix).toContain('Retry apply on the desk');
       expect(g[0].fix).toContain('drop the item');
       expect(g[0].since).toBe('2026-12-29T13:00:00Z');
     });

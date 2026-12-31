@@ -55,6 +55,9 @@ describe('apply.sh apply list', () => {
     'apply_item',
     'apply_tick',
     'apply_list',
+    'apply_save',
+    'apply_retry_pass',
+    'apply_lists',
     'desk_cdwr',
     'desk_platform_on',
     'watch',
@@ -1267,6 +1270,244 @@ describe('apply.sh apply list', () => {
       expect(r.out.apply.done).toBe(false);
       expect(r.ticks).toHaveLength(1);
       expect(r.notices).toEqual([]);
+    });
+  });
+
+  // The desk's Retry apply: a stopped list starts again from its refused item
+  describe('apply_retry_pass', () => {
+    const OPEN =
+      'Apply list:\n- [x] restart cdwr-cms · applied x\n- [ ] restart cdwr-headless-moon · refused: nope\n- [ ] scale cdwr-cms 2';
+    const stopped = (apply: Record<string, unknown> = {}) => ({
+      pr: 5,
+      apply: {
+        commentId: 'c1',
+        sha: SHA,
+        items: [
+          item('restart', ['cdwr-cms'], {
+            status: 'applied',
+            outcome: 'applied x',
+            ticked: true
+          }),
+          item('restart', ['cdwr-headless-moon'], {
+            status: 'refused',
+            outcome: 'refused: nope',
+            ticked: true
+          }),
+          item('scale', ['cdwr-cms', '2'])
+        ],
+        left: [],
+        invalid: null,
+        done: true,
+        told: true,
+        stoppedAt: '2026-12-30T10:00:00Z',
+        ...apply
+      }
+    });
+    const retry = (
+      opts: {
+        apply?: Record<string, unknown>;
+        entry?: object | null;
+        comment?: string | null;
+        ack?: string;
+        ticket?: string;
+        at?: string;
+        paused?: boolean;
+        telemetry?: boolean;
+      } = {}
+    ) => {
+      write(
+        'watch.json',
+        JSON.stringify({ 'COD-9': opts.entry ?? stopped(opts.apply) })
+      );
+      write(
+        'rows.json',
+        JSON.stringify([
+          {
+            id: 7,
+            at: opts.at ?? new Date().toISOString(),
+            kind: 'apply-retry',
+            args: { ticket: opts.ticket ?? 'COD-9' },
+            actor: 'håkan'
+          }
+        ])
+      );
+      write('ack.json', opts.ack ?? '[{"id":7}]');
+      write(
+        'comment.json',
+        JSON.stringify({
+          data: { comment: { body: opts.comment ?? OPEN } }
+        })
+      );
+      if (opts.comment === null) write('comment.fail', '');
+      if (opts.paused) write('paused', '');
+      const r = run(['apply_lists'], {}, [
+        'DESK_STALE_SECS=900; COMMENT_READ=comment-read',
+        `telemetry_on() { return ${opts.telemetry === false ? 1 : 0}; }`,
+        `supabase_select() { cat "${home}/rows.json"; }`,
+        `supabase_patch() { print -r -- "$1 $2 $3" >> "${home}/patch.calls"; cat "${home}/ack.json"; }`,
+        `supabase_upsert() { print -r -- "$3" >> "${home}/upsert.calls"; }`,
+        `linear() { [[ -e "${home}/comment.fail" ]] && return 1; cat "${home}/comment.json"; }`,
+        `apply_list() { print -r -- "$1" >> "${home}/list.calls"; print -r -- "$2"; }`,
+        'note() { :; }'
+      ]);
+      expect(r.status).toBe(0);
+      const saved = JSON.parse(file('watch.json') ?? '{}') as Record<
+        string,
+        {
+          apply: {
+            done: boolean;
+            told: boolean;
+            stoppedAt?: string;
+            retries?: number;
+            items: { status: string; outcome: string | null }[];
+          };
+        }
+      >;
+      return {
+        patches: lines('patch.calls').map((l) =>
+          JSON.parse(l.slice(l.indexOf('{')))
+        ),
+        acks: lines('patch.calls'),
+        activity: lines('upsert.calls').map(
+          (l) => JSON.parse(l) as Record<string, unknown>
+        ),
+        listed: lines('list.calls'),
+        apply: saved['COD-9']?.apply
+      };
+    };
+
+    it('retries a stopped list from its refused item', () => {
+      const r = retry();
+      expect(r.acks[0]).toContain('id=eq.7&status=eq.pending');
+      expect(r.patches[0]).toMatchObject({
+        status: 'applied',
+        note: 'retrying from restart cdwr-headless-moon'
+      });
+      expect(r.apply?.items.map((i) => i.status)).toEqual([
+        'applied',
+        'pending',
+        'pending'
+      ]);
+      expect(r.apply?.items[1]?.outcome).toBeNull();
+      expect(r.apply).toMatchObject({ done: false, told: false, retries: 1 });
+      expect(r.apply?.stoppedAt).toBeUndefined();
+      // apply_lists picks the entry up in the same run
+      expect(r.listed).toEqual(['COD-9']);
+      expect(r.activity).toEqual([
+        expect.objectContaining({
+          event_id: 'desk:7',
+          ticket: 'COD-9',
+          actor: 'human',
+          change:
+            'apply list of COD-9 retried from restart cdwr-headless-moon from the desk (håkan)'
+        })
+      ]);
+    });
+
+    it.each([
+      [
+        'an invalid list',
+        { apply: { invalid: 'x: not in the vocabulary' } },
+        'the list is invalid: drop the item instead'
+      ],
+      [
+        'a retry running',
+        {
+          apply: {
+            done: false,
+            items: [item('restart', ['cdwr-cms'], { status: 'pending' })]
+          }
+        },
+        'a retry is running'
+      ],
+      [
+        'nothing refused',
+        {
+          apply: {
+            items: [
+              item('restart', ['cdwr-cms'], { status: 'applied', ticked: true })
+            ]
+          }
+        },
+        'nothing stopped'
+      ],
+      [
+        'three retries',
+        { apply: { retries: 3 } },
+        'retried 3 times; drop it or do it by hand'
+      ],
+      [
+        'a dropped item',
+        {
+          comment: OPEN.replace(
+            'restart cdwr-headless-moon · refused: nope',
+            '~~restart cdwr-headless-moon~~'
+          )
+        },
+        'restart cdwr-headless-moon was dropped or ticked'
+      ],
+      [
+        'a ticked item',
+        {
+          comment: OPEN.replace(
+            '[ ] restart cdwr-headless-moon',
+            '[x] restart cdwr-headless-moon'
+          )
+        },
+        'restart cdwr-headless-moon was dropped or ticked'
+      ],
+      [
+        'an expired command',
+        { at: new Date(Date.now() - 3600_000).toISOString() },
+        'expired'
+      ],
+      ['a bad ticket', { ticket: 'nope' }, 'bad ticket']
+    ])('refuses %s', (_name, opts, why) => {
+      const before = JSON.stringify(
+        (opts as { apply?: Record<string, unknown> }).apply
+          ? stopped((opts as { apply: Record<string, unknown> }).apply)
+          : stopped()
+      );
+      const r = retry(opts as Parameters<typeof retry>[0]);
+      expect(r.patches[0]).toMatchObject({ status: 'refused', note: why });
+      expect(JSON.stringify({ pr: 5, apply: r.apply })).toBe(before);
+      expect(r.activity[0]?.['change']).toBe(
+        `apply-retry refused from the desk (håkan): ${why}`
+      );
+    });
+
+    it('refuses a ticket with no apply list', () => {
+      const r = retry({ entry: { pr: 5 } });
+      expect(r.patches[0]).toMatchObject({
+        status: 'refused',
+        note: 'COD-9 has no apply list'
+      });
+    });
+
+    it('leaves the command pending when the comment can not be read', () => {
+      const r = retry({ comment: null });
+      expect(r.acks).toEqual([]);
+      expect(r.activity).toEqual([]);
+      expect(r.apply).toMatchObject({ done: true, told: true });
+      expect(r.apply?.items[1]?.status).toBe('refused');
+    });
+
+    it('changes nothing when the ack did not land', () => {
+      const r = retry({ ack: '[]' });
+      expect(r.acks).toHaveLength(1);
+      expect(r.activity).toEqual([]);
+      expect(r.apply).toMatchObject({ done: true, told: true });
+      expect(r.apply?.items[1]?.status).toBe('refused');
+      expect(r.apply).not.toHaveProperty('retries');
+    });
+
+    it('does nothing while paused or without telemetry', () => {
+      for (const opts of [{ paused: true }, { telemetry: false }]) {
+        const r = retry(opts);
+        expect(r.acks).toEqual([]);
+        expect(r.apply?.items[1]?.status).toBe('refused');
+        rmSync(join(home, 'paused'), { force: true });
+      }
     });
   });
 });

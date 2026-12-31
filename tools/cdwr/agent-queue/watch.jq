@@ -561,13 +561,14 @@ def apply_verdict($item):
     else "unknown kind" end;
 
 # A PR-ready comment body with the first Apply list item line whose spec is $spec, unchecked and
-# without an outcome rewritten to `<indent and bullet> [x] <spec> · <outcome>` (`[ ]` when $ticked
+# without an outcome (or with a refused one, a retry's) rewritten to `<indent and bullet> [x] <spec> · <outcome>` (`[ ]` when $ticked
 # is false). Every other byte stays; unchanged when no line matches.
 def apply_mark($spec; $outcome; $ticked):
   . as $body
   | ($body | split("\n")) as $lines
   | ([ apply_block_indexes($lines)[]
-       | select(apply_parse($lines[.]) | .spec == $spec and (.checked | not) and .outcome == null) ]
+       | select(apply_parse($lines[.]) | .spec == $spec and (.checked | not)
+                and (.outcome == null or (.outcome | startswith("refused")))) ]
      | first) as $i
   | if $i == null then $body
     else
@@ -2079,7 +2080,7 @@ def ticket_gaps($now; $watch):
              then gap($t; "apply-stopped";
                       if $a.invalid != null then "\($t)'s apply list was not applied: \($a.invalid)"
                       else "\($t)'s apply list stopped at \($r.spec): \(($r.outcome // "") | sub("^refused: "; ""))" end;
-                      "Fix the cause or do it by hand, then drop the item on \($t)'s PR-ready comment")
+                      "Fix the cause, then Retry apply on the desk, or do it by hand and drop the item on \($t)'s PR-ready comment")
                + { since: ($a.stoppedAt // $w.mergedAt // null) }
              else empty end
          else empty end),

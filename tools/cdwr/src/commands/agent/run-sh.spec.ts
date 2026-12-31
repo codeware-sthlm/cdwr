@@ -11618,7 +11618,7 @@ describe('run.sh apply_commands', () => {
   it('reads this host pending commands in id order', () => {
     const r = apply([]);
     expect(r.selects).toEqual([
-      'desk_commands host=eq.nuc&status=eq.pending&kind=not.in.(abandon,drop,done,idea-accept,idea-decline,ready,dismiss-batch,sentry-dismiss,refine-accept,chat-file,chat-edit)&order=id.asc&select=id,at,kind,args,actor'
+      'desk_commands host=eq.nuc&status=eq.pending&kind=not.in.(abandon,apply-retry,drop,done,idea-accept,idea-decline,ready,dismiss-batch,sentry-dismiss,refine-accept,chat-file,chat-edit)&order=id.asc&select=id,at,kind,args,actor'
     ]);
     expect(r.patches).toEqual([]);
   });
