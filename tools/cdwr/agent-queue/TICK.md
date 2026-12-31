@@ -508,4 +508,10 @@ A run reports to a Sentry cron monitor, `agent-queue`, when `SENTRY_DSN` is set 
 
 Every check-in carries the monitor's config, so whichever reaches Sentry first creates the monitor and the rest keep it in step (upsert): every 10 minutes, a 15-minute margin, which makes a missed check-in alert after 25 minutes, and a 60-minute max runtime. A paused queue still sends an `ok` on each tick, since a pause is deliberate; a tick that finds a run in progress, a `--check`, and a run that skips for a missing Linear key or no network send nothing, so a key that stays missing alerts as missed check-ins. A failed check-in is logged once to `scheduler.log` and never fails the run.
 
-A missed check-in usually means the host was down or offline, not that the scheduler is broken. Read `pnpm cdwr agent logs --host agent-host --lines 0` around the incident. A gap in the log means the container was down (a full disk once had it in a restart loop). `curl: (6)` or `curl: (28)` warnings on every outbound call mean the network or DNS was gone, and the check-in failed with everything else. An `error` check-in is the one that points at a bug: the run exited non-zero, and the lines before its `fail: run.sh exited N` in `scheduler.log` show where. Sentry keeps a cron incident's events for only a few weeks, so match them against the log soon.
+Both misses so far came from the host, not the scheduler: a DNS outage and a full disk. Read the symptoms below as clues, and before deciding what failed, check the host's status and connectivity and read `pnpm cdwr agent logs --host agent-host --lines 0` around the incident, including the lines before it:
+
+- A gap in the log: often the container was down (a full disk once had it in a restart loop), though a failed log write leaves one too.
+- `curl: (6)` (no DNS) or `curl: (28)` (timeout) warnings on every outbound call: often the network was gone, and the check-in failed with everything else.
+- An `error` check-in: the run exited non-zero, from a bug or from an operational failure; the lines before its `fail: run.sh exited N` in `scheduler.log` show which command.
+
+Sentry keeps a cron incident's events for only a few weeks, so match them against the log soon.
