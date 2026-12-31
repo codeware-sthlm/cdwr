@@ -137,6 +137,12 @@ describe('agent-host image', () => {
     expect(dockerfile).toMatch(/sha256sum -c -/);
     expect(dockerfile).not.toMatch(/^\s+jq( \\)?$/m);
   });
+
+  it('installs the supabase CLI from its release, pinned and checksummed', () => {
+    expect(dockerfile).toMatch(/^ARG SUPABASE_VERSION=\S+$/m);
+    expect(dockerfile).toContain('supabase/cli/releases/download/');
+    expect(dockerfile).toMatch(/\$\{supabase_sha\}.*sha256sum -c -/);
+  });
 });
 
 describe('agent-host session launcher', () => {

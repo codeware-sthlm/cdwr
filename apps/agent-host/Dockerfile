@@ -10,6 +10,7 @@ ARG GH_VERSION=2.102.0
 ARG INFISICAL_VERSION=0.44.2
 ARG FLYCTL_VERSION=0.5.4
 ARG JQ_VERSION=1.7.1
+ARG SUPABASE_VERSION=3.8.0
 ARG PG_CLIENT_MAJOR=17
 ARG PLAYWRIGHT_VERSION=1.65.1
 
@@ -65,6 +66,19 @@ RUN case "${TARGETARCH}" in \
     "https://github.com/jqlang/jq/releases/download/jq-${JQ_VERSION}/jq-linux-${TARGETARCH}" \
   && echo "${jq_sha}  /usr/local/bin/jq" | sha256sum -c - \
   && chmod 0755 /usr/local/bin/jq
+
+# The apply list's supabase-function deploys with `supabase functions deploy --use-api`
+# The checksums are the release's checksums.txt for SUPABASE_VERSION; a bump updates both
+RUN case "${TARGETARCH}" in \
+    amd64) supabase_sha=2400039a779e802bd6b347e153162b6bc22e9961d160e3fabe14d032a9dffc96 ;; \
+    *) supabase_sha=d2486d8b98861b051b54a68f6e8dfa79248d30eb3cf4902f6e980749324abe90 ;; \
+  esac \
+  && curl -fsSL -o /tmp/supabase.tar.gz \
+    "https://github.com/supabase/cli/releases/download/v${SUPABASE_VERSION}/supabase_${SUPABASE_VERSION}_linux_${TARGETARCH}.tar.gz" \
+  && echo "${supabase_sha}  /tmp/supabase.tar.gz" | sha256sum -c - \
+  && tar -xzf /tmp/supabase.tar.gz -C /usr/local/bin supabase \
+  && rm /tmp/supabase.tar.gz \
+  && supabase --version
 
 RUN npm install -g pnpm@11.23.0 @anthropic-ai/claude-code@2.1.302
 

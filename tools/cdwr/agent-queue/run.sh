@@ -291,8 +291,9 @@ PLATFORM_VARS=(FLY_API_TOKEN PLATFORM_DATABASE_URL PLATFORM_BACKUP_DATABASE_URL 
 # The write credentials of the desk's restart, rollback and gate commands, read the same way and kept apart
 # from the read-only ones above: only desk_cdwr names them, on the command line of the cdwr call
 # that applies a command, so the platform read never holds a credential that writes. The apply
-# list's migrations use DESK_SUPABASE_DB_URL, named only by apply_cdwr.
-DESK_VARS=(DESK_FLY_TOKEN DESK_INFISICAL_CLIENT_ID DESK_INFISICAL_CLIENT_SECRET DESK_INFISICAL_PROJECT_ID DESK_SUPABASE_DB_URL)
+# list's migrations use DESK_SUPABASE_DB_URL and its function deploys DESK_SUPABASE_ACCESS_TOKEN,
+# each named only by apply_cdwr.
+DESK_VARS=(DESK_FLY_TOKEN DESK_INFISICAL_CLIENT_ID DESK_INFISICAL_CLIENT_SECRET DESK_INFISICAL_PROJECT_ID DESK_SUPABASE_DB_URL DESK_SUPABASE_ACCESS_TOKEN)
 unexported_env() {
   local v file line key value common
   local -a names=("$@")
@@ -787,8 +788,15 @@ apply_commands() {
           why="$(triage_request_check "$target")"
           if [[ "$why" == ok ]]; then why="" effect=triage change="triage of $target queued from the desk ($actor)"
           else verdict=refused; fi ;;
-        *) verdict=refused why="unknown kind" ;;
+        # A kind this run.sh does not know may be one a newer deploy handles: the row stays pending,
+        # noted once, and the stale check above still expires it
+        *) verdict=unknown ;;
       esac
+    fi
+    if [[ "$verdict" == unknown ]]; then
+      grep -qxF -- "$id" "$HOME_DIR/desk-unknown-noted" 2>/dev/null ||
+        { note "desk command $id ($kind): unknown kind, left pending"; print -r -- "$id" >> "$HOME_DIR/desk-unknown-noted"; }
+      continue
     fi
     [[ "$verdict" == refused ]] && change="$kind refused from the desk ($actor): $why"
     stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

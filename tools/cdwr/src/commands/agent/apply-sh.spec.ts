@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -196,7 +197,11 @@ describe('apply.sh apply list', () => {
         [MIGRATION],
         ['agent', 'supabase-migrate', MIGRATION]
       ],
-      ['supabase-function', ['desk-notify'], []],
+      [
+        'supabase-function',
+        ['desk-notify'],
+        ['agent', 'supabase-function', 'desk-notify']
+      ],
       ['agent-deploy', [], []],
       [
         'secret-copy',
@@ -438,6 +443,16 @@ describe('apply.sh apply list', () => {
       ['nuc-install', ['x']]
     ])('refuses %s %j', (kind, args) => {
       const r = argv(kind, args);
+      expect(r.rc).toBe('rc=1');
+      expect(r.out).toEqual([]);
+    });
+
+    it('refuses a function folder that is a symlink', () => {
+      symlinkSync(
+        join(home, 'tools/cdwr/agent-queue/supabase/functions/desk-notify'),
+        join(home, 'tools/cdwr/agent-queue/supabase/functions/linked')
+      );
+      const r = argv('supabase-function', ['linked']);
       expect(r.rc).toBe('rc=1');
       expect(r.out).toEqual([]);
     });
@@ -756,10 +771,106 @@ describe('apply.sh apply list', () => {
       expect(nodeCalls()).toEqual([]);
     });
 
-    it('refuses supabase-function as not enabled', () => {
-      expect(apply(item('supabase-function', ['desk-notify']))).toBe(
-        'refused not enabled'
-      );
+    describe('supabase-function', () => {
+      const fnItem = item('supabase-function', ['desk-notify']);
+      const fnDry = {
+        ok: true,
+        plan: {
+          json: {
+            name: 'desk-notify',
+            environment: 'production',
+            exists: true,
+            version: 3
+          }
+        }
+      };
+      const TOKEN = 'sbp_desk_secret';
+      const withToken = [`typeset +x DESK_SUPABASE_ACCESS_TOKEN=${TOKEN}`];
+      const applyFn = (
+        it_: Record<string, unknown> = fnItem,
+        stubs: string[] = withToken
+      ) =>
+        run(
+          ['res="$(apply_item "$ENTRY" "$ITEM")"; print -r -- "$res"'],
+          {
+            ENTRY: entry(),
+            ITEM: JSON.stringify(it_),
+            AGENT_SUPABASE_URL: 'https://proj.supabase.co'
+          },
+          stubs
+        ).stdout.trim();
+
+      it('refuses without an access token', () => {
+        expect(applyFn(fnItem, [])).toBe(
+          'refused no DESK_SUPABASE_ACCESS_TOKEN on nuc'
+        );
+        expect(nodeCalls()).toEqual([]);
+      });
+
+      it('refuses a function that changed after the merge', () => {
+        write('git.diff.rc', '1');
+        expect(applyFn()).toBe('refused the function changed after the merge');
+        expect(nodeCalls()).toEqual([]);
+      });
+
+      it('applies after a dry run that read the same function, with the token in the env only', () => {
+        write(
+          'bin/node',
+          [
+            '#!/bin/sh',
+            `echo "$*" >> "${home}/node.calls"`,
+            'case "$*" in',
+            `  *--dry-run*) env > "${home}/node.dry.env"; cat "${home}/dry.json" ;;`,
+            `  *) env > "${home}/node.env"; cat "${home}/real.json" ;;`,
+            'esac'
+          ].join('\n'),
+          0o755
+        );
+        write('dry.json', JSON.stringify(fnDry));
+        write('real.json', JSON.stringify({ ok: true, result: {} }));
+        expect(applyFn()).toMatch(/^applied \d{4}-\d\d-\d\dT\d\d:\d\dZ$/);
+        expect(nodeCalls()).toEqual([
+          'tools/cdwr/bin/cdwr.mjs agent supabase-function desk-notify --dry-run --yes --json',
+          'tools/cdwr/bin/cdwr.mjs agent supabase-function desk-notify --yes --json'
+        ]);
+        expect(nodeCalls().join('\n')).not.toContain(TOKEN);
+        for (const name of ['node.dry.env', 'node.env']) {
+          const env = file(name) ?? '';
+          expect(env).toContain(`SUPABASE_ACCESS_TOKEN=${TOKEN}\n`);
+          expect(env).toContain(
+            'AGENT_SUPABASE_URL=https://proj.supabase.co\n'
+          );
+          expect(env).toContain('AGENT_SUPABASE_DB_URL=\n');
+          expect(env).toContain('FLY_API_TOKEN=\n');
+          expect(env).toContain('INFISICAL_SERVICE_TOKEN=\n');
+        }
+      });
+
+      it('refuses a dry run that read another function', () => {
+        write(
+          'dry.json',
+          JSON.stringify({
+            ...fnDry,
+            plan: { json: { ...fnDry.plan.json, name: 'other' } }
+          })
+        );
+        expect(applyFn()).toBe(
+          'refused the dry run read other, not desk-notify'
+        );
+        expect(nodeCalls()).toHaveLength(1);
+      });
+
+      it('refuses a dry run that did not read production', () => {
+        write(
+          'dry.json',
+          JSON.stringify({
+            ...fnDry,
+            plan: { json: { ...fnDry.plan.json, environment: 'preview' } }
+          })
+        );
+        expect(applyFn()).toMatch(/^refused /);
+        expect(nodeCalls()).toHaveLength(1);
+      });
     });
 
     describe('agent-deploy', () => {
@@ -889,7 +1000,13 @@ describe('apply.sh apply list', () => {
     const list = (
       items: Record<string, unknown>[],
       res: Record<string, string>,
-      opts: { tickRc?: number; saveRc?: number; apply?: object } = {}
+      opts: {
+        tickRc?: number;
+        saveRc?: number;
+        apply?: object;
+        // The PR's files as `status<TAB>filename` lines
+        files?: string[];
+      } = {}
     ) => {
       const entry = {
         pr: 5,
@@ -905,17 +1022,21 @@ describe('apply.sh apply list', () => {
       };
       const r = run(
         ['apply_list COD-9 "$ENTRY"'],
-        { ENTRY: JSON.stringify(entry), RES: JSON.stringify(res) },
+        {
+          ENTRY: JSON.stringify(entry),
+          RES: JSON.stringify(res),
+          FILES: (opts.files ?? []).join('\n')
+        },
         [
           'apply_item() { print -r -- "$(jq -r .spec <<<"$2")" >> "' +
             home +
             '/item.calls"; jq -r --arg s "$(jq -r .spec <<<"$2")" \'.[$s] // ""\' <<<"$RES"; }',
           `apply_tick() { print -r -- "$*" >> "${home}/tick.calls"; return ${opts.tickRc ?? 0}; }`,
           `apply_save() { print -r -- "$1" >> "${home}/save.calls"; return ${opts.saveRc ?? 0}; }`,
-          // The checkout has the merge, and the PR's files read as none added
+          // The checkout has the merge, and the PR's files read as FILES (none by default)
           'git() { return 0; }',
           'gh_identity() { return 0; }',
-          'gh() { return 0; }',
+          'gh() { [[ -z "$FILES" ]] || print -r -- "$FILES"; }',
           'note() { :; }',
           'record() { :; }',
           `own_event() { print -r -- "$1" >> "${home}/own.calls"; }`,
@@ -1120,6 +1241,56 @@ describe('apply.sh apply list', () => {
       expect(r.out.apply.invalid).toBe(`${m.spec}: PR 5 did not add it`);
       expect(r.out.apply.done).toBe(true);
       expect(r.ticks).toEqual([]);
+    });
+
+    it('still marks a migration the PR only modified as invalid', () => {
+      const m = item('supabase-migration', [MIGRATION]);
+      const r = list(
+        [m],
+        { [m.spec]: 'applied x' },
+        {
+          files: [`modified\t${MIGRATION}`]
+        }
+      );
+      expect(r.out.apply.invalid).toBe(`${m.spec}: PR 5 did not add it`);
+    });
+
+    describe('a function the PR must have touched', () => {
+      const FN = 'tools/cdwr/agent-queue/supabase/functions';
+      const f = item('supabase-function', ['desk-notify']);
+      const check = (files: string[]) =>
+        list([f], { [f.spec]: 'applied x' }, { files });
+
+      it('marks a function whose PR touched only another function as invalid', () => {
+        const r = check([`modified\t${FN}/other/index.ts`]);
+        expect(r.out.apply.invalid).toBe(`${f.spec}: PR 5 did not touch it`);
+        expect(r.out.apply.done).toBe(true);
+        expect(r.items).toEqual([]);
+      });
+
+      it('marks a function as invalid when the PR files read as none', () => {
+        const r = check([]);
+        expect(r.out.apply.invalid).toBe(`${f.spec}: PR 5 did not touch it`);
+      });
+
+      it('passes a PR that touched the function folder', () => {
+        const r = check([`modified\t${FN}/desk-notify/index.ts`]);
+        expect(r.out.apply.invalid).toBeNull();
+        expect(r.items).toEqual([f.spec]);
+      });
+
+      it('does not count a path that only contains the function folder', () => {
+        const r = check([
+          `modified\ttools/cdwr/src/__fixtures__/${FN}/_shared/x.ts`
+        ]);
+        expect(r.out.apply.invalid).toBe(`${f.spec}: PR 5 did not touch it`);
+      });
+
+      it('passes a PR that touched only _shared', () => {
+        const r = check([`modified\t${FN}/_shared/x.ts`]);
+        expect(r.out.apply.invalid).toBeNull();
+        expect(r.items).toEqual([f.spec]);
+      });
     });
 
     it('stops at the first refusal', () => {
