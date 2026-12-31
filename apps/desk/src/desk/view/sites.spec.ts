@@ -425,6 +425,7 @@ const ticket: SentryRow = {
   tenant: null,
   sentryUrl: null,
   agent: null,
+  snoozed: false,
   todo: ''
 };
 
