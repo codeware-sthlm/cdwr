@@ -1092,6 +1092,7 @@ const queueViewSchema = z
         since: opt(z.string()),
         resolved: z.boolean().nullish(),
         outcome: z.string().nullish(),
+        resolvedAt: opt(z.string()),
         // Only a wait on Copilot has these, and older views have neither; a mistyped one reads as missing
         copilot: z
           .enum(['none', 'requested', 'reviewed'])
