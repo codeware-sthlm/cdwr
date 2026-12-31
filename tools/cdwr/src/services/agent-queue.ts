@@ -145,6 +145,7 @@ export async function checkRun(
       queueView?: string;
       suggest?: string;
       devlog?: string;
+      usage?: string;
       review?: string;
       reviewOwn?: string;
       watchSource?: string;
@@ -172,6 +173,7 @@ export async function checkRun(
     .at(-1);
   const suggest = lines.filter((line) => line.startsWith('suggest: ')).at(-1);
   const devlog = lines.filter((line) => line.startsWith('devlog: ')).at(-1);
+  const usage = lines.filter((line) => line.startsWith('usage: ')).at(-1);
   const review = lines.filter((line) => line.startsWith('review: ')).at(-1);
   const reviewOwn = lines
     .filter((line) => line.startsWith('review-own: '))
@@ -190,6 +192,7 @@ export async function checkRun(
     ...(devlog === undefined
       ? {}
       : { devlog: devlog.slice('devlog: '.length) }),
+    ...(usage === undefined ? {} : { usage: usage.slice('usage: '.length) }),
     ...(review === undefined
       ? {}
       : { review: review.slice('review: '.length) }),

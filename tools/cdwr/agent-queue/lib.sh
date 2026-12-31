@@ -614,11 +614,13 @@ limit_hold() {
 # and the desk's plan-hold.json. usage-hold in the queue home keeps the newest reason per group, so a
 # launcher notes a hold once per change (USAGE_HOLD_NEW), not on every tick.
 USAGE_HOLD_DIR="${${(%):-%x}:A:h}" USAGE_HOLD_NEW=false USAGE_HOLD_REASON=
-# usage_hold <kind>: succeeds while a launch of <kind> waits, printing the reason. When the gate can't
-# be read, background waits and work goes, as with stale windows.
+# usage_hold [-q] <kind>: succeeds while a launch of <kind> waits, printing the reason. When the gate
+# can't be read, background waits and work goes, as with stale windows. -q only reads: nothing is
+# recorded, so a later launcher of the same tick still notes the change.
 usage_hold() {
-  local home="${HOME_DIR:-${AGENT_QUEUE_HOME:-$HOME/.cdwr/agent-queue}}" kind="$1" w s out held group reason file line
-  file="$home/usage-hold"
+  local home="${HOME_DIR:-${AGENT_QUEUE_HOME:-$HOME/.cdwr/agent-queue}}" record=true kind w s out held group reason file line
+  [[ "$1" == -q ]] && { record=false; shift; }
+  kind="$1" file="$home/usage-hold"
   w="$(jq -c . "$home/plan-windows.json" 2>/dev/null)"; [[ -n "$w" ]] || w=null
   s="$(jq -c . "$home/plan-hold.json" 2>/dev/null)"; [[ -n "$s" ]] || s=null
   if out="$(jq -nr -L "$USAGE_HOLD_DIR" --argjson w "$w" --argjson s "$s" --arg k "$kind" --argjson now "$(date +%s)" \
@@ -632,21 +634,43 @@ usage_hold() {
     esac
   fi
   USAGE_HOLD_NEW=false
-  line="$group"$'\t'"$reason"
+  # The figures change every tick (a percent, an age), so a change is the group, window or measure
+  line="$group"$'\t'"${reason//[0-9]/}"
   if [[ "$held" == true ]]; then
-    if ! grep -qxF -- "$line" "$file" 2>/dev/null; then
+    if $record && ! grep -qxF -- "$line" "$file" 2>/dev/null; then
       USAGE_HOLD_NEW=true
-      { grep -v "^$group"$'\t' "$file" 2>/dev/null; print -r -- "$line"; } > "$file.tmp.$$" && mv "$file.tmp.$$" "$file" 2>/dev/null
+      # A narrower hold ends a hold of everything, so its next start is noted again
+      { grep -vE "^($group|all)"$'\t' "$file" 2>/dev/null; print -r -- "$line"; } > "$file.tmp.$$" && mv "$file.tmp.$$" "$file" 2>/dev/null
     fi
     USAGE_HOLD_REASON="$reason"
     print -r -- "$reason"
     return 0
   fi
+  $record || return 1
   # Lifted: forget the group's reason and a hold of everything, so the next hold is noted again
   if grep -qE "^($group|all)"$'\t' "$file" 2>/dev/null; then
     grep -vE "^($group|all)"$'\t' "$file" > "$file.tmp.$$" 2>/dev/null; mv "$file.tmp.$$" "$file" 2>/dev/null
   fi
   return 1
+}
+
+# usage_peek: the widest hold now, as `<group>, <figure>` (all, work, then background), empty when
+# nothing is held. Reads the gate fresh and writes nothing, so it never counts as a change.
+usage_peek() {
+  local home="${HOME_DIR:-${AGENT_QUEUE_HOME:-$HOME/.cdwr/agent-queue}}" w s kind out held group reason best= bestg= rank
+  w="$(jq -c . "$home/plan-windows.json" 2>/dev/null)"; [[ -n "$w" ]] || w=null
+  s="$(jq -c . "$home/plan-hold.json" 2>/dev/null)"; [[ -n "$s" ]] || s=null
+  for kind in plan triage; do
+    out="$(jq -nr -L "$USAGE_HOLD_DIR" --argjson w "$w" --argjson s "$s" --arg k "$kind" --argjson now "$(date +%s)" \
+      'include "watch"; plan_hold($w; $s; $k; $now) | [.held, .group, (.reason // "-")] | @tsv' 2>/dev/null)" || continue
+    [[ "$out" == true$'\t'* ]] || continue
+    IFS=$'\t' read -r held group reason <<<"$out"
+    rank=1; [[ "$group" == all ]] && rank=3; [[ "$group" == work ]] && rank=2
+    if [[ -z "$bestg" || $rank -gt $bestg ]]; then bestg=$rank best="$group, ${reason#"$group "}"; fi
+  done
+  best="${best/, held: /, }"
+  [[ -n "$best" ]] && print -r -- "$best"
+  return 0
 }
 
 # host_id: the machine's stable name (a Mac's hostname follows the network); session-hook.sh has the twin

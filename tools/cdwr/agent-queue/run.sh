@@ -1194,8 +1194,10 @@ keep_state() {
 # bare line, whose last segment is its version.
 queue_job_line() {
   setopt local_options no_err_exit
-  local line="$job"
+  local line="$job" held
   [[ -n "$line" ]] || return 0
+  held="$(usage_peek)"
+  [[ -n "$held" ]] && line+=" · held: $held"
   $paused && line+=" · paused"
   print -r -- "$line"
 }
@@ -3331,7 +3333,7 @@ attended() {
   limited_until="$(limit_held || true)"
   # Why the usage hold waits (lib.sh usage_hold), or empty when this launch may go
   local usage_reason
-  usage_reason="$(usage_hold implement || true)"
+  usage_reason="$(usage_hold -q implement || true)"
   guards="$(jq -nc --argjson session "$session" --argjson locked "$locked" \
     --argjson last "$last" --arg limited "$limited_until" --arg held "$usage_reason" \
     '{session: $session, locked: $locked, last: $last,
@@ -3544,6 +3546,7 @@ if [[ -z "$ready" ]]; then
   # The decision stays the last line: status reads it from there
   if $check; then
     limit_at="$(limit_held)" && print -r -- "limit: claude runs held until $limit_at"
+    print -r -- "usage: $(usage_peek | grep . || echo ok)"
     print -r -- "triage: $(triage_gate)"; print -r -- "suggest: $gate"; print -r -- "review: $(review_gate)"; print -r -- "review-own: $(review_own_line)"; print -r -- "devlog: $(devlog_gate)"; print -r -- "refine: $(refine_gate)"; echo "idle: nothing to plan${plan_held:+, every ready ticket is held ($plan_held)}"; exit 0
   fi
   # The plan's session limit holds every claude run until the reset; a note, not a row, each tick
@@ -3582,6 +3585,7 @@ if $check; then
   print -r -- "devlog: $(devlog_gate)"
   print -r -- "refine: $(refine_gate)"
   limit_at="$(limit_held)" && print -r -- "limit: claude runs held until $limit_at"
+  print -r -- "usage: $(usage_peek | grep . || echo ok)"
   hold="$(session_hold)"; [[ -n "$hold" ]] && { print -r -- "$hold"; exit 0; }
   [[ -n "$plan_held" ]] && print -r -- "plan hold: $plan_held"
   echo "would plan $plan_ticket"; exit 0

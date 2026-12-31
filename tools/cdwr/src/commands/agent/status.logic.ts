@@ -189,6 +189,8 @@ const reportShape = z.object({
       text: z.string()
     })
     .nullable(),
+  // The usage hold's reason, or `ok`; absent from a container on an older image
+  usage: z.string().optional(),
   // Absent from a container on an older image
   devlog: z
     .object({
