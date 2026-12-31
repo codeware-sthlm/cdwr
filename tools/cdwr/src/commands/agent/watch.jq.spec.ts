@@ -15511,3 +15511,146 @@ describe('plan_windows', () => {
     );
   });
 });
+
+describe('plan_hold', () => {
+  const now = Date.parse('2026-12-31T12:00:00.000Z');
+  const hours = { five_hour: 5, seven_day: 168 } as const;
+  // A window as plan-windows.json holds it, sampled `ago` minutes before now, `elapsed` hours in
+  const win = (
+    kind: keyof typeof hours,
+    used: number,
+    projected: number,
+    { ago = 5, elapsed = hours[kind] / 2 } = {}
+  ) => {
+    const sampled = now - ago * 6e4;
+    const start = sampled - elapsed * 36e5;
+    return {
+      kind,
+      reset: false,
+      resetsAt: new Date(start + hours[kind] * 36e5).toISOString(),
+      start: new Date(start).toISOString(),
+      used,
+      sampledAt: new Date(sampled).toISOString(),
+      projected
+    };
+  };
+  const hold = (windows: unknown, kind: string, settings: unknown = null) =>
+    run(
+      `plan_hold(.windows; .settings; ${JSON.stringify(kind)}; ${now / 1000})`,
+      { windows, settings }
+    );
+  const both = (fh: unknown, sd: unknown) => ({
+    five_hour: fh,
+    seven_day: sd
+  });
+
+  it('lets everything go under the thresholds', () => {
+    const w = both(win('five_hour', 20, 40), win('seven_day', 30, 60));
+    expect(hold(w, 'implement')).toEqual({
+      held: false,
+      group: 'work',
+      reason: null
+    });
+    expect(hold(w, 'suggest')).toEqual({
+      held: false,
+      group: 'background',
+      reason: null
+    });
+  });
+
+  it('holds background from 80 projected, work from 95', () => {
+    const w = both(win('five_hour', 20, 40), win('seven_day', 50, 92.6));
+    expect(hold(w, 'review')).toEqual({
+      held: true,
+      group: 'background',
+      reason: 'background held: 7-day projected 92%'
+    });
+    expect(hold(w, 'chat').held).toBe(false);
+    const high = both(win('five_hour', 60, 96), win('seven_day', 50, 92));
+    expect(hold(high, 'plan')).toEqual({
+      held: true,
+      group: 'work',
+      reason: 'work held: 5-hour projected 96%'
+    });
+  });
+
+  it('holds everything once a window is used up', () => {
+    const w = both(win('five_hour', 100, 130), win('seven_day', 10, 20));
+    expect(hold(w, 'implement')).toEqual({
+      held: true,
+      group: 'all',
+      reason: 'held: 5-hour used 100%'
+    });
+  });
+
+  it('counts the used share while a window is early', () => {
+    const w = both(
+      win('five_hour', 20, 300, { elapsed: 0.25 }),
+      win('seven_day', 10, 20)
+    );
+    expect(hold(w, 'triage').held).toBe(false);
+    const late = both(
+      win('five_hour', 85, 300, { elapsed: 0.25 }),
+      win('seven_day', 10, 20)
+    );
+    expect(hold(late, 'triage').reason).toBe(
+      'background held: 5-hour used 85%'
+    );
+  });
+
+  it('counts a reset window as unused', () => {
+    const w = both(
+      { kind: 'five_hour', reset: true, resetsAt: '2026-12-31T11:00:00.000Z' },
+      win('seven_day', 10, 20)
+    );
+    expect(hold(w, 'devlog').held).toBe(false);
+  });
+
+  it('holds background only on stale or missing windows', () => {
+    const stale = both(
+      win('five_hour', 20, 40, { ago: 42 }),
+      win('seven_day', 10, 20)
+    );
+    expect(hold(stale, 'refine').reason).toBe(
+      'background held: plan windows 42 min old'
+    );
+    expect(hold(stale, 'implement').held).toBe(false);
+    for (const missing of [null, {}, { error: 'no rows' }, 'garbage']) {
+      expect(hold(missing, 'draft').reason).toBe(
+        'background held: plan windows missing'
+      );
+      expect(hold(missing, 'chat').held).toBe(false);
+    }
+  });
+
+  it('still holds work on the fresh window when the other is missing', () => {
+    expect(hold(both(null, win('seven_day', 60, 97)), 'implement')).toEqual({
+      held: true,
+      group: 'work',
+      reason: 'work held: 7-day projected 97%'
+    });
+  });
+
+  it('reads the thresholds from plan-hold.json, falling back whole', () => {
+    const w = both(win('five_hour', 20, 40), win('seven_day', 50, 70));
+    expect(hold(w, 'suggest', { background: 60, work: 90 }).held).toBe(true);
+    for (const bad of [
+      { background: 60, work: 50 },
+      { background: 60.5, work: 90 },
+      { background: 5, work: 90 },
+      { background: 60 },
+      'x'
+    ])
+      expect(hold(w, 'suggest', bad).held).toBe(false);
+  });
+
+  it('holds a kind it does not know', () => {
+    expect(
+      hold(both(win('five_hour', 1, 2), win('seven_day', 1, 2)), 'other')
+    ).toEqual({
+      held: true,
+      group: 'all',
+      reason: 'held: unknown launch kind other'
+    });
+  });
+});

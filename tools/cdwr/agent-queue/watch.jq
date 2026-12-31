@@ -2625,3 +2625,67 @@ def plan_window($kind; $now):
 # the reset. Input: the plan_usage rows { kind, resets_at, used_percentage, sampled_at }
 def plan_windows($now):
   { five_hour: plan_window("five_hour"; $now), seven_day: plan_window("seven_day"; $now) };
+
+# --- The usage hold: launches wait while the plan's windows run out (plan-hold.json, plan-windows.json) ---
+# The thresholds in projected percent when plan-hold.json is missing or bad
+def plan_hold_defaults: { background: 80, work: 95 };
+
+# Windows sampled longer ago than this hold background work: the projection no longer says much
+def plan_hold_stale_min: 30;
+
+# Which threshold holds each launch kind; a kind not listed is held whatever the windows say
+def plan_hold_groups:
+  { implement: "work", plan: "work", chat: "work",
+    suggest: "background", review: "background", refine: "background", draft: "background",
+    devlog: "background", triage: "background" };
+
+def plan_hold_label: { five_hour: "5-hour", seven_day: "7-day" };
+
+# plan-hold.json as the gate reads it: both values whole numbers 10–100, background at most work,
+# else the defaults whole, never one value alone
+def plan_hold_settings:
+  def pct: type == "number" and . == floor and . >= 10 and . <= 100;
+  if type == "object" and (.background | pct) and (.work | pct) and .background <= .work
+  then { background, work } else plan_hold_defaults end;
+
+# Whether a launch of $kind waits, from plan-windows.json, plan-hold.json and $now in epoch seconds:
+# { held, group, reason }. Either window used up holds everything. A window missing or sampled over
+# 30 minutes ago holds background only: work goes on, and limited-until.json still stops it. Otherwise
+# the larger share of the two windows, the projection or the used share while a window is early, is
+# held against the kind's threshold. A reset window counts as unused.
+def plan_hold($windows; $settings; $kind; $now):
+  ($settings | plan_hold_settings) as $s
+  | plan_hold_groups[$kind] as $group
+  | (if ($windows | type) == "object" then $windows else {} end) as $w
+  | [ ("five_hour", "seven_day") as $k
+      | $w[$k] as $x
+      | if ($x | type) != "object" then { k: $k, missing: true }
+        elif $x.reset == true then { k: $k, used: 0, share: 0, measure: "used" }
+        else
+          (try ($x.sampledAt | plan_ms) catch null) as $sampled_ms
+          | (try ($x.start | plan_ms) catch null) as $start_ms
+          | if $sampled_ms == null or $start_ms == null or ($x.used | type) != "number"
+            then { k: $k, missing: true }
+            else
+              (($now * 1000 - $sampled_ms) / 6e4) as $age_min
+              | ($sampled_ms - $start_ms < plan_project_after * plan_window_h[$k] * 36e5) as $early
+              | (if $early or ($x.projected | type) != "number" then { share: $x.used, measure: "used" }
+                 else { share: $x.projected, measure: "projected" } end)
+                + { k: $k, used: $x.used, age: $age_min, stale: ($age_min > plan_hold_stale_min) }
+            end
+        end ] as $ws
+  | ([ $ws[] | select(.missing != true and .used >= 100) ] | first) as $full
+  | [ $ws[] | select(.missing == true or .stale == true) ] as $old
+  | ([ $ws[] | select(.missing != true) ] | max_by(.share)) as $top
+  | if $group == null then { held: true, group: "all", reason: "held: unknown launch kind \($kind)" }
+    elif $full != null then
+      { held: true, group: "all", reason: "held: \(plan_hold_label[$full.k]) used \($full.used | floor)%" }
+    elif $group == "background" and ($old | length) > 0 then
+      { held: true, group: "background",
+        reason: ("background held: plan windows "
+                 + (if any($old[]; .missing == true) then "missing"
+                    else "\([$old[].age] | max | floor) min old" end)) }
+    elif $top != null and $top.share >= $s[$group] then
+      { held: true, group: $group,
+        reason: "\($group) held: \(plan_hold_label[$top.k]) \($top.measure) \($top.share | floor)%" }
+    else { held: false, group: $group, reason: null } end;
