@@ -108,6 +108,7 @@ describe('apply.sh apply list', () => {
         '#!/bin/sh',
         'case "$*" in',
         `  *"diff --quiet"*) exit $(cat "${home}/git.diff.rc") ;;`,
+        `  *"status --porcelain"*) cat "${home}/git.status" 2>/dev/null; exit 0 ;;`,
         `  *" HEAD") exit $(cat "${home}/git.head.rc") ;;`,
         `  *) exit $(cat "${home}/git.tag.rc") ;;`,
         'esac'
@@ -813,6 +814,17 @@ describe('apply.sh apply list', () => {
         expect(nodeCalls()).toEqual([]);
       });
 
+      it('refuses a checkout with local changes to the function', () => {
+        write(
+          'git.status',
+          '?? tools/cdwr/agent-queue/supabase/functions/_shared/extra.ts\n'
+        );
+        expect(applyFn()).toBe(
+          'refused the checkout has local changes to the function'
+        );
+        expect(nodeCalls()).toEqual([]);
+      });
+
       it('applies after a dry run that read the same function, with the token in the env only', () => {
         write(
           'bin/node',
@@ -1284,6 +1296,14 @@ describe('apply.sh apply list', () => {
           `modified\ttools/cdwr/src/__fixtures__/${FN}/_shared/x.ts`
         ]);
         expect(r.out.apply.invalid).toBe(`${f.spec}: PR 5 did not touch it`);
+      });
+
+      it('passes a PR that moved a file out of _shared', () => {
+        const r = check([
+          `renamed\ttools/cdwr/agent-queue/lib/x.ts`,
+          `moved\t${FN}/_shared/x.ts`
+        ]);
+        expect(r.out.apply.invalid).toBeNull();
       });
 
       it('passes a PR that touched only _shared', () => {
