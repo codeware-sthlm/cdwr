@@ -14,7 +14,7 @@ query($id: String!) {
     team { key }
     state { type }
     labels(first: 20) { nodes { name } }
-    # dismiss_pass: a dismissal comment an earlier batch posted, so it is not posted twice
+    # dismiss_pass and sentry_dismiss_pass: a dismissal comment an earlier press posted, so it is not posted twice
     deskDismissed: comments(first: 1, filter: { body: { startsWith: "**Agent: dismissed on the desk**" } }) { nodes { id } }
   }
   issueLabels(filter: { name: { eq: "agent:ready" } }) { nodes { id team { key } } }
@@ -307,6 +307,94 @@ dismiss_pass() {
     note "desk command $id (dismiss-batch): $verdict${note_text:+ ($note_text)}"
     supabase_upsert activity event_id "$(jq -nc --arg id "desk:$id" --arg at "$stamp" --arg change "$change" --arg host "$host" \
       '{event_id: $id, at: $at, ticket: null, actor: "human", change: $change, host: $host}')" merge
+  done
+  return 0
+}
+
+# sentry_dismiss_pass: this host's pending sentry-dismiss commands, Dismiss on a Sentry triage card
+# of the desk (COD-1326; args ticket and reason, one of expected, won't fix, not a bug). The ticket is
+# read fresh and must be an open Codeware ticket labelled `sentry` with no agent: label, so a Fix
+# already pressed (agent:ready) is not undone. Acked as idea_pass acks, then the dismiss_pass
+# `**Agent: dismissed on the desk** <reason> (<actor>)` comment (skipped when one is already there)
+# and the team's canceled state. Sentry itself is untouched: the Linear-Sentry sync resolves an
+# issue only on Done, and the comment is what triage-sentry reads back to not file the issue again.
+# A comment Linear did not take leaves the command pending for the next tick; a cancel it did not
+# take refuses it. A snooze of the ticket (snoozes) has no use once it is canceled and is deleted.
+sentry_dismiss_pass() {
+  setopt local_options no_err_exit
+  telemetry_on || return 0
+  local host rows line id actor at ticket reason now resp issue verdict why body stamp acked change state vars ans posted
+  host="$(telemetry_host)"
+  now="$(date +%s)"
+  rows="$(supabase_select desk_commands "host=eq.$(jq -nr --arg h "$host" '$h | @uri')&status=eq.pending&kind=eq.sentry-dismiss&order=id.asc&select=id,at,args,actor")"
+  for line in ${(f)"$(jq -c '.[] | {id, actor: (.actor // "unknown"), ticket: (.args.ticket // ""), reason: (.args.reason // ""),
+      at: (.at | tostring | sub("\\.[0-9]+"; "") | sub("\\+00(:00)?$"; "Z") | fromdateiso8601? // 0)}' <<<"$rows" 2>/dev/null)"}; do
+    id="$(jq -r '.id' <<<"$line")"
+    [[ "$id" == <-> ]] || continue
+    actor="$(jq -r '.actor' <<<"$line")" at="$(jq -r '.at' <<<"$line")"
+    ticket="$(jq -r '.ticket' <<<"$line")" reason="$(jq -r '.reason' <<<"$line")"
+    verdict=refused why="" issue="" state="" posted=false
+    if [[ "$at" != <-> ]] || (( now - at > DESK_STALE_SECS )); then why=expired
+    elif [[ "$ticket" != COD-<-> ]]; then why="bad ticket"
+    elif [[ "$reason" != ("expected"|"won't fix"|"not a bug") ]]; then why="bad reason"
+    else
+      resp="$(refine_read "$IDEA_READ" "$ticket")" ||
+        { note "desk command $id (sentry-dismiss): $ticket was not read, tried again next tick"; continue; }
+      why="$(jq -r '.data.issue as $i
+        | if $i == null then "no such ticket"
+          elif ($i.team.key // "") != "COD" then "not a Codeware ticket"
+          elif ($i.state.type // "") | IN("completed", "canceled", "duplicate") then "already closed"
+          elif ([ $i.labels.nodes[].name ] | index("sentry")) == null then "not a sentry ticket"
+          else ([ $i.labels.nodes[].name | select(startswith("agent:")) ] | first) as $l
+            | if $l != null then "already decided: \($l)" else "ok" end
+          end' <<<"$resp" 2>/dev/null)"
+      issue="$(jq -r '.data.issue.id // empty' <<<"$resp")"
+      state="$(jq -r '[.data.teams.nodes[0].states.nodes[]? | select(.type == "canceled")] | sort_by(.name != "Canceled", .position) | first.id // empty' <<<"$resp")"
+      posted="$(jq -r '(.data.issue.deskDismissed.nodes // []) | length > 0' <<<"$resp")"
+      if [[ "$why" == ok && -z "$state" ]]; then why="no canceled state in team COD"
+      elif [[ "$why" == ok && -n "$issue" ]]; then verdict=applied why=""
+      elif [[ -z "$why" ]]; then why="no answer"; fi
+    fi
+    stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    acked="$(supabase_patch desk_commands "id=eq.$id&status=eq.pending" "$(jq -nc --arg s "$verdict" --arg n "$why" --arg at "$stamp" \
+      '{status: $s, applied_at: $at, note: (if $n == "" then null else $n end)}')")"
+    if [[ "$(jq 'length' <<<"$acked" 2>/dev/null)" != 1 ]]; then
+      note "desk command $id (sentry-dismiss): not acked here, left to the tick that did or the next one"
+      continue
+    fi
+    if [[ "$verdict" == applied ]]; then
+      if [[ "$posted" == true ]]; then
+        note "desk command $id (sentry-dismiss): $ticket already has its dismissal comment, cancel only"
+      else
+        body="**Agent: dismissed on the desk** $reason ($actor)"
+        ans="$(linear "$CLOSE_COMMENT" "$(jq -nc --arg id "$issue" --arg b "$body" '{id: $id, body: $b}')")"
+        if ! jq -e '.data.commentCreate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+          if [[ "$(supabase_patch desk_commands "id=eq.$id" '{"status": "pending", "applied_at": null, "note": null}' | jq 'length' 2>/dev/null)" == 1 ]]; then
+            note "desk command $id (sentry-dismiss): the comment on $ticket failed, tried again next tick"
+          else
+            note "warn: desk command $id (sentry-dismiss): the comment on $ticket failed and the command reads applied"
+            record warn "$ticket" "sentry-dismiss: command $id reads applied, nothing written"
+          fi
+          continue
+        fi
+      fi
+      vars="$(jq -nc --arg id "$issue" --arg s "$state" '{id: $id, state: $s}')"
+      ans="$(linear "$CLOSE_PARENT" "$vars")"
+      if jq -e '.data.issueUpdate.success == true' >/dev/null 2>&1 <<<"$ans"; then
+        supabase_delete snoozes "ticket=eq.$ticket" >/dev/null
+      else
+        verdict=refused why="Linear did not take the cancel"
+        supabase_patch desk_commands "id=eq.$id" "$(jq -nc --arg n "$why" '{status: "refused", note: $n}')" >/dev/null
+        record warn "$ticket" "sentry-dismiss: $why after its comment"
+      fi
+    fi
+    if [[ "$verdict" == applied ]]; then change="dismissed $ticket from the desk ($actor): $reason"
+    else change="sentry-dismiss refused from the desk ($actor): $why"; fi
+    note "desk command $id (sentry-dismiss): $verdict${why:+ ($why)}"
+    [[ "$ticket" == COD-<-> ]] || ticket=""
+    supabase_upsert activity event_id "$(jq -nc --arg id "desk:$id" --arg at "$stamp" --arg change "$change" --arg host "$host" \
+      --arg ticket "$ticket" \
+      '{event_id: $id, at: $at, ticket: (if $ticket == "" then null else $ticket end), actor: "human", change: $change, host: $host}')" merge
   done
   return 0
 }

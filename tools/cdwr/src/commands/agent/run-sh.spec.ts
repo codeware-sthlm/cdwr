@@ -748,6 +748,7 @@ describe('run.sh', () => {
       'desk_open_why',
       'ready_pass',
       'dismiss_pass',
+      'sentry_dismiss_pass',
       'refine_read',
       'refine_pass',
       'draft_why',
@@ -2067,8 +2068,8 @@ describe('run.sh without Linear documents', () => {
     // Each in its mutation and in the check of its answer
     expect(gql('LABEL_PART')).toMatch(/^mutation\(/);
     expect(gql('LABEL_PART')).toContain('addedLabelIds: [$label]');
-    expect(code.match(/issueUpdate\b/g)).toHaveLength(26);
-    expect(code.match(/commentCreate\b/g)).toHaveLength(20);
+    expect(code.match(/issueUpdate\b/g)).toHaveLength(27);
+    expect(code.match(/commentCreate\b/g)).toHaveLength(21);
   });
 
   it.each([
@@ -2084,7 +2085,13 @@ describe('run.sh without Linear documents', () => {
   it.each([
     [
       'CLOSE_PARENT',
-      ['close_parents', 'idea_pass', 'dismiss_pass', 'refine_pass'],
+      [
+        'close_parents',
+        'idea_pass',
+        'dismiss_pass',
+        'sentry_dismiss_pass',
+        'refine_pass'
+      ],
       2
     ],
     ['LABEL_PART', ['label_parts', 'idea_pass', 'ready_pass', 'chat_pass'], 0]
@@ -2114,10 +2121,11 @@ describe('run.sh without Linear documents', () => {
     expect(code.match(/^ {2}idea_pass$/gm)).toHaveLength(1);
     expect(code.match(/^ {2}ready_pass$/gm)).toHaveLength(1);
     expect(code.match(/^ {2}dismiss_pass$/gm)).toHaveLength(1);
+    expect(code.match(/^ {2}sentry_dismiss_pass$/gm)).toHaveLength(1);
     expect(code.match(/^ {2}refine_pass$/gm)).toHaveLength(1);
     expect(code.match(/^ {2}draft_pass$/gm)).toHaveLength(1);
     expect(code).toMatch(
-      /err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}ready_pass\n {2}dismiss_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)"/
+      /err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}ready_pass\n {2}dismiss_pass\n {2}sentry_dismiss_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)"/
     );
   });
 
@@ -2158,9 +2166,13 @@ describe('run.sh without Linear documents', () => {
       'idea_pass',
       'ready_pass',
       'dismiss_pass',
+      'sentry_dismiss_pass',
       'refine_pass',
       'draft_pass',
       'chat_pass'
+    );
+    expect(fn('sentry_dismiss_pass')).toContain(
+      'linear "$CLOSE_COMMENT" "$(jq'
     );
     expect(fn('chat_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
     expect(fn('idea_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
@@ -2168,7 +2180,7 @@ describe('run.sh without Linear documents', () => {
     expect(fn('dismiss_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
     expect(fn('refine_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
     expect(fn('draft_pass')).toContain('linear "$CLOSE_COMMENT" "$(jq');
-    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(15);
+    expect(code.split('"$CLOSE_COMMENT"')).toHaveLength(16);
     // `code` has no comment lines, so the owners are compared without theirs
     const bare = (text: string) =>
       text
@@ -2182,7 +2194,7 @@ describe('run.sh without Linear documents', () => {
 
   it('closes parents, clears labels then labels parts after the watches, never on --check', () => {
     expect(code).toMatch(
-      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}implement_drift\n {2}apply_lists\n {2}docs_sync\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}ready_pass\n {2}dismiss_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
+      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}implement_drift\n {2}apply_lists\n {2}docs_sync\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}ready_pass\n {2}dismiss_pass\n {2}sentry_dismiss_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
     );
   });
 
@@ -8292,7 +8304,11 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
     'COD-6': { id: 'uuid-6', labels: ['bug'] },
     'COD-7': { id: 'uuid-7', state: 'completed' },
     'COD-8': { id: 'uuid-8', labels: ['enjinex'] },
-    'COD-9': { id: 'uuid-9' }
+    'COD-9': { id: 'uuid-9' },
+    'COD-11': { id: 'uuid-11', labels: ['sentry', 'bug'] },
+    'COD-12': { id: 'uuid-12', labels: ['sentry', 'agent:ready'] },
+    'COD-13': { id: 'uuid-13', labels: ['sentry'], state: 'canceled' },
+    'COD-14': { id: 'uuid-14', labels: ['sentry'], dismissed: true }
   };
   const read = (t: Tk | undefined) => ({
     data: {
@@ -8333,7 +8349,7 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
   });
 
   const run = (
-    pass: 'ready_pass' | 'dismiss_pass',
+    pass: 'ready_pass' | 'dismiss_pass' | 'sentry_dismiss_pass',
     args: Record<string, unknown>,
     opts: {
       failComment?: string;
@@ -8357,7 +8373,12 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
           at: new Date(Date.now() - 60 * 1000)
             .toISOString()
             .replace('Z', '+00:00'),
-          kind: pass === 'ready_pass' ? 'ready' : 'dismiss-batch',
+          kind:
+            pass === 'ready_pass'
+              ? 'ready'
+              : pass === 'sentry_dismiss_pass'
+                ? 'sentry-dismiss'
+                : 'dismiss-batch',
           args,
           actor: 'mac'
         }
@@ -8613,6 +8634,83 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
       { kind: 'cancel', vars: { id: 'uuid-10', state: 's-canc' } }
     ]);
     expect(r.deletes).toEqual(['dismiss_pile|ticket=in.(COD-10)']);
+  });
+
+  it('sentry-dismiss: comments, cancels, deletes the snooze and writes an activity row', () => {
+    const r = run('sentry_dismiss_pass', {
+      ticket: 'COD-11',
+      reason: "won't fix"
+    });
+    expect(r.patches).toHaveLength(1);
+    expect(r.patches[0].body).toMatchObject({ status: 'applied', note: null });
+    expect(r.writes).toEqual([
+      {
+        kind: 'comment',
+        vars: {
+          id: 'uuid-11',
+          body: "**Agent: dismissed on the desk** won't fix (mac)"
+        }
+      },
+      { kind: 'cancel', vars: { id: 'uuid-11', state: 's-canc' } }
+    ]);
+    expect(r.deletes).toEqual(['snoozes|ticket=eq.COD-11']);
+    expect(r.upserts[0]).toMatchObject({
+      event_id: 'desk:5',
+      ticket: 'COD-11',
+      change: "dismissed COD-11 from the desk (mac): won't fix"
+    });
+  });
+
+  it.each([
+    ['is not a sentry ticket', 'COD-6', 'not a sentry ticket'],
+    ['carries an agent: label', 'COD-12', 'already decided: agent:ready'],
+    ['is closed', 'COD-13', 'already closed'],
+    ['does not exist', 'COD-99', 'no such ticket']
+  ])('sentry-dismiss is refused when the ticket %s', (_name, ticket, why) => {
+    const r = run('sentry_dismiss_pass', { ticket, reason: 'expected' });
+    expect(r.writes).toEqual([]);
+    expect(r.deletes).toEqual([]);
+    expect(r.patches).toHaveLength(1);
+    expect(r.patches[0].body).toMatchObject({ status: 'refused', note: why });
+    expect(r.upserts[0]['change']).toBe(
+      `sentry-dismiss refused from the desk (mac): ${why}`
+    );
+  });
+
+  it('sentry-dismiss: a reason outside the three words is refused without a read', () => {
+    const r = run('sentry_dismiss_pass', {
+      ticket: 'COD-11',
+      reason: 'whatever'
+    });
+    expect(r.reads).toBe(0);
+    expect(r.writes).toEqual([]);
+    expect(r.patches[0].body).toMatchObject({
+      status: 'refused',
+      note: 'bad reason'
+    });
+  });
+
+  it('sentry-dismiss: a ticket that already has its dismissal comment is only cancelled', () => {
+    const r = run('sentry_dismiss_pass', {
+      ticket: 'COD-14',
+      reason: 'not a bug'
+    });
+    expect(r.writes).toEqual([
+      { kind: 'cancel', vars: { id: 'uuid-14', state: 's-canc' } }
+    ]);
+    expect(r.deletes).toEqual(['snoozes|ticket=eq.COD-14']);
+  });
+
+  it('sentry-dismiss: a comment Linear did not take puts the command back to pending', () => {
+    const r = run(
+      'sentry_dismiss_pass',
+      { ticket: 'COD-11', reason: 'expected' },
+      { failComment: 'expected' }
+    );
+    expect(r.writes.map((c) => c.kind)).toEqual(['comment']);
+    expect(r.patches[1].body).toMatchObject({ status: 'pending' });
+    expect(r.deletes).toEqual([]);
+    expect(r.upserts).toEqual([]);
   });
 });
 
@@ -11235,7 +11333,7 @@ describe('run.sh apply_commands', () => {
   it('reads this host pending commands in id order', () => {
     const r = apply([]);
     expect(r.selects).toEqual([
-      'desk_commands host=eq.nuc&status=eq.pending&kind=not.in.(abandon,drop,done,idea-accept,idea-decline,ready,dismiss-batch,refine-accept,chat-file,chat-edit)&order=id.asc&select=id,at,kind,args,actor'
+      'desk_commands host=eq.nuc&status=eq.pending&kind=not.in.(abandon,drop,done,idea-accept,idea-decline,ready,dismiss-batch,sentry-dismiss,refine-accept,chat-file,chat-edit)&order=id.asc&select=id,at,kind,args,actor'
     ]);
     expect(r.patches).toEqual([]);
   });
