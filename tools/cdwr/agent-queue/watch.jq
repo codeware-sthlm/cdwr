@@ -1068,20 +1068,43 @@ def deploy_state($runs; $notes; $mergedAt; $now):
 
 # The image builds among the push workflows on the merge commit (`*-image.yml`; CI and E2E on main
 # are not part of a deploy): the newest run of each workflow; cancelled and skipped runs count for
-# nothing. failure when one finished without success (action_required and stale too), else pending
-# while one runs, else success. failed and pending
-# name the runs with their urls, sorted by name
-def builds_state($runs):
-  ([ ($runs.workflow_runs // [])[] | select((.path // "") | endswith("-image.yml")) ]
-   | group_by(.path) | map(sort_by(.created_at // "") | last)
-   | map(select(((.conclusion // "") | IN("cancelled", "skipped")) | not))) as $kept
-  | ([ $kept[] | select(.status == "completed" and .conclusion != "success") | { name, url: .html_url } ] | unique_by(.name)) as $failed
-  | ([ $kept[] | select(.status != "completed") | { name, url: .html_url } ] | unique_by(.name)) as $pending
+# nothing
+def build_runs($runs):
+  [ ($runs.workflow_runs // [])[] | select((.path // "") | endswith("-image.yml")) ]
+  | group_by(.path) | map(sort_by(.created_at // "") | last)
+  | map(select(((.conclusion // "") | IN("cancelled", "skipped")) | not));
+
+# The paths of the image builds on the merge commit that finished without success, for
+# deploy-watch.sh later_builds to look up
+def failed_build_paths($runs):
+  [ build_runs($runs)[] | select(.status == "completed" and .conclusion != "success") | .path ] | unique;
+
+# The image builds' outcome: failure when one finished without success (action_required and stale
+# too), else pending while one runs, else success. failed and pending name the runs with their
+# urls, sorted by name. $later (deploy-watch.sh later_builds) maps a failed run's path to a later
+# push run of that workflow on main that contains the merge commit, { state, sha, url }: a green one
+# supersedes the failure, as a cancelled Fly Deployment is superseded by the run that deploys this
+# code too, and goes into superseded with `by` its short sha; a running one turns the failure
+# pending, with its url and `by`. superseded is only there when it has an entry
+def builds_state($runs; $later):
+  build_runs($runs) as $kept
+  | [ $kept[] | select(.status == "completed" and .conclusion != "success")
+      | (($later // {})[.path] // null) as $l
+      | if ($l.state // "") == "success" then { kind: "superseded", name, url: .html_url, by: ($l.sha // "")[0:7] }
+        elif ($l.state // "") == "pending" then { kind: "pending", name, url: ($l.url // .html_url), by: ($l.sha // "")[0:7] }
+        else { kind: "failed", name, url: .html_url } end ] as $done
+  | ([ $done[] | select(.kind == "failed") | del(.kind) ] | unique_by(.name)) as $failed
+  | ([ $done[] | select(.kind == "superseded") | del(.kind) ] | unique_by(.name)) as $superseded
+  | ([ ($kept[] | select(.status != "completed") | { name, url: .html_url }),
+       ($done[] | select(.kind == "pending") | del(.kind)) ] | unique_by(.name)) as $pending
   | { state: (if ($failed | length) > 0 then "failure"
               elif ($pending | length) > 0 then "pending"
               else "success" end),
       failed: $failed,
-      pending: $pending };
+      pending: $pending }
+    + (if ($superseded | length) > 0 then { superseded: $superseded } else {} end);
+
+def builds_state($runs): builds_state($runs; {});
 
 # The settled outcome of a self-merge: a failed build is a failure, and a failed or skipped deploy
 # is never masked by a pending build; else a pending deploy or build stays pending, or unknown 3
@@ -2018,14 +2041,19 @@ def ticket_gaps($now; $watch):
       then gap($t; "self-merge-deploy";
                (($w.deploy.failed // []) | map(.name)) as $f
                | (($w.deploy.pending // []) | map(.name)) as $p
-               | (if $w.deploy.state == "failure" and ($f | length) > 0 then "\($t) merged on its own and its \($f | join(", ")) \(if ($f | length) > 1 then "runs" else "run" end) failed"
+               | (($w.deploy.pending // [])[0] // {}) as $p0
+               | (if $w.deploy.state == "unknown" and ($p0.by // null) != null then "\($t) merged on its own and its \($p0.name) run failed, superseded by \($p0.by), still running"
+                  elif $w.deploy.state == "failure" and ($f | length) > 0 then "\($t) merged on its own and its \($f | join(", ")) \(if ($f | length) > 1 then "runs" else "run" end) failed"
                   elif $w.deploy.state == "unknown" and ($p | length) > 0 then "\($t) merged on its own and its \($p | join(", ")) \(if ($p | length) > 1 then "runs" else "run" end) never settled"
                   else "\($t) merged on its own and its production deploy \({ failure: "failed", skipped: "was skipped by the deploy guard", unknown: "never settled" }[$w.deploy.state])" end);
                ($w.mergeCommit | if . == null then "the merge commit" else .[0:7] end) as $sha
                | ((if $w.deploy.state == "failure" then ($w.deploy.failed // [])[0]
                    elif $w.deploy.state == "unknown" then ($w.deploy.pending // [])[0]
                    else null end)) as $first
-               | if $first != null and $first.name != "Fly Deployment" then
+               | if $first != null and ($first.by // null) != null then
+                   "Wait for the \($first.name) run" + (if $first.url != null then " (\($first.url))" else "" end)
+                   + " on \($first.by), which contains \($sha): the hold clears once it is green. If it fails, fix it, then clear agent:review from \($t)"
+                 elif $first != null and $first.name != "Fly Deployment" then
                    "Check the \($first.name) run" + (if $first.url != null then " (\($first.url))" else "" end)
                    + " for \($sha): " + (if $w.deploy.state == "failure" then "fix it and re-run it" else "re-run or cancel it" end)
                    + ", then clear agent:review from \($t)"
