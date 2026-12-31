@@ -8,6 +8,7 @@ export type Danger = 'read' | 'mutate' | 'destructive' | 'spends-money';
 export type Need =
   | 'fly'
   | 'psql'
+  | 'supabase'
   | 'pg_dump'
   | 'docker'
   | 'aws'

@@ -224,6 +224,31 @@ export const runQuery = async (
     { method: 'POST', token, body: { query } }
   );
 
+const functionSchema = z
+  .object({ slug: z.string(), version: z.number(), status: z.string() })
+  .passthrough();
+
+export type EdgeFunction = z.infer<typeof functionSchema>;
+
+/** The deployed edge function, or null when the project has none by that slug */
+export const getFunction = async (
+  token: string,
+  ref: string,
+  slug: string
+): Promise<EdgeFunction | null> => {
+  try {
+    return await call(
+      'function read',
+      functionSchema,
+      `/v1/projects/${encodeURIComponent(ref)}/functions/${encodeURIComponent(slug)}`,
+      { method: 'GET', token }
+    );
+  } catch (error) {
+    if (error instanceof SupabaseApiError && error.status === 404) return null;
+    throw error;
+  }
+};
+
 export const deleteApiKey = async (
   token: string,
   ref: string,

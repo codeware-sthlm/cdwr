@@ -8,6 +8,7 @@ import {
   createSecretKey,
   decodeKeychain,
   deleteApiKey,
+  getFunction,
   keyHash,
   keychainAccounts,
   listApiKeys,
@@ -186,6 +187,30 @@ describe('the API', () => {
     fetchMock.mockResolvedValue(answer(201, { rows: [] }));
     await expect(runQuery('tok', 'ref', 'select 1;')).rejects.toThrow(
       'unknown shape'
+    );
+  });
+
+  it('reads a deployed function by slug', async () => {
+    fetchMock.mockResolvedValue(
+      answer(200, { slug: 'fn', version: 4, status: 'ACTIVE', id: 'x' })
+    );
+    await expect(getFunction('tok', 'ref', 'fn')).resolves.toMatchObject({
+      slug: 'fn',
+      version: 4
+    });
+    const [url] = fetchMock.mock.calls[0] as [string];
+    expect(url).toBe('https://api.supabase.com/v1/projects/ref/functions/fn');
+  });
+
+  it('reads a function that is not deployed as null', async () => {
+    fetchMock.mockResolvedValue(answer(404, { message: 'Function not found' }));
+    await expect(getFunction('tok', 'ref', 'fn')).resolves.toBeNull();
+  });
+
+  it('rethrows any other function read failure', async () => {
+    fetchMock.mockResolvedValue(answer(401, { message: 'Unauthorized' }));
+    await expect(getFunction('tok', 'ref', 'fn')).rejects.toBeInstanceOf(
+      SupabaseApiError
     );
   });
 

@@ -48,6 +48,10 @@ const BINARY: Partial<Record<Need, { binary: string; install: string }>> = {
     binary: 'psql',
     install: 'brew install libpq && brew link --force libpq'
   },
+  supabase: {
+    binary: 'supabase',
+    install: 'brew install supabase/tap/supabase'
+  },
   pg_dump: {
     binary: 'pg_dump',
     install: 'brew install libpq && brew link --force libpq'
