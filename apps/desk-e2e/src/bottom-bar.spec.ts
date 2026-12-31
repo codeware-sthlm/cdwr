@@ -27,10 +27,10 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize(PHONE);
 });
 
-test('the bar sits on the bottom edge, with no sideways overflow, on the pile and the four phone tabs', async ({
+test('the bar sits on the bottom edge, with no sideways overflow, on the pile and the three phone tabs', async ({
   page
 }) => {
-  for (const hash of ['pile', 'home', 'waiting', 'not-ready', 'tickets']) {
+  for (const hash of ['pile', 'overview', 'decide', 'tickets']) {
     await page.goto(`/?pile&controls#/${hash}`);
     await expect(page.locator('nav[aria-label="Sections"]')).toBeVisible();
     await expectBarOnTheEdge(page);
@@ -67,11 +67,11 @@ test('the bar stays put on the pile after Apply, and after More opens and closes
   await expectBarOnTheEdge(page);
 });
 
-test('the pile lights Not ready on the bar, and a page behind More lights More', async ({
+test('the pile lights Decide on the bar, and a page behind More lights More', async ({
   page
 }) => {
   await page.goto('/?pile#/pile');
-  await expect(page.locator('[data-tab="not-ready"]')).toHaveAttribute(
+  await expect(page.locator('[data-tab="decide"]')).toHaveAttribute(
     'aria-current',
     'page'
   );

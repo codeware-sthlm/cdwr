@@ -99,14 +99,14 @@ test.describe('Cinema reel', () => {
     await expect(page).toHaveURL(/#\/cinema\/COD-53$/);
   });
 
-  // Cinema is a desktop page: the phone has no reel and lands on Home
+  // Cinema is a desktop page: the phone has no reel and lands on the Overview
   for (const size of [PHONE, SMALL_PHONE]) {
-    test(`at ${size.width}px the Cinema hash redirects to Home`, async ({
+    test(`at ${size.width}px the Cinema hash redirects to the Overview`, async ({
       page
     }) => {
       await page.setViewportSize(size);
       await page.goto('/#/cinema');
-      await expect(page.locator('main#home')).toBeVisible();
+      await expect(page.locator('main#overview')).toBeVisible();
       await expect(page.locator('[data-stage]')).toHaveCount(0);
     });
   }
