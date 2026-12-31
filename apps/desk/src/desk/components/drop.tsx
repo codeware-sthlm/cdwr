@@ -15,7 +15,8 @@ import type { Model } from '../model';
 import { type ApplyItem, parseDeploy } from '../parsers';
 import type { DeskState } from '../state';
 import type { DeployState } from '../types';
-import { ITEM_MAX } from '../view/needs-buttons';
+import { stoppedGaps } from '../view/loops';
+import { ITEM_MAX, type Press, recoverKey } from '../view/needs-buttons';
 import { NOTE_MAX } from '../view/review';
 
 // Drop strikes an open hand-off or Apply list line of a merged ticket, and Done ticks a hand-off line, in the agent's comment, which Håkan cannot edit
@@ -34,6 +35,13 @@ export type DropCtx = {
   deploy: DeployState | null;
   onDrop: (ticket: string, item: string, note: string) => void;
   onDone: (ticket: string, item: string, section: DoneSection) => void;
+  /** The tickets whose apply list stopped: a refused item of one offers Retry apply */
+  stopped: ReadonlySet<string>;
+  /** Each ticket's Retry apply command, by ticket */
+  retries: ReadonlyMap<string, PrCommandState>;
+  /** The host a ticket's Retry apply goes to: the one that watches its PR, else the controls' */
+  retryHost: (ticket: string) => string | null;
+  onPress: (press: Press) => void;
 };
 
 export const dropCtx = (
@@ -41,7 +49,8 @@ export const dropCtx = (
   state: DeskState,
   now: Date,
   onDrop: DropCtx['onDrop'],
-  onDone: DropCtx['onDone']
+  onDone: DropCtx['onDone'],
+  onPress: DropCtx['onPress']
 ): DropCtx => {
   const host = m.controls?.host ?? state.data.runs?.host ?? null;
   const raw =
@@ -56,7 +65,12 @@ export const dropCtx = (
     ticks: doneCommandStates(state.data.deskCommands ?? [], now.getTime()),
     deploy: parseDeploy(raw) ?? null,
     onDrop,
-    onDone
+    onDone,
+    stopped: new Set(stoppedGaps(m).map((g) => g.ticket)),
+    retries: m.applyRetries,
+    retryHost: (ticket) =>
+      m.watch.get(ticket)?.host ?? m.controls?.host ?? null,
+    onPress
   };
 };
 
@@ -233,12 +247,44 @@ export const ApplyExtras = ({
 }) => {
   if (a.checked || a.dropped) return null;
   const since = deployedSince(ctx.deploy, a.kind, completedAt);
+  // A refused item of a stopped list is retried by running the list again from it
+  const host = ctx.retryHost(ticket);
+  const canRetry =
+    isRefused(a) && ctx.can && ctx.stopped.has(ticket) && host !== null;
+  const retryKey = recoverKey('retry', ticket);
+  const retrySent = ctx.retries.get(ticket);
+  const retryBusy =
+    ctx.state.controls.recoverSending.has(retryKey) ||
+    retrySent?.state === 'pending';
+  const retryNote =
+    ctx.state.controls.recoverNotes.get(retryKey) ??
+    (retrySent?.state === 'refused' ? retrySent.note : '');
   return (
     <>
       {isRefused(a) ? (
         <span className="text-xs text-muted-foreground" data-refused-hint="">
-          Refused items are never retried: drop it, or do it by hand:{' '}
+          {canRetry
+            ? 'Retry apply runs the list again from this item; or drop it, or do it by hand: '
+            : 'Refused items are never retried: drop it, or do it by hand: '}
           {byHand(a)}
+        </span>
+      ) : null}
+      {canRetry && host !== null ? (
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-retry-apply={ticket}
+            aria-label={`Retry apply ${ticket}`}
+            disabled={retryBusy}
+            onClick={() => ctx.onPress({ kind: 'apply-retry', ticket, host })}
+          >
+            {retryBusy ? 'Retrying…' : 'Retry apply'}
+          </Button>
+          {retryNote ? (
+            <span className="text-xs text-muted-foreground">{retryNote}</span>
+          ) : null}
         </span>
       ) : null}
       {since ? (

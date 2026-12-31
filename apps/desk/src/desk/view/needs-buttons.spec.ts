@@ -11,6 +11,7 @@ import {
   ITEM_MAX,
   loopButton,
   loopButtonsOf,
+  loopSecondaryOf,
   phonePrButton,
   rowButtons
 } from './needs-buttons';
@@ -580,6 +581,170 @@ describe('loopButtonsOf', () => {
   });
 });
 
+describe('the recovery buttons of a loop', () => {
+  const refused = (
+    id: number,
+    kind: string,
+    args: Record<string, unknown>,
+    host = 'mac'
+  ) => ({
+    state: 'refused' as const,
+    note: 'checks failing',
+    id,
+    host,
+    kind,
+    args
+  });
+  const stopped: Loop = {
+    id: 'apply-stopped:COD-5',
+    kind: 'apply-stopped',
+    group: 'broken',
+    ticket: 'COD-5',
+    since: null,
+    why: 'stopped',
+    action: { kind: 'apply-retry', label: 'Retry apply', target: 'COD-5' }
+  };
+  const loopOf = (id: number, key: string, label: string): Loop => ({
+    id: `command-refused:${key}`,
+    kind: 'command-refused',
+    group: 'broken',
+    ticket: key.startsWith('COD') ? key.split(' ')[0] : null,
+    since: null,
+    why: 'checks failing',
+    action: {
+      kind: label === 'Resend' ? 'resend' : 'command-dismiss',
+      label,
+      target: String(id)
+    }
+  });
+  const world = () => {
+    const s = desk();
+    const m = {
+      ...model(s, NOW),
+      prCommands: new Map([
+        ['COD-3 7 merge', refused(41, 'merge', { ticket: 'COD-3', pr: 7 })]
+      ]),
+      platformCommands: new Map([
+        [
+          'restart cdwr-cms-acme',
+          refused(42, 'restart', { tenant: 'acme', app: 'cdwr-cms-acme' })
+        ]
+      ])
+    };
+    return { s, m };
+  };
+  const now = NOW.getTime();
+
+  it('is Retry apply on a stopped apply list, sent to the watching host or the controls`', () => {
+    const { s, m } = world();
+    expect(loopButtonsOf(m, s, [], now)(stopped)).toEqual({
+      label: 'Retry apply',
+      press: { kind: 'apply-retry', ticket: 'COD-5', host: m.controls?.host },
+      disabled: false
+    });
+    expect(loopSecondaryOf(m, s)(stopped)).toBeNull();
+  });
+
+  it('sends a ticket the watch holds to the host that watches it', () => {
+    const { s, m } = world();
+    const loop = { ...stopped, ticket: 'COD-3' };
+    expect(loopButtonsOf(m, s, [], now)(loop)?.press).toEqual({
+      kind: 'apply-retry',
+      ticket: 'COD-3',
+      host: 'nuc'
+    });
+  });
+
+  it('is disabled while it is sent or a retry is pending, and shows a refused one`s note', () => {
+    const { s, m } = world();
+    s.controls.recoverSending.add('retry COD-5');
+    expect(loopButtonsOf(m, s, [], now)(stopped)).toMatchObject({
+      label: 'Retrying…',
+      disabled: true
+    });
+    s.controls.recoverSending.clear();
+    const pending = {
+      ...m,
+      applyRetries: new Map([['COD-5', { state: 'pending' as const }]])
+    };
+    expect(loopButtonsOf(pending, s, [], now)(stopped)).toMatchObject({
+      label: 'Retrying…',
+      disabled: true
+    });
+    const noted = {
+      ...m,
+      applyRetries: new Map([['COD-5', refused(9, 'apply-retry', {})]])
+    };
+    expect(loopButtonsOf(noted, s, [], now)(stopped)).toMatchObject({
+      label: 'Retry apply',
+      disabled: false,
+      note: 'checks failing'
+    });
+    s.controls.recoverNotes.set('retry COD-5', 'host is silent');
+    expect(loopButtonsOf(m, s, [], now)(stopped)?.note).toBe('host is silent');
+  });
+
+  it('is Resend with Dismiss beside it on a refused merge, from its own row', () => {
+    const { s, m } = world();
+    const loop = loopOf(41, 'COD-3 7 merge', 'Resend');
+    expect(loopButtonsOf(m, s, [], now)(loop)).toEqual({
+      label: 'Resend',
+      press: {
+        kind: 'resend',
+        id: 41,
+        host: 'mac',
+        command: 'merge',
+        args: { ticket: 'COD-3', pr: 7 }
+      },
+      disabled: false
+    });
+    expect(loopSecondaryOf(m, s)(loop)).toEqual({
+      label: 'Dismiss',
+      press: { kind: 'command-dismiss', id: 41, host: 'mac' },
+      disabled: false
+    });
+  });
+
+  it('is Dismiss alone on a refused restart, a ticketless loop', () => {
+    const { s, m } = world();
+    const loop = loopOf(42, 'restart cdwr-cms-acme', 'Dismiss');
+    expect(loopButtonsOf(m, s, [], now)(loop)).toMatchObject({
+      label: 'Dismiss',
+      press: { kind: 'command-dismiss', id: 42, host: 'mac' }
+    });
+    expect(loopSecondaryOf(m, s)(loop)).toBeNull();
+  });
+
+  it('says sending while a Resend or Dismiss is in flight', () => {
+    const { s, m } = world();
+    s.controls.recoverSending.add('resend 41').add('dismiss 41');
+    const loop = loopOf(41, 'COD-3 7 merge', 'Resend');
+    expect(loopButtonsOf(m, s, [], now)(loop)).toMatchObject({
+      label: 'Resending…',
+      disabled: true
+    });
+    expect(loopSecondaryOf(m, s)(loop)).toMatchObject({
+      label: 'Dismissing…',
+      disabled: true
+    });
+  });
+
+  it('is none without desk controls, or for a refused row the model no longer holds', () => {
+    const { s, m } = world();
+    const loop = loopOf(41, 'COD-3 7 merge', 'Resend');
+    s.controls.target = null;
+    expect(loopButtonsOf(m, s, [], now)(loop)).toBeNull();
+    expect(loopButtonsOf(m, s, [], now)(stopped)).toBeNull();
+    s.controls.target = {
+      supabaseUrl: 'https://x.supabase.co',
+      controlToken: 't'
+    };
+    expect(
+      loopButtonsOf(m, s, [], now)(loopOf(99, 'COD-3 7 merge', 'Resend'))
+    ).toBeNull();
+  });
+});
+
 describe('loopButton', () => {
   const applyList = (...lines: string[]) =>
     parseApplyList([
@@ -690,12 +855,12 @@ describe('loopButton', () => {
       const s = desk();
       const m = model(s, NOW);
       const loop: Loop = {
-        id: 'apply-stopped:COD-5',
-        kind: 'apply-stopped',
+        id: 'merge-queue:COD-5',
+        kind: 'merge-queue',
         group: 'broken',
         ticket: 'COD-5',
         since: null,
-        why: 'stopped',
+        why: 'dropped',
         action: null
       };
       expect(loopButton(m, s, loop, [], NOW.getTime())).toBeNull();

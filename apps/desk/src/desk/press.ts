@@ -3,13 +3,16 @@ import {
   clickLabel,
   clickPr,
   clickSnooze,
+  dismissCommand,
   dismissGap,
   doneItem,
   dropItem,
   openChatThread,
   openExternal,
   openTicket,
+  resendCommand,
   restoreGap,
+  retryApply,
   sendIdea,
   sendSentryDismiss
 } from './actions';
@@ -74,6 +77,15 @@ export const press = (p: Press): void => {
       return;
     case 'drop':
       dropItem(p.ticket, p.item, p.note);
+      return;
+    case 'apply-retry':
+      retryApply(p.ticket, p.host);
+      return;
+    case 'resend':
+      resendCommand(p.id, p.host, p.command, p.args);
+      return;
+    case 'command-dismiss':
+      dismissCommand(p.id, p.host);
       return;
   }
 };

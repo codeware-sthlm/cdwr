@@ -1,5 +1,6 @@
 import type { Problem as SiteProblem } from '@codeware/shared/util/platform-problems';
 
+import { type PrCommandState, isResendable } from '../commands';
 import { plural } from '../format';
 import { type Model, isRealGap } from '../model';
 import { type ApplyItem, openApply, parseDeploy } from '../parsers';
@@ -328,7 +329,11 @@ export const loopsOf = (
       ticket: g.ticket,
       since: g.since ?? null,
       why: g.what,
-      action: null
+      // A retry already asked for waits for the scheduler, so it offers no second
+      action:
+        m.applyRetries.get(g.ticket)?.state === 'pending'
+          ? null
+          : { kind: 'apply-retry', label: 'Retry apply', target: g.ticket }
     });
 
   const needs = needsRowsOf(waits);
@@ -438,19 +443,26 @@ export const loopsOf = (
   watching.push(...siteLoops(sites));
 
   const refused = (
-    entries: ReadonlyMap<string, { state: string; note?: string }>,
+    entries: ReadonlyMap<string, PrCommandState>,
     ticketOf: (key: string) => string | null
   ) => {
     for (const [key, s] of entries)
-      if (s.state === 'refused')
+      if (s.state === 'refused' && !m.dismissedCommands.has(s.id))
         broken.push({
           id: `command-refused:${key}`,
           kind: 'command-refused',
           group: 'broken',
           ticket: ticketOf(key),
           since: null,
-          why: s.note ?? 'refused',
-          action: null
+          why: s.note,
+          // Resend where sending again is safe, else Dismiss; the target is the refused row's id
+          action: isResendable(s.kind)
+            ? { kind: 'resend', label: 'Resend', target: String(s.id) }
+            : {
+                kind: 'command-dismiss',
+                label: 'Dismiss',
+                target: String(s.id)
+              }
         });
   };
   // A PR command's key starts with its ticket

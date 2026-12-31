@@ -12,6 +12,7 @@ import { type ChatModel, chatModel, createChatActions } from './chat-store';
 import {
   type CommandArgs,
   CommandError,
+  type CommandKind,
   type CommandReply,
   type CommandTarget,
   type Control,
@@ -19,6 +20,7 @@ import {
   type DoneSection,
   type PlatformCommandKind,
   type PrCommandKind,
+  type Resendable,
   doneCommandKey,
   dropCommandKey,
   prCommandKey,
@@ -88,6 +90,7 @@ import { STEP_RANGE, type StepControl, muteUntil } from './view/controls';
 import { BATCH_MAX, deckFromData } from './view/deck';
 import { guardKey } from './view/guard';
 import { canonicalId, isTicketId } from './view/ids';
+import { recoverKey } from './view/needs-buttons';
 import { type DiscardWord, reelOf, reelOrder } from './view/reel';
 import { ACTIVITY_MARK } from './view/seen';
 import type { SentryReason } from './view/sentry';
@@ -1667,6 +1670,76 @@ function sendItem(
     })
     .finally(() => {
       sending.delete(key);
+      render();
+    });
+}
+
+/** Asks `host`'s scheduler to retry a ticket's stopped apply list from its refused item (dry run first) */
+export function retryApply(ticket: string, host: string): void {
+  sendRecover(recoverKey('retry', ticket), host, 'apply-retry', { ticket });
+}
+
+/** Posts a refused command again, as a new row, to the host it went to; the loop closes once the new row is pending */
+export function resendCommand(
+  id: number,
+  host: string,
+  kind: Resendable,
+  args: CommandArgs
+): void {
+  sendRecover(recoverKey('resend', id), host, kind, args);
+}
+
+/** Hides a refused command from the desk; the function applies it at once */
+export function dismissCommand(id: number, host: string): void {
+  sendRecover(recoverKey('dismiss', id), host, 'command-dismiss', {
+    command: id
+  });
+}
+
+/** Sends a Retry apply, Resend or Dismiss and keeps its in-flight flag and refusal note under `key` */
+function sendRecover(
+  key: string,
+  host: string,
+  kind: CommandKind,
+  args: CommandArgs
+): void {
+  const c = state.controls;
+  if (!c.target || c.recoverSending.has(key)) return;
+  c.recoverSending.add(key);
+  c.recoverNotes.delete(key);
+  render();
+  sendCommand(c.target, host, kind, args)
+    .then((reply) => {
+      if (reply.status === 'refused')
+        c.recoverNotes.set(key, reply.note ?? 'refused');
+      // The reply stands in for its row until Realtime delivers it, so the loop closes at once
+      const stored = state.data.deskCommands;
+      if (stored && !stored.some((row) => row.id === reply.id)) {
+        const at = new Date().toISOString();
+        state.data.deskCommands = [
+          ...stored,
+          {
+            id: reply.id,
+            at,
+            host,
+            kind,
+            args,
+            actor: 'desk',
+            status: reply.status,
+            applied_at: reply.status === 'pending' ? null : at,
+            note: reply.note
+          }
+        ];
+      }
+    })
+    .catch((error: unknown) => {
+      c.recoverNotes.set(
+        key,
+        error instanceof CommandError ? error.message : 'The command failed.'
+      );
+    })
+    .finally(() => {
+      c.recoverSending.delete(key);
       render();
     });
 }

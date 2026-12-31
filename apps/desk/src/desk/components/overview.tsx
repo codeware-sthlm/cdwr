@@ -10,7 +10,11 @@ import {
 } from '../state';
 import type { Loop } from '../view/loops';
 import type { Page } from '../view/nav';
-import { type Press, loopButtonsOf } from '../view/needs-buttons';
+import {
+  type Press,
+  loopButtonsOf,
+  loopSecondaryOf
+} from '../view/needs-buttons';
 import {
   type Motion,
   type NeedsRow,
@@ -129,6 +133,7 @@ export const Overview = ({
           <OpenLoops
             loops={loops}
             buttonOf={buttonOf}
+            secondaryOf={loopSecondaryOf(m, state)}
             now={now}
             onPress={actions.onPress}
             onTicket={actions.onTicket}

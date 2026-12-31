@@ -7,7 +7,7 @@ import type { TenantsView } from '../../tenants/status';
 import type { Model } from '../model';
 import { type DeskState, type View, bucketsLoaded } from '../state';
 import { LOOP_KIND_TEXT, type Loop } from '../view/loops';
-import { loopButtonsOf } from '../view/needs-buttons';
+import { loopButtonsOf, loopSecondaryOf } from '../view/needs-buttons';
 import {
   type Motion,
   type NeedsRow,
@@ -146,6 +146,7 @@ export const PhoneOverview = ({
     now
   );
   const buttonOf = loopButtonsOf(m, state, needs, now.getTime());
+  const secondaryOf = loopSecondaryOf(m, state);
   const open = (target: FlowTarget) =>
     target.page === 'queue'
       ? actions.onQueue(target.tab)
@@ -198,6 +199,8 @@ export const PhoneOverview = ({
                 <ul>
                   {g.loops.map((l) => {
                     const button = g.group === 'watching' ? null : buttonOf(l);
+                    const secondary =
+                      g.group === 'watching' ? null : secondaryOf(l);
                     const age = ageOf(l.since, now);
                     const target = openOf(l);
                     const text = (
@@ -249,11 +252,20 @@ export const PhoneOverview = ({
                         )}
                         {button ? (
                           <div className="relative min-w-0">
-                            <PressButton
-                              button={button}
-                              primary={false}
-                              onPress={actions.onPress}
-                            />
+                            <div className="flex gap-2">
+                              <PressButton
+                                button={button}
+                                primary={false}
+                                onPress={actions.onPress}
+                              />
+                              {secondary ? (
+                                <PressButton
+                                  button={secondary}
+                                  primary={false}
+                                  onPress={actions.onPress}
+                                />
+                              ) : null}
+                            </div>
                             {button.note ? (
                               <p
                                 role="alert"

@@ -1,19 +1,26 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   CommandError,
   PENDING_MAX_MS,
   REFUSED_SHOW_MS,
+  RESENDABLE,
   type Reported,
+  applyRetryStates,
   chatFileCommandStates,
   chatFileKey,
   checkToken,
   controlStates,
+  dismissedCommandIds,
   doneCommandKey,
   doneCommandStates,
   dropCommandKey,
   dropCommandStates,
   ideaCommandStates,
+  isResendable,
   platformCommandKey,
   platformCommandStates,
   prCommandKey,
@@ -400,7 +407,7 @@ describe('dropCommandStates', () => {
 
   it('shows a refusal with its note, then lets it lapse', () => {
     const rows = [row(1, 'refused', { note: 'the ticket is not Done' })];
-    expect(dropCommandStates(rows, NOW).get(`COD-1 ${ITEM}`)).toEqual({
+    expect(dropCommandStates(rows, NOW).get(`COD-1 ${ITEM}`)).toMatchObject({
       state: 'refused',
       note: 'the ticket is not Done'
     });
@@ -493,7 +500,7 @@ describe('doneCommandStates', () => {
       doneCommandStates([row(1, 'done', 'refused', 'no open item')], NOW).get(
         doneCommandKey('COD-1', 'set the DNS', 'handoff')
       )
-    ).toEqual({ state: 'refused', note: 'no open item' });
+    ).toMatchObject({ state: 'refused', note: 'no open item' });
   });
 });
 
@@ -538,7 +545,7 @@ describe('prCommandStates', () => {
     const rows = [
       row(1, 'copilot', 'refused', { applied_at: AT, note: 'checks pending' })
     ];
-    expect(prCommandStates(rows, NOW).get('COD-1 7 copilot')).toEqual({
+    expect(prCommandStates(rows, NOW).get('COD-1 7 copilot')).toMatchObject({
       state: 'refused',
       note: 'checks pending'
     });
@@ -559,7 +566,7 @@ describe('prCommandStates', () => {
     expect(states.get(prCommandKey('COD-1', 7, 'rerun'))).toEqual({
       state: 'pending'
     });
-    expect(states.get('COD-1 7 merge')).toEqual({
+    expect(states.get('COD-1 7 merge')).toMatchObject({
       state: 'refused',
       note: 'checks failed'
     });
@@ -567,7 +574,7 @@ describe('prCommandStates', () => {
 
   it('says refused when the refusal has no note', () => {
     const rows = [row(1, 'merge', 'refused', { applied_at: AT })];
-    expect(prCommandStates(rows, NOW).get('COD-1 7 merge')).toEqual({
+    expect(prCommandStates(rows, NOW).get('COD-1 7 merge')).toMatchObject({
       state: 'refused',
       note: 'refused'
     });
@@ -679,7 +686,7 @@ describe('platformCommandStates', () => {
     ];
     expect(
       platformCommandStates(refused, NOW).get('restart cdwr-cms-acme')
-    ).toEqual({ state: 'refused', note: 'sha moved' });
+    ).toMatchObject({ state: 'refused', note: 'sha moved' });
     const applied = [row(1, 'restart', 'applied', restart, { applied_at: AT })];
     expect(
       platformCommandStates(applied, NOW).get('restart cdwr-cms-acme')
@@ -740,7 +747,7 @@ describe('platformCommandStates', () => {
     );
     const pending = { state: 'pending', since: Date.parse(AT) };
     expect(states.get('restart cdwr-cms-acme')).toEqual(pending);
-    expect(states.get('rollback cdwr-cms-acme')).toEqual({
+    expect(states.get('rollback cdwr-cms-acme')).toMatchObject({
       state: 'refused',
       note: 'no previous release'
     });
@@ -803,7 +810,7 @@ describe('ideaCommandStates', () => {
         note: 'no longer open'
       })
     ];
-    expect(ideaCommandStates(refused, NOW).get('COD-12')).toEqual({
+    expect(ideaCommandStates(refused, NOW).get('COD-12')).toMatchObject({
       state: 'refused',
       note: 'no longer open'
     });
@@ -872,7 +879,7 @@ describe('sentryDismissStates', () => {
         ],
         NOW
       ).get('COD-12')
-    ).toEqual({ state: 'refused', note: 'already canceled' });
+    ).toMatchObject({ state: 'refused', note: 'already canceled' });
     expect(
       sentryDismissStates([row(1, 'sentry-dismiss', 'applied')], NOW).get(
         'COD-12'
@@ -922,7 +929,7 @@ describe('triageCommandStates', () => {
 
   it('shows a refusal with its note for a while', () => {
     const rows = [row(1, 'refused', { applied_at: AT, note: 'has a ticket' })];
-    expect(triageCommandStates(rows, NOW).get('CMS-4F')).toEqual({
+    expect(triageCommandStates(rows, NOW).get('CMS-4F')).toMatchObject({
       state: 'refused',
       note: 'has a ticket'
     });
@@ -1004,4 +1011,168 @@ describe('chatFileCommandStates', () => {
       ).toEqual({ state: 'applied', at: AT });
     }
   );
+});
+
+describe('a refused state', () => {
+  const AT = '2026-12-30T10:00:00Z';
+  const NOW = Date.parse('2026-12-30T10:01:00Z');
+  const row = (
+    id: number,
+    kind: string,
+    status: string,
+    args: unknown,
+    host = 'nuc'
+  ) => ({
+    id,
+    at: AT,
+    args,
+    host,
+    kind,
+    status,
+    applied_at: status === 'pending' ? null : AT,
+    note: status === 'refused' ? 'checks failing' : null
+  });
+
+  it('carries its row`s id, host, kind and args, for a PR command', () => {
+    const args = { ticket: 'COD-1', pr: 7 };
+    expect(
+      prCommandStates([row(4, 'merge', 'refused', args, 'mac')], NOW).get(
+        'COD-1 7 merge'
+      )
+    ).toEqual({
+      state: 'refused',
+      note: 'checks failing',
+      id: 4,
+      host: 'mac',
+      kind: 'merge',
+      args
+    });
+  });
+
+  it('carries them for a tenant command, a gate with its action too', () => {
+    const args = { tenant: 'acme', action: 'open' };
+    expect(
+      platformCommandStates([row(9, 'gate', 'refused', args)], NOW).get(
+        'gate acme'
+      )
+    ).toEqual({
+      state: 'refused',
+      note: 'checks failing',
+      id: 9,
+      host: 'nuc',
+      kind: 'gate',
+      args,
+      action: 'open'
+    });
+  });
+
+  it('carries them for a chat draft`s File too', () => {
+    const args = { thread: 't', event: 7 };
+    expect(
+      chatFileCommandStates([row(5, 'chat-file', 'refused', args)], NOW).get(
+        chatFileKey(7)
+      )
+    ).toEqual({
+      state: 'refused',
+      note: 'checks failing',
+      id: 5,
+      host: 'nuc',
+      kind: 'chat-file',
+      args
+    });
+  });
+});
+
+describe('RESENDABLE', () => {
+  it('holds the kinds that are safe to send twice, not restart or rollback', () => {
+    expect([...RESENDABLE]).toEqual(['copilot', 'rerun', 'merge', 'gate']);
+    expect(isResendable('merge')).toBe(true);
+    expect(isResendable('restart')).toBe(false);
+    expect(isResendable('rollback')).toBe(false);
+  });
+
+  it('equals the kinds DESK.md marks yes in its Resend column', () => {
+    const doc = readFileSync(
+      fileURLToPath(
+        new URL('../../../../tools/cdwr/agent-queue/DESK.md', import.meta.url)
+      ),
+      'utf8'
+    );
+    const section = doc.split(/^## Desk commands$/m)[1]?.split(/^## /m)[0];
+    expect(section, 'DESK.md has a "Desk commands" section').toBeDefined();
+    const cells = (line: string): string[] =>
+      line
+        .trim()
+        .replace(/^\||\|$/g, '')
+        .split('|')
+        .map((c) => c.trim());
+    const lines = (section ?? '').split('\n').filter((l) => l.startsWith('|'));
+    const header = cells(lines[0] ?? '');
+    const resend = header.indexOf('Resend');
+    expect(
+      resend,
+      'DESK.md`s Desk commands table has no "Resend" column'
+    ).toBeGreaterThan(0);
+    const yes = lines
+      .slice(2)
+      .map(cells)
+      .filter((c) => c[resend]?.toLowerCase() === 'yes')
+      .map((c) => /^`([^`]+)`$/.exec(c[0] ?? '')?.[1]);
+    expect(yes.sort()).toEqual([...RESENDABLE].sort());
+  });
+});
+
+describe('dismissedCommandIds', () => {
+  const row = (id: number, status: string, args: unknown) => ({
+    id,
+    at: '2026-12-30T10:00:00Z',
+    args,
+    host: 'nuc',
+    kind: 'command-dismiss',
+    status,
+    applied_at: '2026-12-30T10:00:00Z',
+    note: null
+  });
+
+  it('collects the commands of the applied dismissals', () => {
+    expect(
+      dismissedCommandIds([
+        row(10, 'applied', { command: 4 }),
+        row(11, 'applied', { command: 6 }),
+        row(12, 'refused', { command: 8 }),
+        row(13, 'pending', { command: 9 }),
+        row(14, 'applied', { command: 'x' }),
+        row(15, 'applied', null),
+        { ...row(16, 'applied', { command: 3 }), kind: 'merge' }
+      ])
+    ).toEqual(new Set([4, 6]));
+  });
+});
+
+describe('applyRetryStates', () => {
+  const AT = '2026-12-30T10:00:00Z';
+  const NOW = Date.parse('2026-12-30T10:01:00Z');
+  const row = (id: number, ticket: string, status: string) => ({
+    id,
+    at: AT,
+    args: { ticket },
+    host: 'nuc',
+    kind: 'apply-retry',
+    status,
+    applied_at: status === 'pending' ? null : AT,
+    note: status === 'refused' ? 'nothing stopped' : null
+  });
+
+  it('reads each ticket`s newest retry', () => {
+    const states = applyRetryStates(
+      [
+        row(1, 'COD-1', 'refused'),
+        row(2, 'COD-1', 'pending'),
+        row(3, 'COD-2', 'applied')
+      ],
+      NOW
+    );
+    expect(states.get('COD-1')).toEqual({ state: 'pending' });
+    expect(states.get('COD-2')?.state).toBe('applied');
+  });
 });
