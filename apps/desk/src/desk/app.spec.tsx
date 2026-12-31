@@ -823,8 +823,10 @@ describe('App pages per device', () => {
     expect(window.location.hash).toBe(`#/decide/${ticket}`);
     expect(container.querySelector('main#decide')).not.toBeNull();
     expect(
-      container.querySelector('[data-testid="decide-chips"]')
+      container.querySelector('[data-testid="decide-page"]')
     ).not.toBeNull();
+    // the deck, the phone's only Decide row, is the page itself: no chip points at it
+    expect(container.querySelector('[data-testid="decide-chips"]')).toBeNull();
   });
 
   it.each(['#/decide', '#/not-ready'])(

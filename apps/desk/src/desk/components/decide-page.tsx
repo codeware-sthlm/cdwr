@@ -66,7 +66,10 @@ export const DecidePage = ({
   ...deck
 }: Props) => (
   <div className="flex min-w-0 flex-col gap-4" data-testid="decide-page">
-    <DecideChips rows={decide} onOpen={onOpenDecide} />
+    {/* the deck is the phone's only Decide row and sits right here, so the chips are often none */}
+    {decide.length > 0 ? (
+      <DecideChips rows={decide} onOpen={onOpenDecide} />
+    ) : null}
     <NotReadyPage {...deck} />
     <Button
       type="button"

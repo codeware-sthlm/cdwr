@@ -124,6 +124,12 @@ describe('DecidePage', () => {
     });
   });
 
+  it('leaves out the chips when no row is left', () => {
+    mount({ decide: [] });
+    expect(screen.queryByTestId('decide-chips')).toBeNull();
+    expect(screen.getByTestId('not-ready-page')).toBeTruthy();
+  });
+
   it('reaches the Dismiss pile, with its count', () => {
     const p = mount();
     const pile = screen.getByTestId('decide-pile');
