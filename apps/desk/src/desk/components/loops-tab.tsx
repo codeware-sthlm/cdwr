@@ -42,6 +42,7 @@ import {
   type RowButton,
   loopButtonsOf,
   loopRowOf,
+  loopSecondaryOf,
   rowButtons
 } from '../view/needs-buttons';
 import { type NeedsRow, needsRowsOf } from '../view/overview';
@@ -65,6 +66,8 @@ const GROUP_TEXT: Record<Loop['group'], string> = {
 type LoopCell = {
   loop: Loop;
   button: RowButton | null;
+  /** The quiet second button: Dismiss beside a refused command's Resend */
+  secondary: RowButton | null;
   /** Whether the button is drawn filled: merge, approve or rerun */
   emphasis: boolean;
   /** The row's other actions behind its ⋯, from the Needs you row it came from */
@@ -248,6 +251,7 @@ export const LoopsTab = ({
   const needs = needsRowsOf(waits);
   const t = now.getTime();
   const buttonOf = loopButtonsOf(m, state, needs, t);
+  const secondaryOf = loopSecondaryOf(m, state);
   const shown = loopRows(loops, filter).map((loop): LoopCell => {
     const row = loopRowOf(needs, loop);
     const buttons = row ? rowButtons(m, state, row, t) : null;
@@ -265,7 +269,15 @@ export const LoopsTab = ({
       button !== null &&
       button.press.kind !== 'done' &&
       button.press.kind !== 'drop';
-    return { loop, button, emphasis, menu, note, gap };
+    return {
+      loop,
+      button,
+      secondary: secondaryOf(loop),
+      emphasis,
+      menu,
+      note: [note, button?.note ?? ''].filter(Boolean).join(' · '),
+      gap
+    };
   });
   const snoozed = needs.filter((r) => r.snoozed && r.settled === null);
   // A ticketless loop opens where it is shown best: a deploy on Deploys, a refused platform command on Sites
@@ -338,13 +350,20 @@ export const LoopsTab = ({
       // The buttons do not open the row
       cellProps: ({ button, menu }) =>
         button || menu.length ? { onClick: (e) => e.stopPropagation() } : {},
-      cell: ({ loop, button, emphasis, menu }) =>
+      cell: ({ loop, button, secondary, emphasis, menu }) =>
         button || menu.length ? (
           <div className="flex items-center justify-end gap-1">
             {button ? (
               <PressButton
                 button={button}
                 primary={emphasis}
+                onPress={onPress}
+              />
+            ) : null}
+            {secondary ? (
+              <PressButton
+                button={secondary}
+                primary={false}
                 onPress={onPress}
               />
             ) : null}

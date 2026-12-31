@@ -726,7 +726,16 @@ export type NeedsKind = Exclude<WaitRow['kind'], 'ready to label'> | 'label';
 
 /** The primary button a row offers; `target` is the ticket for a command the desk sends, else the URL to open */
 export type NeedsAction = {
-  kind: 'merge' | 'approve' | 'answer' | 'label' | 'rerun' | 'open';
+  kind:
+    | 'merge'
+    | 'approve'
+    | 'answer'
+    | 'label'
+    | 'rerun'
+    | 'open'
+    | 'apply-retry'
+    | 'resend'
+    | 'command-dismiss';
   label: string;
   target: string;
 };

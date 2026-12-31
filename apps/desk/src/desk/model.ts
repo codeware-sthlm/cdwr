@@ -19,7 +19,9 @@ import {
   type PrCommandState,
   type Reported,
   appliedChatCap,
+  applyRetryStates,
   controlStates,
+  dismissedCommandIds,
   ideaCommandStates,
   platformCommandStates,
   prCommandStates,
@@ -375,6 +377,10 @@ export type Model = {
   prCommands: Map<string, PrCommandState>;
   /** `platformCommandKey` -> where an app's restart or a tenant's gate command stands */
   platformCommands: Map<string, PlatformCommandState>;
+  /** Ticket -> where its Retry apply command stands */
+  applyRetries: Map<string, PrCommandState>;
+  /** Ids of the refused `desk_commands` rows a person dismissed */
+  dismissedCommands: ReadonlySet<number>;
   /** Idea ticket -> where its Yes or No command stands */
   ideaCommands: Map<string, PrCommandState>;
   /** A Sentry ticket's newest Dismiss command, by ticket */
@@ -1753,6 +1759,8 @@ export const model = (
     watch,
     prCommands: prCommandStates(data.deskCommands ?? [], nowMs),
     platformCommands: platformCommandStates(data.deskCommands ?? [], nowMs),
+    applyRetries: applyRetryStates(data.deskCommands ?? [], nowMs),
+    dismissedCommands: dismissedCommandIds(data.deskCommands ?? []),
     ideaCommands: ideaCommandStates(data.deskCommands ?? [], nowMs),
     sentryDismissals: sentryDismissStates(data.deskCommands ?? [], nowMs),
     agentPrs: agentPrs(data.githubEvents, prTickets, (id) => get(id).title).map(

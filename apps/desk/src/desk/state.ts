@@ -891,6 +891,10 @@ export type ControlsUi = {
   doneSending: Set<string>;
   /** `doneCommandKey` -> why its last Done failed or was refused, shown until it is used again */
   doneNotes: Map<string, string>;
+  /** `retry <ticket>`, `resend <id>` and `dismiss <id>` whose Retry apply, Resend or Dismiss request is in flight */
+  recoverSending: Set<string>;
+  /** The same keys -> why the last request failed or was refused, shown until it is used again */
+  recoverNotes: Map<string, string>;
   /** Sentry short ids whose Triage request is in flight */
   triageSending: Set<string>;
   /** Sentry short id -> why its last Triage failed or was refused, shown until it is used again */
@@ -1115,6 +1119,8 @@ export const emptyControls = (target: ControlsUi['target']): ControlsUi => ({
   dropNotes: new Map(),
   doneSending: new Set(),
   doneNotes: new Map(),
+  recoverSending: new Set(),
+  recoverNotes: new Map(),
   triageSending: new Set(),
   triageNotes: new Map(),
   ideaSending: new Set(),

@@ -252,9 +252,32 @@ describe('apply-stopped', () => {
         ticket: 'COD-1309',
         since: '2026-12-29T12:00:00Z',
         why: STOPPED,
-        action: null
+        action: {
+          kind: 'apply-retry',
+          label: 'Retry apply',
+          target: 'COD-1309'
+        }
       }
     ]);
+  });
+
+  it('offers no Retry apply while a retry of the ticket is pending', () => {
+    const s = world({
+      view: bare({
+        audit: [stopped],
+        table: { before: [], label: [], after: [handoffs()] }
+      }),
+      watch: { 'COD-1309': merged({ apply: refused }) },
+      apply: { 'COD-1309': [`- [ ] ${MIGRATION} · ERROR: must be owner`] }
+    });
+    const m = model(s, NOW);
+    const pending = {
+      ...m,
+      applyRetries: new Map([['COD-1309', { state: 'pending' as const }]])
+    };
+    expect(
+      loopsOf(pending, s.details, NOW).map((l) => [l.id, l.action])
+    ).toEqual([['apply-stopped:COD-1309', null]]);
   });
 
   it('keeps a hand-off loop for what else is open, counting the stuck item once', () => {
@@ -636,33 +659,67 @@ describe('merge-queue', () => {
 describe('command-refused', () => {
   const s = filled();
   const m = model(s, NOW);
+  const withRefused = (dismissedCommands: ReadonlySet<number> = new Set()) => ({
+    ...m,
+    dismissedCommands,
+    prCommands: new Map([
+      [
+        'COD-3 7 merge',
+        {
+          state: 'refused' as const,
+          note: 'checks failing',
+          id: 41,
+          host: 'nuc',
+          kind: 'merge',
+          args: { ticket: 'COD-3', pr: 7 }
+        }
+      ],
+      ['COD-3 7 copilot', { state: 'pending' as const }],
+      ['COD-5 9 rerun', { state: 'applied' as const, at: null }]
+    ]),
+    platformCommands: new Map([
+      [
+        'restart cdwr-cms-acme',
+        {
+          state: 'refused' as const,
+          note: 'no such app',
+          id: 42,
+          host: 'nuc',
+          kind: 'restart',
+          args: { tenant: 'acme', app: 'cdwr-cms-acme' }
+        }
+      ]
+    ])
+  });
 
   it('is a broken loop per refused command, a ticket`s with its ticket', () => {
-    const refused = {
-      ...m,
-      prCommands: new Map([
-        [
-          'COD-3 7 merge',
-          { state: 'refused' as const, note: 'checks failing' }
-        ],
-        ['COD-3 7 copilot', { state: 'pending' as const }],
-        ['COD-5 9 rerun', { state: 'applied' as const, at: null }]
-      ]),
-      platformCommands: new Map([
-        [
-          'restart cdwr-cms-acme',
-          { state: 'refused' as const, note: 'no such app' }
-        ]
-      ])
-    };
     expect(
-      loopsOf(refused, s.details, NOW)
+      loopsOf(withRefused(), s.details, NOW)
         .filter((l) => l.kind === 'command-refused')
         .map((l) => [l.id, l.group, l.ticket, l.why])
     ).toEqual([
       ['command-refused:COD-3 7 merge', 'broken', 'COD-3', 'checks failing'],
       ['command-refused:restart cdwr-cms-acme', 'broken', null, 'no such app']
     ]);
+  });
+
+  it('offers Resend on a resendable kind, Dismiss alone on a restart', () => {
+    expect(
+      loopsOf(withRefused(), s.details, NOW)
+        .filter((l) => l.kind === 'command-refused')
+        .map((l) => l.action)
+    ).toEqual([
+      { kind: 'resend', label: 'Resend', target: '41' },
+      { kind: 'command-dismiss', label: 'Dismiss', target: '42' }
+    ]);
+  });
+
+  it('leaves out a refused command that was dismissed', () => {
+    expect(
+      loopsOf(withRefused(new Set([41])), s.details, NOW)
+        .filter((l) => l.kind === 'command-refused')
+        .map((l) => l.id)
+    ).toEqual(['command-refused:restart cdwr-cms-acme']);
   });
 
   it('is no loop once the command is not refused', () => {

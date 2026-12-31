@@ -1,10 +1,13 @@
 import {
+  type CommandArgs,
   type DoneSection,
   type PrCommandState,
+  type Resendable,
   doneCommandKey,
   doneCommandStates,
   dropCommandKey,
   dropCommandStates,
+  isResendable,
   prCommandKey
 } from '../commands';
 import { CONFIRM_MS, GH_PR } from '../constants';
@@ -50,7 +53,17 @@ export type Press =
   | { kind: 'ask'; text: string }
   | { kind: 'chat-thread'; thread: string }
   | { kind: 'done'; ticket: string; item: string; section: DoneSection }
-  | { kind: 'drop'; ticket: string; item: string; note: string };
+  | { kind: 'drop'; ticket: string; item: string; note: string }
+  | { kind: 'apply-retry'; ticket: string; host: string }
+  | {
+      kind: 'resend';
+      /** The refused row's id */
+      id: number;
+      host: string;
+      command: Resendable;
+      args: CommandArgs;
+    }
+  | { kind: 'command-dismiss'; id: number; host: string };
 
 export type RowButton = {
   label: string;
@@ -289,6 +302,15 @@ const buttonOf = (
     case 'approve':
     case 'answer':
       return link(action.label, action.target);
+    // A loop's recovery actions: no Needs you row offers them
+    case 'apply-retry':
+    case 'resend':
+    case 'command-dismiss':
+      return {
+        label: 'Open',
+        press: openPress(row, row.action.target),
+        disabled: false
+      };
     case 'open':
       return action.label === 'Open'
         ? {
@@ -499,6 +521,97 @@ const handoffButton = (
   };
 };
 
+/** The key a Retry apply, Resend or Dismiss is kept under in the controls' sending set and notes */
+export const recoverKey = (
+  kind: 'retry' | 'resend' | 'dismiss',
+  target: string | number
+): string => `${kind} ${target}`;
+
+type Refused = Extract<PrCommandState, { state: 'refused' }>;
+
+/** The refused row a command-refused loop stands for; its id is the loop action's target */
+const refusedOfLoop = (m: Model, loop: Loop): Refused | null => {
+  const target = loop.action?.target;
+  if (target === undefined) return null;
+  for (const s of [...m.prCommands.values(), ...m.platformCommands.values()])
+    if (s.state === 'refused' && String(s.id) === target) return s;
+  return null;
+};
+
+/** A recovery button: sending or a pending command disables it; a refusal of the last one shows as its note */
+const recoverButton = (
+  state: DeskState,
+  key: string,
+  label: string,
+  busy: string,
+  press: Press,
+  sent?: PrCommandState
+): RowButton => {
+  const c = state.controls;
+  if (c.recoverSending.has(key) || sent?.state === 'pending')
+    return { label: busy, press, disabled: true };
+  const note =
+    c.recoverNotes.get(key) ?? (sent?.state === 'refused' ? sent.note : '');
+  return { label, press, disabled: false, ...(note ? { note } : {}) };
+};
+
+/**
+ * The buttons of the loops that recover a stopped command: Retry apply on an apply-stopped loop; Resend
+ * (where sending the refused command again is safe) with Dismiss as its second, or Dismiss alone, on a
+ * command-refused loop. None without desk controls
+ */
+const recoverButtons = (
+  m: Model,
+  state: DeskState,
+  loop: Loop
+): { primary: RowButton | null; secondary: RowButton | null } => {
+  const none = { primary: null, secondary: null };
+  if (m.controls === null || state.controls.target === null) return none;
+  if (loop.kind === 'apply-stopped' && loop.ticket !== null) {
+    const ticket = loop.ticket;
+    // The host that watches the ticket's PR runs its apply list
+    const host = m.watch.get(ticket)?.host ?? m.controls.host;
+    return {
+      primary: recoverButton(
+        state,
+        recoverKey('retry', ticket),
+        'Retry apply',
+        'Retrying…',
+        { kind: 'apply-retry', ticket, host },
+        m.applyRetries.get(ticket)
+      ),
+      secondary: null
+    };
+  }
+  if (loop.kind !== 'command-refused') return none;
+  const refused = refusedOfLoop(m, loop);
+  if (refused === null) return none;
+  const dismiss = recoverButton(
+    state,
+    recoverKey('dismiss', refused.id),
+    'Dismiss',
+    'Dismissing…',
+    { kind: 'command-dismiss', id: refused.id, host: refused.host }
+  );
+  if (!isResendable(refused.kind)) return { primary: dismiss, secondary: null };
+  return {
+    primary: recoverButton(
+      state,
+      recoverKey('resend', refused.id),
+      'Resend',
+      'Resending…',
+      {
+        kind: 'resend',
+        id: refused.id,
+        host: refused.host,
+        command: refused.kind,
+        args: refused.args
+      }
+    ),
+    secondary: dismiss
+  };
+};
+
 /** The actions of a loop whose primary button is the Needs you row's own */
 const ROW_ACTIONS: readonly NeedsAction['kind'][] = [
   'merge',
@@ -522,6 +635,8 @@ export const loopButtonsOf = (
 ): ((loop: Loop) => RowButton | null) => {
   const ctx = handoffCtx(m, state, now);
   return (loop) => {
+    if (loop.kind === 'apply-stopped' || loop.kind === 'command-refused')
+      return recoverButtons(m, state, loop).primary;
     if (loop.ticket === null) return null;
     if (loop.kind === 'handoff') {
       const button = handoffButton(m, state, loop.ticket, ctx);
@@ -533,6 +648,12 @@ export const loopButtonsOf = (
     return row ? rowButtons(m, state, row, now).primary : null;
   };
 };
+
+/** The quiet second button of a loop: Dismiss beside the Resend of a refused command; null for every other loop */
+export const loopSecondaryOf =
+  (m: Model, state: DeskState): ((loop: Loop) => RowButton | null) =>
+  (loop) =>
+    recoverButtons(m, state, loop).secondary;
 
 /** The Needs you row a loop came from, found by ticket and action; null for a ticketless loop or one no row offers */
 export const loopRowOf = (

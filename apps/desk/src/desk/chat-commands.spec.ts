@@ -173,7 +173,7 @@ describe('chatFileCommandStates', () => {
       chatFileCommandStates([file(1, 8, 'refused', { note: 'no' })], NOW).get(
         chatFileKey(8)
       )
-    ).toEqual({ state: 'refused', note: 'no' });
+    ).toMatchObject({ state: 'refused', note: 'no' });
     expect(
       chatFileCommandStates(
         [file(1, 8, 'refused', { note: 'no' })],

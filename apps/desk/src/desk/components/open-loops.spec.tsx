@@ -262,6 +262,57 @@ describe('Open loops, a row', () => {
     expect(onTicket).not.toHaveBeenCalled();
   });
 
+  it('presses Retry apply on a stopped list and Resend or Dismiss on a refused command', () => {
+    const RETRY: RowButton = {
+      label: 'Retry apply',
+      press: { kind: 'apply-retry', ticket: 'COD-1', host: 'nuc' },
+      disabled: false
+    };
+    const RESEND: RowButton = {
+      label: 'Resend',
+      press: {
+        kind: 'resend',
+        id: 41,
+        host: 'nuc',
+        command: 'merge',
+        args: { ticket: 'COD-1', pr: 7 }
+      },
+      disabled: false
+    };
+    const DISMISS: RowButton = {
+      label: 'Dismiss',
+      press: { kind: 'command-dismiss', id: 41, host: 'nuc' },
+      disabled: false
+    };
+    const onPress = vi.fn();
+    render(
+      <OpenLoops
+        loops={LOOPS}
+        buttonOf={(l) =>
+          l.kind === 'apply-stopped'
+            ? RETRY
+            : l.kind === 'command-refused'
+              ? RESEND
+              : null
+        }
+        secondaryOf={(l) => (l.kind === 'command-refused' ? DISMISS : null)}
+        now={NOW}
+        onPress={onPress}
+        onTicket={vi.fn()}
+        onSites={vi.fn()}
+        onAll={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Retry apply' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resend' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(onPress.mock.calls).toEqual([
+      [RETRY.press],
+      [RESEND.press],
+      [DISMISS.press]
+    ]);
+  });
+
   it('gives a watching row no button even when one is offered', () => {
     const { container } = render(
       <OpenLoops

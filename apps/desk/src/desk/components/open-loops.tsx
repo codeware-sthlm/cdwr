@@ -69,6 +69,8 @@ type Props = {
   loops: readonly Loop[];
   /** The button a loop's row carries, or null for a row that opens its ticket */
   buttonOf: (loop: Loop) => RowButton | null;
+  /** The quiet second button beside it: Dismiss next to a refused command's Resend */
+  secondaryOf?: (loop: Loop) => RowButton | null;
   now: Date;
   onPress: (press: Press) => void;
   /** Opens the pane of a ticket */
@@ -89,12 +91,14 @@ export const ageOf = (since: string | null, now: Date): string => {
 const LoopRow = ({
   loop,
   button,
+  secondary,
   now,
   onPress,
   onOpen
 }: {
   loop: Loop;
   button: RowButton | null;
+  secondary: RowButton | null;
   now: Date;
   onPress: (press: Press) => void;
   onOpen: () => void;
@@ -127,8 +131,11 @@ const LoopRow = ({
         </span>
       ) : null}
       {button ? (
-        <div className="relative shrink-0">
+        <div className="relative flex shrink-0 gap-2">
           <PressButton button={button} primary={false} onPress={onPress} />
+          {secondary ? (
+            <PressButton button={secondary} primary={false} onPress={onPress} />
+          ) : null}
         </div>
       ) : null}
     </li>
@@ -139,6 +146,7 @@ const LoopRow = ({
 export const OpenLoops = ({
   loops,
   buttonOf,
+  secondaryOf,
   now,
   onPress,
   onTicket,
@@ -210,6 +218,9 @@ export const OpenLoops = ({
                     loop={l}
                     // A watching row is quiet: no button
                     button={g === 'watching' ? null : buttonOf(l)}
+                    secondary={
+                      g === 'watching' || !secondaryOf ? null : secondaryOf(l)
+                    }
                     now={now}
                     onPress={onPress}
                     onOpen={() => open(l)}

@@ -40,7 +40,22 @@ export type CommandKind =
   | 'seen'
   | 'chat-file'
   | 'chat-edit'
-  | 'chat-cap';
+  | 'chat-cap'
+  | 'apply-retry'
+  | 'command-dismiss';
+
+/**
+ * The kinds a refused command's Resend may send again: the scheduler re-checks each one when it applies it, so
+ * a second send is safe. `restart` and `rollback` act on production each time they apply, so a refused one gets
+ * Dismiss only
+ */
+export const RESENDABLE = ['copilot', 'rerun', 'merge', 'gate'] as const;
+
+/** Whether a refused row's kind may be resent */
+export const isResendable = (kind: string): kind is Resendable =>
+  (RESENDABLE as readonly string[]).includes(kind);
+
+export type Resendable = (typeof RESENDABLE)[number];
 
 /** The kinds a PR's buttons send; they belong to a ticket's review row, like snooze and wake */
 export type PrCommandKind = 'copilot' | 'merge' | 'rerun';
@@ -80,6 +95,8 @@ export type ControlKind = Exclude<
   | 'restart'
   | 'rollback'
   | 'gate'
+  | 'apply-retry'
+  | 'command-dismiss'
 >;
 
 export type CommandStatus = 'pending' | 'applied' | 'refused';
@@ -97,7 +114,8 @@ export type CommandStatus = 'pending' | 'applied' | 'refused';
  * `finding` (the proposal's id) for refine-accept;
  * `shortId` (the Sentry issue's) for triage; `ticket` for idea-accept, and `ticket` with `word` (a discard word) for idea-decline; `ticket` with `reason` (a Sentry reason) for sentry-dismiss, and `eventAt` for a snooze of kind `sentry` is the press time;
  * `ticket` for ready and later-clear; `ticket` with `until` (a `YYYY-MM-DD` day, or null for until it changes) and `updatedAt` (the ticket's, ISO) for later;
- * `op` (`add` with `ticket` and `reason`, or `remove` with `ticket`) for pile; `items` (1 to 25 tickets, each with its reason) for dismiss-batch
+ * `op` (`add` with `ticket` and `reason`, or `remove` with `ticket`) for pile; `items` (1 to 25 tickets, each with its reason) for dismiss-batch;
+ * `ticket` for apply-retry; `command` (a refused `desk_commands` row's id) for command-dismiss
  */
 export type CommandArgs = {
   finding?: string;
@@ -131,6 +149,7 @@ export type CommandArgs = {
   at?: string;
   shortId?: string;
   word?: string;
+  command?: number;
 };
 
 /** The function's answer to a stored command */
@@ -429,11 +448,50 @@ export const appliedChatCap = (
   return newest === null ? null : valueOf(newest.args);
 };
 
-/** Where a ticket's Copilot, Merge or Rerun command stands; `at` is when the scheduler applied it, ISO */
+/** A refused row's own `id`, `host`, `kind` and `args`: what Resend posts again and Dismiss names */
+export type RefusedRow = {
+  id: number;
+  host: string;
+  kind: string;
+  args: CommandArgs;
+};
+
+/** Where a ticket's Copilot, Merge or Rerun command stands; `at` is when the scheduler applied it, ISO. A refused one carries its row, for Resend and Dismiss */
 export type PrCommandState =
   | { state: 'pending' }
-  | { state: 'refused'; note: string }
+  | ({ state: 'refused'; note: string } & RefusedRow)
   | { state: 'applied'; at: string | null };
+
+const refusedOf = (row: CommandRowLike): RefusedRow => ({
+  id: row.id,
+  host: row.host,
+  kind: row.kind,
+  args:
+    typeof row.args === 'object' &&
+    row.args !== null &&
+    !Array.isArray(row.args)
+      ? (row.args as CommandArgs)
+      : {}
+});
+
+/** The ids of the refused rows a person dismissed, from the applied `command-dismiss` rows; the desk hides each */
+export const dismissedCommandIds = (
+  rows: readonly CommandRowLike[]
+): Set<number> => {
+  const ids = new Set<number>();
+  for (const row of rows) {
+    if (row.kind !== 'command-dismiss' || row.status !== 'applied') continue;
+    const target =
+      typeof row.args === 'object' &&
+      row.args !== null &&
+      'command' in row.args &&
+      typeof row.args.command === 'number'
+        ? row.args.command
+        : null;
+    if (target !== null) ids.add(target);
+  }
+  return ids;
+};
 
 const isPrKind = (value: string): value is PrCommandKind =>
   value === 'copilot' || value === 'merge' || value === 'rerun';
@@ -492,7 +550,11 @@ const settled = (
       if (age <= PENDING_MAX_MS) states.set(key, { state: 'pending' });
     } else if (row.status === 'refused') {
       if (age <= REFUSED_SHOW_MS)
-        states.set(key, { state: 'refused', note: row.note ?? 'refused' });
+        states.set(key, {
+          state: 'refused',
+          note: row.note ?? 'refused',
+          ...refusedOf(row)
+        });
     } else if (row.status === 'applied' && age <= REFUSED_SHOW_MS)
       states.set(key, { state: 'applied', at: row.applied_at });
   }
@@ -603,6 +665,13 @@ export const sentryDismissStates = (
 ): Map<string, PrCommandState> =>
   ticketCommandStates(rows, now, ['sentry-dismiss']);
 
+/** The Retry apply commands on a ticket's stopped apply list from its newest row, keyed by ticket; the windows are `prCommandStates`'s */
+export const applyRetryStates = (
+  rows: readonly CommandRowLike[],
+  now: number
+): Map<string, PrCommandState> =>
+  ticketCommandStates(rows, now, ['apply-retry']);
+
 /** The Ready commands on a Not ready card from its newest row, keyed by ticket; the windows are `prCommandStates`'s */
 export const readyCommandStates = (
   rows: readonly CommandRowLike[],
@@ -684,7 +753,11 @@ export const chatFileCommandStates = (
       states.set(
         key,
         age <= REFUSED_SHOW_MS
-          ? { state: 'refused', note: row.note ?? 'refused' }
+          ? {
+              state: 'refused',
+              note: row.note ?? 'refused',
+              ...refusedOf(row)
+            }
           : { state: 'expired' }
       );
     else if (row.status === 'applied')
@@ -755,6 +828,7 @@ export const platformCommandStates = (
         states.set(key, {
           state: 'refused',
           note: row.note ?? 'refused',
+          ...refusedOf(row),
           ...extra
         });
     } else if (row.status === 'applied' && age <= REFUSED_SHOW_MS)
