@@ -261,6 +261,18 @@ describe('apply-stopped', () => {
     ]);
   });
 
+  it('offers no Retry apply on a list the scheduler refuses to retry', () => {
+    const s = world({
+      view: bare({
+        audit: [{ ...stopped, retry: false }],
+        table: { before: [], label: [], after: [handoffs()] }
+      }),
+      watch: { 'COD-1309': merged({ apply: refused }) },
+      apply: { 'COD-1309': [`- [ ] ${MIGRATION} · ERROR: must be owner`] }
+    });
+    expect(loops(s)[0]?.action).toBeNull();
+  });
+
   it('offers no Retry apply while a retry of the ticket is pending', () => {
     const s = world({
       view: bare({

@@ -569,6 +569,11 @@ const recoverButtons = (
   if (m.controls === null || state.controls.target === null) return none;
   if (loop.kind === 'apply-stopped' && loop.ticket !== null) {
     const ticket = loop.ticket;
+    // The scheduler refuses to retry an invalid list or one retried 3 times: the gap says so
+    const gap = m.gaps.find(
+      (g) => g.kind === 'apply-stopped' && g.ticket === ticket
+    );
+    if (gap?.retry === false) return none;
     // The host that watches the ticket's PR runs its apply list
     const host = m.watch.get(ticket)?.host ?? m.controls.host;
     return {

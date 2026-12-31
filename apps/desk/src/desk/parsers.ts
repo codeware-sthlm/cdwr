@@ -684,7 +684,11 @@ const gapEntry = z.object({
     .array(z.string())
     .nullish()
     .transform((v) => (v?.length ? v : undefined)),
-  since: opt(z.string())
+  since: opt(z.string()),
+  retry: z
+    .boolean()
+    .nullish()
+    .transform((v) => (v === false ? false : undefined))
 });
 
 const nullable = <T extends z.ZodType>(schema: T) =>

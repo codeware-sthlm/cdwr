@@ -211,6 +211,8 @@ export type QueueGap = {
   rows?: string[];
   /** When the state began, ISO; the apply-stopped gap carries it, other kinds and older views have none */
   since?: string;
+  /** False on an apply-stopped gap the scheduler refuses to retry (an invalid list, or 3 retries) */
+  retry?: boolean;
 };
 
 /** A gap on a tree node: its audit kind, and whether it is a candidate to check rather than a finding */

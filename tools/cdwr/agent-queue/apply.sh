@@ -308,7 +308,8 @@ apply_list() {
     else st=refused outcome="refused: ${res#refused }"; fi
     note "apply: $id $spec: $outcome"
     own_event "$(jq -c --arg id "$id" --argjson i "$i" --arg spec "$spec" --arg st "$st" --arg why "${res#refused }" '
-      {event_id: "apply:\($id):\(.apply.commentId):\($i)", kind: "apply", ticket: $id, pr, target: $spec,
+      {event_id: ("apply:\($id):\(.apply.commentId):\($i)"
+                  + (if (.apply.retries // 0) > 0 then ":retry\(.apply.retries)" else "" end)), kind: "apply", ticket: $id, pr, target: $spec,
        result: $st, reason: (if $st == "refused" then $why else null end)}' <<<"$entry")"
     entry="$(jq -c --argjson i "$i" --arg st "$st" --arg o "$outcome" '
       .apply.items[$i].status = $st | .apply.items[$i].outcome = $o
@@ -399,8 +400,11 @@ apply_retry_pass() {
       entry="$(jq -c '.apply.items |= map(if .status == "refused" then .status = "pending" | .outcome = null | .ticked = true else . end)
         | .apply.done = false | .apply.told = false | del(.apply.stoppedAt) | .apply.retries = ((.apply.retries // 0) + 1)' <<<"$entry")"
       if ! apply_save "$ticket" "$entry"; then
-        supabase_patch desk_commands "id=eq.$id" '{"status": "pending", "applied_at": null, "note": null}' >/dev/null
-        note "desk command $id (apply-retry): watch.json not saved, tried again next tick"
+        acked="$(supabase_patch desk_commands "id=eq.$id" '{"status": "pending", "applied_at": null, "note": null}')"
+        if [[ "$(jq 'length' <<<"$acked" 2>/dev/null)" != 1 ]]; then
+          note "warn: desk command $id (apply-retry): watch.json not saved and the ack not reverted; it reads applied"
+          record warn "$ticket" "apply-retry: ack not reverted"
+        else note "desk command $id (apply-retry): watch.json not saved, tried again next tick"; fi
         continue
       fi
       change="apply list of $ticket retried from $spec from the desk ($actor)"

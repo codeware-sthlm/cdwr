@@ -329,9 +329,10 @@ export const loopsOf = (
       ticket: g.ticket,
       since: g.since ?? null,
       why: g.what,
-      // A retry already asked for waits for the scheduler, so it offers no second
+      // A retry already asked for waits for the scheduler, so it offers no second; nor does a list the
+      // scheduler refuses to retry (invalid, or retried 3 times)
       action:
-        m.applyRetries.get(g.ticket)?.state === 'pending'
+        g.retry === false || m.applyRetries.get(g.ticket)?.state === 'pending'
           ? null
           : { kind: 'apply-retry', label: 'Retry apply', target: g.ticket }
     });

@@ -138,6 +138,15 @@ const LoopRow = ({
           ) : null}
         </div>
       ) : null}
+      {/* A refused press says why: the primary's note, else the second button's */}
+      {button && (button.note ?? secondary?.note) ? (
+        <span
+          className="max-w-48 truncate text-xs text-muted-foreground"
+          data-note
+        >
+          {button.note ?? secondary?.note}
+        </span>
+      ) : null}
     </li>
   );
 };
