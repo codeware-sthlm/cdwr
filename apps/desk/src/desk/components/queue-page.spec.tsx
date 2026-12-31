@@ -13,6 +13,7 @@ import { type Model, model } from '../model';
 import type { DeskState, QueueTab } from '../state';
 import type { QueueTreeNode } from '../types';
 import { NOW, filled, waitsOf } from '../view/fixtures';
+import { type Loop, loopsOf } from '../view/loops';
 
 import { stubDom } from './dom-stubs';
 import { HIDE_BELOW } from './hide-below';
@@ -59,7 +60,8 @@ const desk = (tab: QueueTab = 'all', ticket: string | null = null) => {
 const mount = (
   s: DeskState,
   pane: boolean | null = null,
-  notReady: NotReadyTabProps = notReadyProps()
+  notReady: NotReadyTabProps = notReadyProps(),
+  loops?: readonly Loop[]
 ) => {
   const on = {
     onTab: vi.fn(),
@@ -67,17 +69,19 @@ const mount = (
     onPrs: vi.fn(),
     onPress: vi.fn(),
     onCopy: vi.fn(),
-    onSnoozedOpen: vi.fn(),
-    onNeedsMode: vi.fn(),
+    onSites: vi.fn(),
     onClose: vi.fn()
   };
+  const m = model(s, NOW);
+  const waits = waitsOf(s);
   const utils = render(
     <QueuePage
-      m={model(s, NOW)}
+      m={m}
       state={s}
       now={NOW}
       {...on}
-      waits={waitsOf(s)}
+      waits={waits}
+      loops={loops ?? (m.runs ? loopsOf(m, s.details, NOW, [], waits) : [])}
       pane={pane ? <aside aria-label="Pane">pane</aside> : null}
       notReady={notReady}
     />
@@ -164,10 +168,8 @@ describe('QueuePage table', () => {
     const columns = queueColumns({
       m: { slots: [] } as unknown as Model,
       table: true,
-      actions: true,
       onSelect: noop,
       onPrs: noop,
-      onPress: noop,
       onCopy: noop
     });
     expect(
@@ -182,8 +184,7 @@ describe('QueuePage table', () => {
       ['Waits on', '3xl'],
       ['PR', 'xl'],
       ['Host', '4xl'],
-      ['Age', '3xl'],
-      ['actions', undefined]
+      ['Age', '3xl']
     ]);
     const head = (name: string) =>
       [...container.querySelectorAll('thead th')].find(
@@ -251,8 +252,7 @@ describe('QueuePage table', () => {
 
   it.each([
     ['table', 'Nothing on the table'],
-    ['prs', 'No open PR'],
-    ['loops', 'No hand-off left']
+    ['prs', 'No open PR']
   ] as const)('says so on the %s tab with nothing in it', (tab, text) => {
     const s = desk(tab);
     s.data.runs = s.data.runs && {
@@ -275,6 +275,158 @@ describe('QueuePage table', () => {
     s.data.runs = null;
     mount(s);
     expect(screen.getByText('Loading…')).not.toBeNull();
+  });
+});
+
+describe('QueuePage Loops', () => {
+  const HOUR = 36e5;
+  const ago = (hours: number) =>
+    new Date(NOW.getTime() - hours * HOUR).toISOString();
+  const loop = (over: Partial<Loop> & Pick<Loop, 'id'>): Loop => ({
+    kind: 'plan',
+    group: 'waiting',
+    ticket: 'COD-1',
+    since: ago(1),
+    why: 'waits on you',
+    action: null,
+    ...over
+  });
+  const LOOPS = [
+    loop({ id: 'plan:COD-1', since: ago(2), why: 'asks a plan' }),
+    loop({
+      id: 'deploy:nuc:agent',
+      kind: 'deploy-failed',
+      group: 'broken',
+      ticket: null,
+      since: ago(30),
+      why: 'nuc agent image rolled back'
+    }),
+    loop({
+      id: 'approved:COD-3',
+      kind: 'approved',
+      group: 'watching',
+      ticket: 'COD-3',
+      why: 'approved, merging'
+    })
+  ];
+  const shown = (container: HTMLElement) =>
+    [...container.querySelectorAll('tbody tr')].map((r) =>
+      r.getAttribute('data-loop')
+    );
+  const pick = (label: string, option: string) => {
+    fireEvent.keyDown(screen.getByRole('combobox', { name: label }), {
+      key: 'Enter'
+    });
+    fireEvent.click(screen.getByRole('option', { name: option }));
+  };
+
+  it('lists a loop per row, broken first, with kind, why and since', () => {
+    const { container } = mount(desk('loops'), null, undefined, LOOPS);
+    expect(shown(container)).toEqual([
+      'deploy:nuc:agent',
+      'plan:COD-1',
+      'approved:COD-3'
+    ]);
+    expect(
+      [...container.querySelectorAll('thead th')].map((h) => h.textContent)
+    ).toEqual(['Ticket', 'Kind', 'Why', 'Since', 'Action']);
+    const cells = [
+      ...(container.querySelector<HTMLTableRowElement>(
+        'tr[data-loop="plan:COD-1"]'
+      )?.cells ?? [])
+    ].map((c) => c.textContent);
+    expect(cells.slice(0, 3)).toEqual(['COD-1', 'Plan', 'asks a plan']);
+    expect(cells[3]).not.toBe('');
+    expect(screen.getByRole('tab', { name: /Loops/ }).textContent).toBe(
+      'Loops3'
+    );
+  });
+
+  it('filters by group and by kind', () => {
+    const { container } = mount(desk('loops'), null, undefined, LOOPS);
+    pick('Group', 'Watching');
+    expect(shown(container)).toEqual(['approved:COD-3']);
+    pick('Group', 'Group: any');
+    pick('Kind', 'Plan');
+    expect(shown(container)).toEqual(['plan:COD-1']);
+    pick('Group', 'Broken');
+    expect(screen.getByText('No loop matches the filter')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear the filter' }));
+    expect(shown(container)).toHaveLength(3);
+  });
+
+  it('says so with no loop open', () => {
+    mount(desk('loops'), null, undefined, []);
+    expect(screen.getByText('No open loop')).not.toBeNull();
+  });
+
+  it('waits for the queue view before it says anything', () => {
+    const s = desk('loops');
+    s.data.runs = null;
+    mount(s);
+    expect(screen.getByText('Loading…')).not.toBeNull();
+  });
+
+  it('opens the pane of a ticket row, and Sites › Deploys for a deploy row', () => {
+    const { container, onSelect, onSites } = mount(
+      desk('loops'),
+      null,
+      undefined,
+      LOOPS
+    );
+    fireEvent.click(
+      container.querySelector('tr[data-loop="plan:COD-1"]') as HTMLElement
+    );
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenLastCalledWith('COD-1');
+    fireEvent.click(
+      container.querySelector('tr[data-loop="deploy:nuc:agent"]') as HTMLElement
+    );
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSites).toHaveBeenCalledWith('deploys');
+  });
+
+  it('opens nothing for a ticketless loop with nowhere to go', () => {
+    const { container, onSelect, onSites } = mount(
+      desk('loops'),
+      null,
+      undefined,
+      [loop({ id: 'gap:cleanup', kind: 'gap', group: 'broken', ticket: null })]
+    );
+    const row = container.querySelector(
+      'tr[data-loop="gap:cleanup"]'
+    ) as HTMLElement;
+    expect(row.tabIndex).toBe(-1);
+    fireEvent.click(row);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onSites).not.toHaveBeenCalled();
+  });
+
+  it('gives a ticket row the menu of its Needs you row', () => {
+    mount(desk('loops'));
+    expect(
+      screen.getByRole('button', { name: 'More actions for COD-3' })
+    ).not.toBeNull();
+  });
+
+  it('lists a snoozed row apart, with its Wake', () => {
+    const s = desk('loops');
+    // No gate activity, so the snooze still holds
+    if (s.data.activity) s.data.activity = { ...s.data.activity, rows: [] };
+    s.data.snoozes = [
+      {
+        ticket: 'COD-3',
+        kind: 'review',
+        event_at: null,
+        at: NOW.toISOString(),
+        actor: 'desk'
+      }
+    ];
+    const { container, onPress } = mount(s);
+    expect(rowOf(container, 'COD-3')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Snoozed · 1/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Wake COD-3' }));
+    expect(onPress).toHaveBeenCalledWith({ kind: 'wake', ticket: 'COD-3' });
   });
 });
 

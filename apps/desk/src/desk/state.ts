@@ -85,9 +85,6 @@ export type TreeFilter = { show: TreeShow; finished: boolean };
 
 export const NO_TREE_FILTER: TreeFilter = { show: 'open', finished: false };
 
-/** How the Needs you tab lists what waits: a table, or one item at a time */
-export type NeedsMode = 'list' | 'focus';
-
 const isTreeShow = (value: unknown): value is TreeShow =>
   TREE_SHOWS.some((s) => s === value);
 
@@ -843,10 +840,6 @@ export type DeskUi = {
   activityTab: ActivityTab;
   /** The ticket whose pane the Activity page shows; null with none open */
   activityTicket: string | null;
-  /** The Snoozed fold is open, kept so a render doesn't close it */
-  snoozedOpen: boolean;
-  /** The Needs you tab shows a table or one item at a time, kept so a render or a tab switch doesn't reset it */
-  needsMode: NeedsMode;
 };
 
 /** The desk's own side of the controls */
@@ -1077,9 +1070,7 @@ export const createState = (): DeskState => ({
     sentryTicket: null,
     guardArea: null,
     activityTab: 'activity',
-    activityTicket: null,
-    snoozedOpen: false,
-    needsMode: 'list'
+    activityTicket: null
   },
   controls: emptyControls(null),
   chat: emptyChat()

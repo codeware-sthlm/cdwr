@@ -30,9 +30,7 @@ const mount = (s: DeskState) => {
     onSelect: vi.fn(),
     onPrs: vi.fn(),
     onPress: vi.fn(),
-    onCopy: vi.fn(),
-    onSnoozedOpen: vi.fn(),
-    onNeedsMode: vi.fn()
+    onCopy: vi.fn()
   };
   const utils = render(
     <QueuePage
@@ -41,6 +39,7 @@ const mount = (s: DeskState) => {
       now={NOW}
       {...on}
       waits={[]}
+      loops={[]}
       pane={null}
       notReady={notReadyProps()}
       onClose={vi.fn()}

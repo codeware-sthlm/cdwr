@@ -136,11 +136,12 @@ describe('navCounts: Overview', () => {
     const s = filled();
     const m = model(s, NOW);
     const waits = waitRows(m, s.details, NOW);
-    const waiting = loopsOf(m, s.details, NOW, [], waits).filter(
-      (l) => l.group === 'waiting'
-    ).length;
+    const loops = loopsOf(m, s.details, NOW, [], waits);
+    const waiting = loops.filter((l) => l.group === 'waiting').length;
     expect(waiting).toBeGreaterThan(0);
-    expect(navCounts(m, waits, tenants).overview).toEqual({
+    expect(
+      navCounts(m, waits, tenants, undefined, undefined, loops).overview
+    ).toEqual({
       text: String(waiting),
       tone: 'warn'
     });

@@ -10,7 +10,7 @@ import { cva } from 'class-variance-authority';
 import { useState } from 'react';
 
 import type { SitesTab } from '../state';
-import type { Loop, LoopGroup, LoopKind } from '../view/loops';
+import { LOOP_KIND_TEXT, type Loop, type LoopGroup } from '../view/loops';
 import type { Press, RowButton } from '../view/needs-buttons';
 
 import { PressButton } from './row-actions';
@@ -28,23 +28,6 @@ const GROUP_NOTE: Record<LoopGroup, string> = {
   broken: 'stays open until you act',
   waiting: '',
   watching: 'closes itself, nothing to do'
-};
-
-const KIND_LABEL: Record<LoopKind, string> = {
-  'apply-stopped': 'Apply stopped',
-  'before-merge': 'Before merge',
-  'after-merge': 'After merge',
-  handoff: 'Hand-off',
-  'deploy-failed': 'Deploy',
-  'merge-queue': 'Merge queue',
-  gap: 'Gap',
-  'command-refused': 'Refused',
-  review: 'Review',
-  plan: 'Plan',
-  question: 'Question',
-  label: 'Label',
-  request: 'Request',
-  approved: 'Approved'
 };
 
 type Filter = 'all' | LoopGroup;
@@ -97,7 +80,7 @@ type Props = {
 };
 
 /** The age of a loop, from when it began; empty when the source does not say */
-const ageOf = (since: string | null, now: Date): string => {
+export const ageOf = (since: string | null, now: Date): string => {
   if (since === null) return '';
   const at = Date.parse(since);
   return Number.isNaN(at) ? '' : shortAge((now.getTime() - at) / 6e4);
@@ -124,7 +107,7 @@ const LoopRow = ({
       data-group={loop.group}
     >
       <Badge variant="muted" className={kindBadge({ group: loop.group })}>
-        {KIND_LABEL[loop.kind]}
+        {LOOP_KIND_TEXT[loop.kind]}
       </Badge>
       {/* The row's link covers the whole row; the command button sits above it */}
       <button
@@ -166,7 +149,7 @@ export const OpenLoops = ({
   const count = (g: LoopGroup) => loops.filter((l) => l.group === g).length;
   // A chosen group that has emptied shows everything, so the card never stands blank
   const filter = chosen !== 'all' && count(chosen) === 0 ? 'all' : chosen;
-  // A ticketless loop opens where it is shown best: a deploy on Deploys, a refused platform command on Sites, a gap on the Needs you page
+  // A ticketless loop opens where it is shown best: a deploy on Deploys, a refused platform command on Sites, a gap on the Loops tab
   const open = (loop: Loop) => {
     if (loop.ticket !== null) return onTicket(loop.ticket);
     if (loop.kind === 'deploy-failed') return onSites('deploys');
@@ -205,7 +188,7 @@ export const OpenLoops = ({
           className="ml-auto h-auto p-0 text-xs text-muted-foreground"
           onClick={onAll}
         >
-          Needs you →
+          All loops →
         </Button>
       </div>
       {loops.length === 0 ? (

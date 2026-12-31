@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { NONE } from '../format';
 import { model, parentChain, parentMap } from '../model';
-import { QUEUE_TABS, type TableTab } from '../state';
+import { QUEUE_TABS } from '../state';
 import type { QueueTreeNode, QueueView } from '../types';
 
 import { NOW, filled, issue, runs, view, waitsOf } from './fixtures';
 import {
   NO_ROW_FILTER,
   type QueueRow,
+  type TicketTab,
   boardColumns,
   filterRows,
   hostOptions,
@@ -42,7 +43,7 @@ const desk = () => {
   return s;
 };
 
-const rowsOf = (tab: TableTab) => {
+const rowsOf = (tab: TicketTab) => {
   const s = desk();
   return queueRows(tab, model(s, NOW), s.details, NOW, waitsOf(s));
 };
@@ -53,7 +54,6 @@ describe('queueRows', () => {
   it.each([
     ['table', ['COD-2', 'COD-3', 'COD-1']],
     ['prs', ['COD-3', 'COD-2']],
-    ['loops', ['COD-5']],
     ['all', ['COD-1', 'COD-2', 'COD-3', 'COD-4']]
   ] as const)('lists %s in the sheet order', (tab, expected) => {
     expect(ids(rowsOf(tab))).toEqual(expected);
@@ -61,13 +61,9 @@ describe('queueRows', () => {
 
   it('gives every row a status, and a ticket stub one too', () => {
     for (const tab of QUEUE_TABS.filter(
-      (t): t is TableTab => t !== 'board' && t !== 'not-ready'
+      (t): t is TicketTab => t !== 'board' && t !== 'not-ready' && t !== 'loops'
     ))
       for (const r of rowsOf(tab)) expect(r.status.label).not.toBe('');
-    expect(rowsOf('loops')[0]?.status).toEqual({
-      label: 'Merged',
-      tone: 'ok'
-    });
   });
 
   it('groups On the table into waiting, then next, with what each waits for', () => {
@@ -169,7 +165,12 @@ describe('queueRows', () => {
       const s = withTree(TREE);
       const m = model(s, NOW);
       for (const tab of QUEUE_TABS)
-        if (tab !== 'table' && tab !== 'board' && tab !== 'not-ready')
+        if (
+          tab !== 'table' &&
+          tab !== 'board' &&
+          tab !== 'loops' &&
+          tab !== 'not-ready'
+        )
           for (const r of queueRows(tab, m, s.details, NOW, waitsOf(s)))
             expect(r).not.toHaveProperty('parents');
     });
@@ -602,7 +603,6 @@ describe('queueCounts', () => {
     const counts = queueCounts(model(s, NOW), waitsOf(s));
     expect(counts).toMatchObject({
       prs: 2,
-      loops: 1,
       all: 4
     });
     expect(counts.table).toBe(rowsOf('table').length);

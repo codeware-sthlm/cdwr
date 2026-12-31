@@ -331,9 +331,12 @@ export const boardColumns = (
   }));
 };
 
+/** The tabs whose rows are tickets; Loops lists loops, see `loopRows` */
+export type TicketTab = Exclude<TableTab, 'loops'>;
+
 /** The rows of a tab, in the queue's order. `waits` are the wait rows already worked out */
 export const queueRows = (
-  tab: TableTab,
+  tab: TicketTab,
   m: Model,
   details: ReadonlyMap<string, Detail>,
   now: Date,
@@ -370,18 +373,6 @@ export const queueRows = (
           ...base(ctx, parked.ticket, parked),
           status: { label: parkedPlain(parked), tone: 'info' },
           kind: 'parked'
-        };
-      });
-    case 'loops':
-      return m.handoffs.map((x): QueueRow => {
-        const i = m.get(x.ticket);
-        return {
-          ...base(ctx, x.ticket, x),
-          // A merged ticket the lists no longer hold has no status
-          status: i.status
-            ? { label: i.status, tone: statusTone(i.status) }
-            : { label: 'Merged', tone: 'ok' },
-          kind: 'hand-offs'
         };
       });
     case 'all':
@@ -433,14 +424,13 @@ export const statusOptions = (rows: readonly QueueRow[]): string[] =>
 export const hostOptions = (rows: readonly QueueRow[]): string[] =>
   distinct(rows.map((r) => r.host));
 
-/** The tab strip's counts. Not ready counts the deck, which the page holds */
+/** The tab strip's counts. Not ready counts the deck and Loops the open loops, which the page holds */
 export const queueCounts = (
   m: Model,
   waits: readonly WaitRow[]
-): Record<Exclude<QueueTab, 'not-ready'>, number | null> => ({
+): Record<Exclude<QueueTab, 'not-ready' | 'loops'>, number | null> => ({
   table: tableItems(m, waits).length,
   board: m.all.filter((i) => boardColumnOf(m, i) !== null).length,
   prs: prItems(m).length,
-  loops: m.handoffs.length,
   all: m.all.length
 });
