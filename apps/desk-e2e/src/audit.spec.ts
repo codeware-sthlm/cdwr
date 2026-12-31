@@ -36,26 +36,11 @@ type Step = (page: Page) => Promise<void>;
 
 type View = { name: string; hash: string; before?: Step };
 
-/** The Needs you page's Focus deck: the mode is UI state, so the toggle is pressed, and the checks wait for the deck */
-const openFocus: Step = async (page) => {
-  await page.getByRole('radio', { name: 'Focus' }).click();
-  await page.locator('[data-needs-focus]').waitFor();
-};
-
 /** Every page and tab the desk's hash names, read from `state.ts` so a new tab is not missed */
 const viewsOfPage = (page: ReturnType<typeof pagesOn>[number]): View[] => {
   switch (page) {
-    case 'needs':
-      return [
-        { name: 'needs', hash: hashOfQueue({ tab: 'needs', ticket: null }) },
-        {
-          name: 'needs-focus',
-          hash: hashOfQueue({ tab: 'needs', ticket: null }),
-          before: openFocus
-        }
-      ];
     case 'queue':
-      return QUEUE_TABS.filter((tab) => tab !== 'needs').map((tab) => ({
+      return QUEUE_TABS.map((tab) => ({
         name: `queue-${tab}`,
         hash: hashOfQueue({ tab, ticket: null })
       }));
