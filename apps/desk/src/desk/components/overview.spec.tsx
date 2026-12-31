@@ -20,6 +20,7 @@ import {
 } from '../../tenants/fixtures';
 import { tenantsView } from '../../tenants/status';
 import { model } from '../model';
+import { OverviewSeen } from '../seen';
 import { type DeskState } from '../state';
 import { NOW, down, filled } from '../view/fixtures';
 import { loopsOf } from '../view/loops';
@@ -66,17 +67,22 @@ const mount = (
   const m = model(s, now);
   const tenants = tenantsView(s.data.tenants, now);
   const utils = render(
-    <Overview
-      m={m}
-      state={s}
-      now={now}
-      platform={p}
-      tenants={tenants}
-      motions={inMotion(m, s.data.githubEvents, s.data.deployRuns, now)}
-      loops={m.runs ? loopsOf(m, s.details, now) : []}
-      needs={m.runs ? needsRows(m, s.details, now) : []}
-      actions={a}
-    />
+    <OverviewSeen>
+      {(mark) => (
+        <Overview
+          m={m}
+          state={s}
+          now={now}
+          platform={p}
+          tenants={tenants}
+          motions={inMotion(m, s.data.githubEvents, s.data.deployRuns, now)}
+          loops={m.runs ? loopsOf(m, s.details, now) : []}
+          needs={m.runs ? needsRows(m, s.details, now) : []}
+          actions={a}
+          mark={mark}
+        />
+      )}
+    </OverviewSeen>
   );
   return { ...utils, a, p };
 };
