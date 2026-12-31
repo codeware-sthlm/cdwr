@@ -16038,6 +16038,19 @@ describe('run.sh prune step', () => {
     expect(read('notes')).toContain('warn: cleared prune.lock');
   });
 
+  it('never takes over an old lock whose owner still runs', async () => {
+    stubNode('exit 0');
+    mkdirSync(join(root, 'prune.lock'));
+    writeFileSync(join(root, 'prune.lock', 'pid'), String(process.pid));
+    const old = new Date(Date.now() - 61 * 60 * 1000);
+    utimesSync(join(root, 'prune.lock'), old, old);
+    await tick({ AGENT_QUEUE_PRUNE_HOUR: '05' }, false, true);
+    await sleep(200);
+    expect(calls()).toBe(0);
+    expect(existsSync(join(root, 'prune.lock', 'pid'))).toBe(true);
+    expect(read('notes')).not.toContain('warn: cleared prune.lock');
+  });
+
   it('kills a run past its deadline and records the failure', async () => {
     stubNode('exec sleep 30');
     await tick({
