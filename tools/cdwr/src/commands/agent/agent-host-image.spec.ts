@@ -47,7 +47,7 @@ describe('agent-host image', () => {
     expect(dockerfile).toContain('AGENT_QUEUE_LINEAR_PROXY_PORT=8790');
   });
 
-  it('runs implement sessions as a second user, with four sudo crossings (launcher, stop, git helper, devlog) and nothing else', () => {
+  it('runs implement sessions as a second user, with five sudo crossings (launcher, stop, prune, git helper, devlog) and nothing else', () => {
     expect(dockerfile).toMatch(/^\s+sudo \\$/m);
     expect(dockerfile).toContain('groupadd --gid 1002 queue');
     expect(dockerfile).toContain('useradd --uid 1001 --user-group');
@@ -71,9 +71,19 @@ describe('agent-host image', () => {
     expect(sudoers.split('\n').filter((l) => l.includes('NOPASSWD'))).toEqual([
       'agent ALL=(session) NOPASSWD: /opt/agent-host/session-launch.sh',
       'agent ALL=(session) NOPASSWD: /opt/agent-host/session-stop.sh',
+      'agent ALL=(session) NOPASSWD: /opt/agent-host/worktree-prune.sh',
       'session ALL=(agent) NOPASSWD: /opt/agent-host/git-credential-app.sh',
       'session ALL=(agent) NOPASSWD: /opt/agent-host/devlog-cms.sh'
     ]);
+    // The prune fixes its own paths and fetches its token, so nothing is kept through the crossing
+    expect(sudoers).toContain(
+      'Defaults!/opt/agent-host/worktree-prune.sh env_reset'
+    );
+    expect(sudoers).not.toMatch(
+      /env_keep.*worktree-prune\.sh|worktree-prune\.sh.*env_keep/
+    );
+    expect(dockerfile).toContain('apps/agent-host/worktree-prune.sh');
+    expect(ignore).toContain('!/apps/agent-host/worktree-prune.sh');
     expect(ignore).toContain('!/apps/agent-host/session-stop.sh');
     expect(dockerfile).toContain('apps/agent-host/session-stop.sh');
     expect(sudoers).toContain('env_reset');
