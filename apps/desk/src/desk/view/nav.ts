@@ -9,7 +9,6 @@ import type { Loop } from './loops';
 import { phonePlatform } from './phone';
 import { unseenAgentRows } from './seen';
 import { filterTree, treeContext } from './tree';
-import { type WaitRow } from './waiting';
 
 // The sidebar's rows: which page a view belongs to, its title, and the counts the rows carry. Pure.
 
@@ -102,8 +101,6 @@ const UNSEEN_MAX = 99;
 /** The badges the rows carry, only for what is known */
 export const navCounts = (
   m: Model,
-  /** Kept for the callers; the Waiting on me count went with its page */
-  _waits: readonly WaitRow[],
   tenants: TenantsView,
   seen: ActivitySeen = { activity: null, mark: null },
   deck: { notReady: number; pile: number } = { notReady: 0, pile: 0 },

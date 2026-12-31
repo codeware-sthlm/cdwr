@@ -660,8 +660,7 @@ describe('pages per device', () => {
   });
 
   it('lands on the Overview on both devices', () => {
-    expect(landingOf('phone')).toBe('overview');
-    expect(landingOf('desktop')).toBe('overview');
+    expect(landingOf()).toBe('overview');
   });
 
   it('shows the Overview on both devices and Decide on the phone only', () => {
