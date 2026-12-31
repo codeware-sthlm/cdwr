@@ -36,7 +36,14 @@ import {
 } from '@heroicons/react/24/outline';
 import { Gutter, SetStepNav, useTranslation } from '@payloadcms/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import React, { useCallback, useMemo, useState, useTransition } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition
+} from 'react';
 
 import { formatRelativeTime } from '../utils/relative-time';
 import { usePayloadSdk } from '../utils/use-payload-sdk';
@@ -46,7 +53,11 @@ import {
   notificationIssueLabel,
   notificationIssueMessage
 } from './notification-issue';
-import { type StepDirection, stepSubmission } from './submission-step';
+import {
+  type StepDirection,
+  stepKeyDirection,
+  stepSubmission
+} from './submission-step';
 import type { SubmissionFormOption, SubmissionListItem } from './types';
 
 type Props = {
@@ -109,11 +120,27 @@ export const SubmissionsList: React.FC<Props> = ({
   // waiting for the server round trip and refresh
   const [readIds, setReadIds] = useState<ReadonlySet<number>>(new Set());
 
+  // The filter the snapshot was taken under. A new page or filter (Back
+  // included) is another list, so the sheet closes rather than keep stepping
+  // through the old one
+  const filterKey = `${filter.formId}|${filter.unreadOnly}|${filter.page}`;
+  const [sheetFilterKey, setSheetFilterKey] = useState(filterKey);
+  if (openId !== null && sheetFilterKey !== filterKey) {
+    // Adjusting state while rendering, so it never shows the old list
+    setOpenId(null);
+    setSheetRows([]);
+  }
+  const openIndex = sheetRows.findIndex((row) => row.id === openId);
+  // The live row when the refresh still has it, so the sheet shows the
+  // newest data; the snapshot otherwise
   const openRow = useMemo(
-    () => sheetRows.find((row) => row.id === openId) ?? null,
-    [sheetRows, openId]
+    () =>
+      openIndex === -1
+        ? null
+        : (rows.find((row) => row.id === openId) ?? sheetRows[openIndex]),
+    [rows, sheetRows, openId, openIndex]
   );
-  const openIndex = openRow ? sheetRows.indexOf(openRow) : -1;
+  const sheetRef = useRef<HTMLDivElement>(null);
 
   const isRead = useCallback(
     (row: SubmissionListItem) => row.read || readIds.has(row.id),
@@ -191,6 +218,36 @@ export const SubmissionsList: React.FC<Props> = ({
     },
     [openId, openSubmission, sheetRows]
   );
+
+  // J/K and ←/→ while the sheet is open. On the document rather than the
+  // sheet: a button disabled at the page's end drops focus to `body`, and the
+  // keys must keep working from there
+  const sheetOpen = openRow !== null;
+  useEffect(() => {
+    if (!sheetOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      // A held key would race through the page, marking every row read
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        (target instanceof HTMLElement &&
+          (target.isContentEditable ||
+            ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)))
+      ) {
+        return;
+      }
+      const direction = stepKeyDirection(event);
+      if (direction) {
+        event.preventDefault();
+        step(direction);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [sheetOpen, step]);
 
   return (
     /* Payload's own list wrapper classes, so the view inherits the frame the
@@ -328,6 +385,7 @@ export const SubmissionsList: React.FC<Props> = ({
                     }
                     onClick={() => {
                       setSheetRows(rows);
+                      setSheetFilterKey(filterKey);
                       openSubmission(row);
                     }}
                   />
@@ -367,7 +425,12 @@ export const SubmissionsList: React.FC<Props> = ({
 
           <Sheet
             open={openRow !== null}
-            onOpenChange={(open) => setOpenId(open ? openId : null)}
+            onOpenChange={(open) => {
+              if (!open) {
+                setOpenId(null);
+                setSheetRows([]);
+              }
+            }}
           >
             {/* The sheet portals to `body`, escaping the `twp` scope above —
                 without these it inherits Payload's 13px root and every size
@@ -376,6 +439,14 @@ export const SubmissionsList: React.FC<Props> = ({
               size="lg"
               className="codeware-admin twp overflow-y-auto"
               closeLabel={t('general:close')}
+              ref={sheetRef}
+              // Focus the sheet itself, not its first button: on Next, a
+              // Space or Enter meant for the message would step and mark the
+              // next row read
+              onOpenAutoFocus={(event) => {
+                event.preventDefault();
+                sheetRef.current?.focus();
+              }}
             >
               {openRow && (
                 <>
@@ -393,7 +464,10 @@ export const SubmissionsList: React.FC<Props> = ({
                       >
                         <ChevronLeftIcon className="size-4" />
                       </Button>
-                      <ButtonGroupText className="bg-transparent font-normal text-muted-foreground">
+                      <ButtonGroupText
+                        aria-live="polite"
+                        className="bg-transparent font-normal text-muted-foreground"
+                      >
                         {t('formSubmissions:positionOf', {
                           index: String(openIndex + 1),
                           total: String(sheetRows.length)

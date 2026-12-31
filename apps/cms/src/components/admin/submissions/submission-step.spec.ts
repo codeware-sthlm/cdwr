@@ -1,4 +1,4 @@
-import { stepSubmission } from './submission-step';
+import { stepKeyDirection, stepSubmission } from './submission-step';
 
 const rows = [{ id: 11 }, { id: 12 }, { id: 13 }];
 
@@ -25,5 +25,42 @@ describe('stepSubmission', () => {
 
   it('is null for an empty list', () => {
     expect(stepSubmission([], 11, 'next')).toBeNull();
+  });
+});
+
+describe('stepKeyDirection', () => {
+  const key = (value: string, modifiers: Partial<KeyboardEvent> = {}) => ({
+    key: value,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    ...modifiers
+  });
+
+  it.each([
+    ['j', 'next'],
+    ['ArrowRight', 'next'],
+    ['k', 'previous'],
+    ['ArrowLeft', 'previous']
+  ])('steps %s to the %s row', (value, direction) => {
+    expect(stepKeyDirection(key(value))).toBe(direction);
+  });
+
+  it('steps with Caps Lock on', () => {
+    expect(stepKeyDirection(key('J'))).toBe('next');
+    expect(stepKeyDirection(key('K'))).toBe('previous');
+  });
+
+  it('leaves other keys alone', () => {
+    expect(stepKeyDirection(key('Escape'))).toBeNull();
+    expect(stepKeyDirection(key('ArrowDown'))).toBeNull();
+  });
+
+  it('leaves a key with a modifier alone', () => {
+    expect(stepKeyDirection(key('j', { metaKey: true }))).toBeNull();
+    expect(stepKeyDirection(key('ArrowLeft', { altKey: true }))).toBeNull();
+    expect(stepKeyDirection(key('k', { ctrlKey: true }))).toBeNull();
+    expect(stepKeyDirection(key('J', { shiftKey: true }))).toBeNull();
   });
 });
