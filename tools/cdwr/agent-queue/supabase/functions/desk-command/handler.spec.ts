@@ -1327,13 +1327,7 @@ describe('parseCommand', () => {
 
   it.each([
     ['limit', 1],
-    ['limit', 20],
-    ['cap', 0],
-    ['cap', 500],
-    ['cap', 12.5],
-    ['chat-cap', 0],
-    ['chat-cap', 500],
-    ['chat-cap', 12.5]
+    ['limit', 20]
   ])('accepts %s %s', (kind, value) => {
     expect(parseCommand({ host: 'nuc', kind, args: { value } })).toEqual({
       host: 'nuc',
@@ -1346,16 +1340,9 @@ describe('parseCommand', () => {
     ['limit', 0],
     ['limit', 21],
     ['limit', 1.5],
-    ['cap', -1],
-    ['cap', 501],
     ['limit', '3'],
-    ['cap', null],
-    ['cap', true],
-    ['chat-cap', -1],
-    ['chat-cap', 501],
-    ['chat-cap', '30'],
-    ['chat-cap', null],
-    ['chat-cap', Number.NaN]
+    ['limit', null],
+    ['limit', Number.NaN]
   ])('refuses %s %j', (kind, value) => {
     expect(typeof parseCommand({ host: 'nuc', kind, args: { value } })).toBe(
       'string'
@@ -1372,24 +1359,48 @@ describe('parseCommand', () => {
     );
   });
 
-  it.each([
-    ['no args', undefined],
-    ['no value', {}],
-    ['args that are not an object', 3]
-  ])('refuses a chat-cap with %s', (_name, args) => {
-    expect(parseCommand({ host: 'nuc', kind: 'chat-cap', args })).toBe(
-      'chat-cap takes a value from 0 to 500'
+  it.each(['cap', 'chat-cap'])('refuses %s as retired', (kind) => {
+    expect(parseCommand({ host: 'nuc', kind, args: { value: 20 } })).toBe(
+      "retired: the plan's windows hold launches now"
     );
   });
 
-  it('keeps only the value of a chat-cap', () => {
+  it.each([
+    [10, 10],
+    [80, 95],
+    [100, 100]
+  ])('accepts a plan-hold of %s and %s', (background, work) => {
     expect(
       parseCommand({
         host: 'nuc',
-        kind: 'chat-cap',
-        args: { value: 20, extra: 1 }
+        kind: 'plan-hold',
+        args: { background, work }
       })
-    ).toEqual({ host: 'nuc', kind: 'chat-cap', args: { value: 20 } });
+    ).toEqual({ host: 'nuc', kind: 'plan-hold', args: { background, work } });
+  });
+
+  it.each([
+    ['below the range', { background: 9, work: 95 }],
+    ['above the range', { background: 80, work: 101 }],
+    ['not whole', { background: 80.5, work: 95 }],
+    ['not numbers', { background: '80', work: 95 }],
+    ['missing a value', { background: 80 }],
+    ['without args', undefined],
+    ['with an extra key', { background: 80, work: 95, extra: 1 }]
+  ])('refuses a plan-hold %s', (_name, args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'plan-hold', args })).toBe(
+      'plan-hold takes background and work from 10 to 100'
+    );
+  });
+
+  it('refuses a plan-hold whose background is above its work', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'plan-hold',
+        args: { background: 96, work: 95 }
+      })
+    ).toBe('plan-hold takes background at most work');
   });
 
   it.each([

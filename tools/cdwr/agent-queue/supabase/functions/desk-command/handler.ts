@@ -16,7 +16,7 @@ export const KINDS = [
   'resume',
   'run',
   'limit',
-  'cap',
+  'plan-hold',
   'abandon',
   'snooze',
   'wake',
@@ -41,7 +41,6 @@ export const KINDS = [
   'idea-decline',
   'chat-file',
   'chat-edit',
-  'chat-cap',
   'refine-accept',
   'ready',
   'later',
@@ -150,13 +149,12 @@ export type MarkKey = (typeof MARK_KEYS)[number];
 /** How far past the server clock a mark may lie, for a device whose clock runs ahead */
 export const MARK_SKEW_MS = 60 * 1000;
 
-/** The PR limit, the implement cap and the chat cap, as the steppers allow them */
+/** The PR limit, and the plan hold's background and work thresholds (one range for both), as the desk allows them */
 export const RANGES = {
   limit: { min: 1, max: 20, integer: true },
-  cap: { min: 0, max: 500, integer: false },
-  'chat-cap': { min: 0, max: 500, integer: false }
+  'plan-hold': { min: 10, max: 100, integer: true }
 } as const satisfies Record<
-  Extract<Kind, 'limit' | 'cap' | 'chat-cap'>,
+  Extract<Kind, 'limit' | 'plan-hold'>,
   { min: number; max: number; integer: boolean }
 >;
 
@@ -173,7 +171,7 @@ export type Command = {
   host: string;
   kind: Kind;
   /**
-   * `value` for limit and cap; `session` for abandon, the session the desk showed; `ticket` for
+   * `value` for limit; `background` and `work`, whole percents, for plan-hold; `session` for abandon, the session the desk showed; `ticket` for
    * snooze and wake, with the row's `kind` and newest gate event `eventAt` for snooze; `ticket`
    * and `pr` for copilot, merge and rerun; `finding` and an optional `note` for dismiss, `finding` alone for refine-accept; `ticket`, `item`
    * and an optional `note` for drop, `ticket` and `item` for done; `tenant`, `app`
@@ -210,6 +208,8 @@ export type Command = {
     item?: string;
     note?: string | null;
     value?: number;
+    background?: number;
+    work?: number;
     session?: string;
     ticket?: string;
     pr?: number;
@@ -258,6 +258,8 @@ export const parseCommand = (payload: unknown): Command | string => {
   const { host, kind, args } = payload;
   if (typeof host !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(host))
     return 'Bad host';
+  if (kind === 'cap' || kind === 'chat-cap')
+    return "retired: the plan's windows hold launches now";
   if (!isKind(kind)) return 'Bad kind';
   if (kind === 'abandon' && isRecord(args) && 'session' in args) {
     const session = args['session'];
@@ -656,7 +658,26 @@ export const parseCommand = (payload: unknown): Command | string => {
       }
     };
   }
-  if (kind !== 'limit' && kind !== 'cap' && kind !== 'chat-cap') {
+  if (kind === 'plan-hold') {
+    const range = RANGES['plan-hold'];
+    const message = `plan-hold takes background and work from ${range.min} to ${range.max}`;
+    if (!isRecord(args) || Object.keys(args).length !== 2) return message;
+    const { background, work } = args;
+    if (
+      typeof background !== 'number' ||
+      typeof work !== 'number' ||
+      !Number.isInteger(background) ||
+      !Number.isInteger(work) ||
+      background < range.min ||
+      background > range.max ||
+      work < range.min ||
+      work > range.max
+    )
+      return message;
+    if (background > work) return 'plan-hold takes background at most work';
+    return { host, kind, args: { background, work } };
+  }
+  if (kind !== 'limit') {
     if (
       args !== undefined &&
       !(isRecord(args) && Object.keys(args).length === 0)
@@ -762,7 +783,10 @@ export const changeText = (
                                                             : command.kind ===
                                                                 'command-dismiss'
                                                               ? `dismissal of refused command ${command.args.command} from the desk (${device})`
-                                                              : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
+                                                              : command.kind ===
+                                                                  'plan-hold'
+                                                                ? `plan hold set to background ${command.args.background}%, work ${command.args.work}% from the desk (${device})`
+                                                                : `abandoned ${ticket ?? 'the open session'} on ${command.host} from the desk (${device})`;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
