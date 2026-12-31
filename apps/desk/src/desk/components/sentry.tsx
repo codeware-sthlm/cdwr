@@ -8,26 +8,36 @@ import { type KeyboardEvent, type ReactNode, useState } from 'react';
 import type { ChatThreadRow } from '../../supabase';
 import { NONE, plural } from '../format';
 import type { Model, SentryRow } from '../model';
-import type { Press } from '../view/needs-buttons';
-import { sentryAsk, sentryAskId, sentryWhat } from '../view/sentry';
+import type { DeskState } from '../state';
+import type { Press, RowButton } from '../view/needs-buttons';
+import {
+  SENTRY_REASONS,
+  type SentryButtons,
+  type SentryColumn,
+  sentryAsk,
+  sentryAskId,
+  sentryButtons,
+  sentryColumn,
+  sentryWake,
+  sentryWhat
+} from '../view/sentry';
 
 import { PaneList, PaneRow } from './detail-pane';
+import { ReasonPills } from './reason-pills';
 import { Loading, Nothing } from './states';
 import { StatusBadge } from './status-badge';
 
 // The open `sentry` tickets with the triage run's verdict, each with what is left to do. None of it counts as waiting on you
 
-type Column = 'bug' | 'transient' | 'noise';
-
-const COLUMNS: readonly { column: Column; title: string; empty: string }[] = [
+const COLUMNS: readonly {
+  column: SentryColumn;
+  title: string;
+  empty: string;
+}[] = [
   { column: 'bug', title: 'Bug', empty: 'No bugs' },
   { column: 'transient', title: 'Transient', empty: 'Nothing transient' },
   { column: 'noise', title: 'Noise', empty: 'No noise' }
 ];
-
-/** The column a ticket goes in: Bug also holds what is not decided yet, so nothing undecided is folded away */
-const columnOf = (v: SentryRow['verdict']): Column =>
-  v === 'transient' || v === 'noise' ? v : 'bug';
 
 /** An external link on a card: small, muted and underlined, opening in a new tab */
 const CardLink = ({
@@ -47,21 +57,28 @@ const CardLink = ({
   </a>
 );
 
-/** One card per ticket: where it fails, what to do, the links to the ticket and to Sentry, and Ask with its thread count; a click on the card opens its pane, a click on a link or on Ask does not */
+/** One card per ticket: where it fails, what to do, the links to the ticket and to Sentry, its decision buttons and Ask with its thread count; a click on the card opens its pane, a click on a link or a button does not */
 const TicketCard = ({
   r,
   selected,
   onSelect,
   threads,
+  buttons,
+  wake,
   onPress
 }: {
   r: SentryRow;
   selected: boolean;
   onSelect: (ticket: string) => void;
   threads: readonly ChatThreadRow[];
+  buttons: SentryButtons;
+  /** The Wake button of a snoozed card, which stands in for the decision buttons */
+  wake: RowButton | null;
   onPress: (press: Press) => void;
 }) => {
   const ask = sentryAsk(r, threads);
+  const [picking, setPicking] = useState(false);
+  const { fix, snooze, dismiss } = buttons;
   const key = (e: KeyboardEvent<HTMLElement>) => {
     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
@@ -103,6 +120,11 @@ const TicketCard = ({
               <span className="badge">{badge}</span>
             </StatusBadge>
           ) : null}
+          {buttons.badge ? (
+            <StatusBadge tone="info">
+              <span className="queued">{buttons.badge}</span>
+            </StatusBadge>
+          ) : null}
         </div>
         {/* What fails, from the title without its short id */}
         <div className="what line-clamp-3 text-sm wrap-anywhere">
@@ -115,6 +137,78 @@ const TicketCard = ({
           </span>
         </div>
         <div className="todo text-xs text-muted-foreground">{r.todo}</div>
+        {wake ? (
+          <div className="decisions flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="wake"
+              disabled={wake.disabled}
+              onClick={() => onPress(wake.press)}
+            >
+              {wake.label}
+            </Button>
+          </div>
+        ) : fix || snooze || dismiss ? (
+          <div className="decisions flex flex-wrap items-center gap-2">
+            {fix ? (
+              <Button
+                type="button"
+                size="sm"
+                className="fix"
+                disabled={fix.disabled}
+                onClick={() => onPress(fix.press)}
+              >
+                {fix.label}
+              </Button>
+            ) : null}
+            {snooze ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="snooze"
+                disabled={snooze.disabled}
+                title={snooze.title}
+                onClick={() => onPress(snooze.press)}
+              >
+                {snooze.label}
+              </Button>
+            ) : null}
+            {dismiss ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="dismiss"
+                aria-expanded={picking}
+                disabled={dismiss.disabled}
+                onClick={() => setPicking(!picking)}
+              >
+                {dismiss.label}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {dismiss && picking && !dismiss.disabled && !wake ? (
+          <div className="reasons flex flex-wrap items-center gap-1.5">
+            <ReasonPills
+              lead="Dismiss, because"
+              words={SENTRY_REASONS}
+              disabled={false}
+              onPick={(reason) => {
+                setPicking(false);
+                onPress(dismiss.press(reason));
+              }}
+            />
+          </div>
+        ) : null}
+        {buttons.note ? (
+          <div className="note text-xs text-muted-foreground">
+            {buttons.note}
+          </div>
+        ) : null}
         <div className="flex items-center gap-2">
           <CardLink href={r.url}>{r.id}</CardLink>
           {r.sentryUrl ? <CardLink href={r.sentryUrl}>Sentry</CardLink> : null}
@@ -143,6 +237,8 @@ const TicketCard = ({
 /** The Sentry page: a board with a column per verdict and the pane of the selected ticket beside it, or an empty state while none is open */
 export const SentryPage = ({
   m,
+  state,
+  now,
   selected,
   onSelect,
   pane,
@@ -150,6 +246,10 @@ export const SentryPage = ({
   onPress
 }: {
   m: Model;
+  /** The viewer's side of the controls, for the buttons' states */
+  state: DeskState;
+  /** The time the model was built at, in ms */
+  now: number;
   selected: string | null;
   onSelect: (ticket: string) => void;
   /** The pane of the selected ticket; drawn beside the board, or instead of it on a narrow screen */
@@ -171,6 +271,32 @@ export const SentryPage = ({
     setOpenedFor(noiseSelected);
     if (noiseSelected) setNoiseOpen(true);
   }
+  // Snoozed cards are folded the same way, a fold to a column
+  const [snoozedOpen, setSnoozedOpen] = useState<readonly SentryColumn[]>([]);
+  const [snoozedOpenedFor, setSnoozedOpenedFor] = useState<string | null>(null);
+  const snoozedPick = m.sentry.find((r) => r.id === selected && r.snoozed);
+  const snoozedSelected = snoozedPick?.id ?? null;
+  const snoozedColumn = snoozedPick ? sentryColumn(snoozedPick.verdict) : null;
+  if (snoozedSelected !== snoozedOpenedFor) {
+    setSnoozedOpenedFor(snoozedSelected);
+    if (snoozedColumn)
+      setSnoozedOpen((o) =>
+        o.includes(snoozedColumn) ? o : [...o, snoozedColumn]
+      );
+  }
+  const card = (r: SentryRow) => (
+    <li key={r.id}>
+      <TicketCard
+        r={r}
+        selected={selected === r.id}
+        onSelect={onSelect}
+        threads={threads}
+        buttons={sentryButtons(r, m, state, now)}
+        wake={r.snoozed ? sentryWake(r, m, state) : null}
+        onPress={onPress}
+      />
+    </li>
+  );
   if (!m.sentry.length)
     return (
       <Card className="gap-0 py-0 ring-border">
@@ -195,7 +321,13 @@ export const SentryPage = ({
           data-board
         >
           {COLUMNS.map(({ column, title, empty }) => {
-            const rows = m.sentry.filter((r) => columnOf(r.verdict) === column);
+            const inColumn = m.sentry.filter(
+              (r) => sentryColumn(r.verdict) === column
+            );
+            const rows = inColumn.filter((r) => !r.snoozed);
+            const snoozed = inColumn.filter((r) => r.snoozed);
+            const snoozedHere = snoozedColumn === column;
+            const snoozedShown = snoozedOpen.includes(column) || snoozedHere;
             const folded =
               column === 'noise' &&
               !noiseOpen &&
@@ -231,20 +363,32 @@ export const SentryPage = ({
                     {empty}
                   </p>
                 ) : folded ? null : (
-                  <ul className="flex flex-col gap-2">
-                    {rows.map((r) => (
-                      <li key={r.id}>
-                        <TicketCard
-                          r={r}
-                          selected={selected === r.id}
-                          onSelect={onSelect}
-                          threads={threads}
-                          onPress={onPress}
-                        />
-                      </li>
-                    ))}
-                  </ul>
+                  <ul className="flex flex-col gap-2">{rows.map(card)}</ul>
                 )}
+                {snoozed.length > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      aria-expanded={snoozedShown}
+                      className="snoozed-fold rounded-md px-1 py-1 text-left text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                      disabled={snoozedHere}
+                      onClick={() =>
+                        setSnoozedOpen((o) =>
+                          o.includes(column)
+                            ? o.filter((c) => c !== column)
+                            : [...o, column]
+                        )
+                      }
+                    >
+                      {snoozed.length} snoozed until it recurs
+                    </button>
+                    {snoozedShown ? (
+                      <ul className="flex flex-col gap-2">
+                        {snoozed.map(card)}
+                      </ul>
+                    ) : null}
+                  </>
+                ) : null}
               </section>
             );
           })}

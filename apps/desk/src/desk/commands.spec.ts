@@ -19,6 +19,7 @@ import {
   prCommandKey,
   prCommandStates,
   sendCommand,
+  sentryDismissStates,
   triageCommandStates
 } from './commands';
 
@@ -835,6 +836,54 @@ describe('ideaCommandStates', () => {
       row(3, 'idea-decline', 'pending', { args: null })
     ];
     expect(ideaCommandStates(rows, NOW).size).toBe(0);
+  });
+});
+
+describe('sentryDismissStates', () => {
+  const AT = '2026-11-02T20:00:00Z';
+  const NOW = Date.parse('2026-11-02T20:05:00Z');
+  const row = (
+    id: number,
+    kind: string,
+    status: string,
+    note: string | null = null
+  ) => ({
+    id,
+    at: AT,
+    args: { ticket: 'COD-12', reason: 'expected' },
+    host: 'nuc',
+    kind,
+    status,
+    applied_at: status === 'pending' ? null : AT,
+    note
+  });
+
+  it('reads the newest dismissal of a ticket, pending, refused or applied', () => {
+    expect(
+      sentryDismissStates([row(1, 'sentry-dismiss', 'pending')], NOW).get(
+        'COD-12'
+      )
+    ).toEqual({ state: 'pending' });
+    expect(
+      sentryDismissStates(
+        [
+          row(1, 'sentry-dismiss', 'pending'),
+          row(2, 'sentry-dismiss', 'refused', 'already canceled')
+        ],
+        NOW
+      ).get('COD-12')
+    ).toEqual({ state: 'refused', note: 'already canceled' });
+    expect(
+      sentryDismissStates([row(1, 'sentry-dismiss', 'applied')], NOW).get(
+        'COD-12'
+      )
+    ).toEqual({ state: 'applied', at: AT });
+  });
+
+  it('ignores other kinds', () => {
+    expect(
+      sentryDismissStates([row(1, 'idea-decline', 'pending')], NOW).size
+    ).toBe(0);
   });
 });
 

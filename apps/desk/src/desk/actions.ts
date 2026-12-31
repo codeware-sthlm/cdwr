@@ -93,6 +93,7 @@ import { guardKey } from './view/guard';
 import { canonicalId, isTicketId } from './view/ids';
 import { type DiscardWord, reelOf, reelOrder } from './view/reel';
 import { ACTIVITY_MARK } from './view/seen';
+import type { SentryReason } from './view/sentry';
 
 // This build, and whether it is the web desk the NUC serves rather than the Mac app: that
 // decides which workflow's build main is compared with
@@ -1803,6 +1804,51 @@ export function sendIdea(
     })
     .finally(() => {
       c.ideaSending.delete(ticket);
+      render();
+    });
+}
+
+/** Asks the host's scheduler to dismiss a Sentry ticket with a reason; its answer, a note if it refused, then shows on the card */
+export function sendSentryDismiss(ticket: string, reason: SentryReason): void {
+  const c = state.controls;
+  const host = modelAt(new Date()).controls?.host;
+  if (!c.target || !host || !ticket || c.sentrySending.has(ticket)) return;
+  const args: CommandArgs = { ticket, reason };
+  c.sentrySending.add(ticket);
+  c.sentryNotes.delete(ticket);
+  render();
+  sendCommand(c.target, host, 'sentry-dismiss', args)
+    .then((reply) => {
+      if (reply.status === 'refused')
+        c.sentryNotes.set(ticket, reply.note ?? 'refused');
+      // The reply stands in for its row until Realtime delivers it, so the card does not flicker back
+      const stored = state.data.deskCommands ?? [];
+      if (!stored.some((row) => row.id === reply.id)) {
+        const at = new Date().toISOString();
+        state.data.deskCommands = [
+          ...stored,
+          {
+            id: reply.id,
+            at,
+            host,
+            kind: 'sentry-dismiss',
+            args,
+            actor: 'desk',
+            status: reply.status,
+            applied_at: reply.status === 'pending' ? null : at,
+            note: reply.note
+          }
+        ];
+      }
+    })
+    .catch((error: unknown) => {
+      c.sentryNotes.set(
+        ticket,
+        error instanceof CommandError ? error.message : 'The command failed.'
+      );
+    })
+    .finally(() => {
+      c.sentrySending.delete(ticket);
       render();
     });
 }

@@ -22,7 +22,8 @@ import {
   controlStates,
   ideaCommandStates,
   platformCommandStates,
-  prCommandStates
+  prCommandStates,
+  sentryDismissStates
 } from './commands';
 import {
   AGENT,
@@ -376,6 +377,8 @@ export type Model = {
   platformCommands: Map<string, PlatformCommandState>;
   /** Idea ticket -> where its Yes or No command stands */
   ideaCommands: Map<string, PrCommandState>;
+  /** A Sentry ticket's newest Dismiss command, by ticket */
+  sentryDismissals: Map<string, PrCommandState>;
   /** The agent's PRs as GitHub last told, newest first */
   agentPrs: AgentPr[];
   /** Ticket -> when a person answered its question or plan; the queue view still lists it until the host's next snapshot */
@@ -512,6 +515,8 @@ export type SentryRow = {
   sentryUrl: string | null;
   /** The ticket's Agent state, e.g. `ready`; null without an Agent label */
   agent: string | null;
+  /** Snoozed until Sentry sees the issue again: a snooze row of kind `sentry` holds a ticket with no Agent label */
+  snoozed: boolean;
   /** What is left to do about it */
   todo: string;
 };
@@ -538,7 +543,8 @@ export const sentryTriage = (
   issues: Issue[],
   details: ReadonlyMap<string, Detail>,
   /** Whether the ticket's last read failed, so a row with no detail says so rather than read on forever */
-  failed: (id: string) => boolean = () => false
+  failed: (id: string) => boolean = () => false,
+  snoozes: readonly SnoozeRow[] = []
 ): SentryRow[] =>
   issues
     .filter(isSentry)
@@ -559,6 +565,9 @@ export const sentryTriage = (
           tenant: detail?.sentry?.tenant ?? null,
           sentryUrl: detail?.sentry?.url ?? null,
           agent,
+          snoozed:
+            agent === null &&
+            snoozes.some((s) => s.ticket === i.id && s.kind === 'sentry'),
           todo: agent
             ? `agent:${agent}`
             : verdict
@@ -1632,8 +1641,11 @@ export const model = (
 
   return {
     all,
-    sentry: sentryTriage(all, details, (id) =>
-      state.errors.has('detail:' + id)
+    sentry: sentryTriage(
+      all,
+      details,
+      (id) => state.errors.has('detail:' + id),
+      data.snoozes ?? []
     ),
     sentryClosed: sentryClosedTickets(data.closedSentry),
     runs,
@@ -1742,6 +1754,7 @@ export const model = (
     prCommands: prCommandStates(data.deskCommands ?? [], nowMs),
     platformCommands: platformCommandStates(data.deskCommands ?? [], nowMs),
     ideaCommands: ideaCommandStates(data.deskCommands ?? [], nowMs),
+    sentryDismissals: sentryDismissStates(data.deskCommands ?? [], nowMs),
     agentPrs: agentPrs(data.githubEvents, prTickets, (id) => get(id).title).map(
       (p) => ({
         ...p,

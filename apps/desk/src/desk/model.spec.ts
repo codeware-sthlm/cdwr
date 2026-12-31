@@ -215,6 +215,7 @@ describe('sentryTriage', () => {
       tenant: 'acme',
       sentryUrl: 'https://codeware.sentry.io/issues/1/',
       agent: null,
+      snoozed: false,
       todo: 'Ready it (agent:ready) or cancel it'
     });
   });

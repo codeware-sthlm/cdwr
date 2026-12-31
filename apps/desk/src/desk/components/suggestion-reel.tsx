@@ -60,6 +60,7 @@ import {
 } from '../view/reel';
 
 import { keyForPage } from './key-guard';
+import { ReasonPills } from './reason-pills';
 import { Loading, Nothing } from './states';
 import { StatusBadge } from './status-badge';
 
@@ -633,22 +634,12 @@ const Actions = ({
               {busyLabel ?? 'No'}
             </Button>
             <Separator orientation="vertical" className="mx-0.5 h-5" />
-            <span className="pr-0.5 text-xs text-muted-foreground">
-              No, because
-            </span>
-            {DISCARD_WORDS.map((w) => (
-              <Button
-                key={w}
-                type="button"
-                variant="outline"
-                size="sm"
-                className="rounded-full"
-                disabled={busy}
-                onClick={() => onPress(presses.no(w))}
-              >
-                {w}
-              </Button>
-            ))}
+            <ReasonPills
+              lead="No, because"
+              words={DISCARD_WORDS}
+              disabled={busy}
+              onPick={(w) => onPress(presses.no(w))}
+            />
           </div>
           <span className="pl-1 text-xs text-muted-foreground">
             A reason is one click and says No. Tomorrow&apos;s ideas learn from

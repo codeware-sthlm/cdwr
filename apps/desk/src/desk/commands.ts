@@ -27,6 +27,7 @@ export type CommandKind =
   | 'triage'
   | 'idea-accept'
   | 'idea-decline'
+  | 'sentry-dismiss'
   | 'notify'
   | 'guard'
   | 'guard-decline'
@@ -47,7 +48,7 @@ export type PrCommandKind = 'copilot' | 'merge' | 'rerun';
 /** The kinds a tenant's sheet sends; they belong to a tenant's app or site */
 export type PlatformCommandKind = 'restart' | 'rollback' | 'gate';
 
-/** The kinds behind a control; snooze, wake, copilot, merge, rerun, dismiss, gap-dismiss, gap-restore, drop, done, triage, idea-accept, idea-decline and refine-accept belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file and chat-edit file a chat thread's draft and apply its ticket edit, so they stay in no control's state */
+/** The kinds behind a control; snooze, wake, copilot, merge, rerun, dismiss, gap-dismiss, gap-restore, drop, done, triage, idea-accept, idea-decline, sentry-dismiss and refine-accept belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file and chat-edit file a chat thread's draft and apply its ticket edit, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
   | 'seen'
@@ -69,6 +70,7 @@ export type ControlKind = Exclude<
   | 'triage'
   | 'idea-accept'
   | 'idea-decline'
+  | 'sentry-dismiss'
   | 'refine-accept'
   | 'ready'
   | 'later'
@@ -93,7 +95,7 @@ export type CommandStatus = 'pending' | 'applied' | 'refused';
  * `op` for guard: `hold-add` with `glob` and `reason`, `hold-remove` with `glob`, `area` with `area` and its `level`;
  * `id` (the suggestion's) for guard-decline; `key` (`activity`) with `at` (a UTC ISO time) for seen;
  * `finding` (the proposal's id) for refine-accept;
- * `shortId` (the Sentry issue's) for triage; `ticket` for idea-accept, and `ticket` with `word` (a discard word) for idea-decline;
+ * `shortId` (the Sentry issue's) for triage; `ticket` for idea-accept, and `ticket` with `word` (a discard word) for idea-decline; `ticket` with `reason` (a Sentry reason) for sentry-dismiss, and `eventAt` for a snooze of kind `sentry` is the press time;
  * `ticket` for ready and later-clear; `ticket` with `until` (a `YYYY-MM-DD` day, or null for until it changes) and `updatedAt` (the ticket's, ISO) for later;
  * `op` (`add` with `ticket` and `reason`, or `remove` with `ticket`) for pile; `items` (1 to 25 tickets, each with its reason) for dismiss-batch
  */
@@ -570,14 +572,15 @@ export const triageCommandStates = (
   return settled(newest, now);
 };
 
-/** The Yes and No commands on an idea ticket from its newest row of either kind, keyed by ticket; the windows are `prCommandStates`'s */
-export const ideaCommandStates = (
+/** The newest command of the given kinds per ticket, as its state within the windows of `prCommandStates` */
+const ticketCommandStates = (
   rows: readonly CommandRowLike[],
-  now: number
+  now: number,
+  kinds: readonly string[]
 ): Map<string, PrCommandState> => {
   const newest = new Map<string, CommandRowLike>();
   for (const row of rows) {
-    if (row.kind !== 'idea-accept' && row.kind !== 'idea-decline') continue;
+    if (!kinds.includes(row.kind)) continue;
     const ticket = ticketOf(row.args);
     if (ticket === null) continue;
     const seen = newest.get(ticket);
@@ -586,21 +589,25 @@ export const ideaCommandStates = (
   return settled(newest, now);
 };
 
+/** The Yes and No commands on an idea ticket from its newest row of either kind, keyed by ticket; the windows are `prCommandStates`'s */
+export const ideaCommandStates = (
+  rows: readonly CommandRowLike[],
+  now: number
+): Map<string, PrCommandState> =>
+  ticketCommandStates(rows, now, ['idea-accept', 'idea-decline']);
+
+/** The Dismiss commands on a Sentry ticket from its newest row, keyed by ticket; the windows are `prCommandStates`'s */
+export const sentryDismissStates = (
+  rows: readonly CommandRowLike[],
+  now: number
+): Map<string, PrCommandState> =>
+  ticketCommandStates(rows, now, ['sentry-dismiss']);
+
 /** The Ready commands on a Not ready card from its newest row, keyed by ticket; the windows are `prCommandStates`'s */
 export const readyCommandStates = (
   rows: readonly CommandRowLike[],
   now: number
-): Map<string, PrCommandState> => {
-  const newest = new Map<string, CommandRowLike>();
-  for (const row of rows) {
-    if (row.kind !== 'ready') continue;
-    const ticket = ticketOf(row.args);
-    if (ticket === null) continue;
-    const seen = newest.get(ticket);
-    if (!seen || row.id > seen.id) newest.set(ticket, row);
-  }
-  return settled(newest, now);
-};
+): Map<string, PrCommandState> => ticketCommandStates(rows, now, ['ready']);
 
 /** A Dismiss batch: an applied one carries the scheduler's note, which names the tickets it refused */
 export type BatchState =
