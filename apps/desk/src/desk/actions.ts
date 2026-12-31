@@ -748,7 +748,7 @@ export function openStartHash(): void {
     const ticket = isTicketId(id) ? id : canonicalId(id);
     if (ticket) showQueue('all', ticket, false);
     else if (!moved && rememberedView()) showPage('sites', false);
-    else showPage(landingOf(device), false);
+    else showPage(landingOf(), false);
   }
 }
 
@@ -1827,36 +1827,6 @@ async function sendDeck(
 /** Asks the NUC to label a Not ready ticket agent:ready */
 export const sendReady = (ticket: string): Promise<boolean> =>
   sendDeck(`ready ${ticket}`, 'ready', { ticket });
-
-/**
- * A Ready press on the phone: the first asks to confirm, as a Label click does, a deliberate second
- * one sends `ready`. Its confirmation is keyed `ready COD-n`, apart from the Label's own `COD-n`, so
- * a press on one never confirms the other.
- */
-export function clickReady(ticket: string): void {
-  const c = state.controls;
-  const key = `ready ${ticket}`;
-  if (c.deckSending.has(key)) return;
-  const asked = c.labelConfirm.get(key);
-  // A double-click is not a confirmation: the second press has to be deliberate
-  if (asked !== undefined && Date.now() - asked < DOUBLE_CLICK_MS) return;
-  if (asked === undefined || Date.now() - asked >= CONFIRM_MS) {
-    const askedAt = Date.now();
-    c.labelConfirm.set(key, askedAt);
-    c.deckNotes.delete(key);
-    render();
-    // Nothing else redraws the card when this confirmation lapses
-    setTimeout(() => {
-      if (c.labelConfirm.get(key) !== askedAt) return;
-      c.labelConfirm.delete(key);
-      render();
-    }, CONFIRM_MS + 50);
-    return;
-  }
-  c.labelConfirm.delete(key);
-  render();
-  void sendReady(ticket);
-}
 
 /** Puts a Not ready ticket off: to a day, or `until` null until the ticket changes */
 export const sendLater = (

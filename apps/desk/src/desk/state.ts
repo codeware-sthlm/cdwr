@@ -625,7 +625,7 @@ export const pagesOn = (device: Device): View[] =>
   PAGES.filter((page) => showsPage(page, device));
 
 /** The page the device opens on: the Overview, on both */
-export const landingOf = (_device: Device): View => 'overview';
+export const landingOf = (): View => 'overview';
 
 /** The pages that stand in for each other across the devices */
 const COUNTERPART: Partial<Record<View, View>> = {
@@ -637,7 +637,7 @@ const COUNTERPART: Partial<Record<View, View>> = {
 export const counterpartOf = (view: View, device: Device): View => {
   if (showsPage(view, device)) return view;
   const other = COUNTERPART[view];
-  return other && showsPage(other, device) ? other : landingOf(device);
+  return other && showsPage(other, device) ? other : landingOf();
 };
 
 /** The page a hash shows and the ticket whose pane it opens; the page is null for a hash that names none, the empty one included */

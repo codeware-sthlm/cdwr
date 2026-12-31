@@ -88,7 +88,6 @@ export const Shell = ({
   const [searching, setSearching] = useState(false);
   const counts = navCounts(
     m,
-    waits,
     tenants,
     { activity: state.data.activity, mark: activityMark },
     {

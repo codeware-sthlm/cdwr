@@ -63,7 +63,7 @@ describe('navCounts: Activity', () => {
   });
   const mark = Date.parse('2026-10-29T10:00:00');
   const count = (activity: ReturnType<typeof feed> | null, at: number | null) =>
-    navCounts(m, [], tenants, { activity, mark: at }).activity;
+    navCounts(m, tenants, { activity, mark: at }).activity;
 
   it('warns with the agent rows newer than the mark', () => {
     const rows = feed([
@@ -80,7 +80,7 @@ describe('navCounts: Activity', () => {
     expect(count(rows, mark)).toBeUndefined();
     expect(count(null, mark)).toBeUndefined();
     expect(count(rows, null)).toBeUndefined();
-    expect(navCounts(m, [], tenants).activity).toBeUndefined();
+    expect(navCounts(m, tenants).activity).toBeUndefined();
   });
 
   it('caps at 99+', () => {
@@ -97,13 +97,13 @@ describe('navCounts: Cinema', () => {
   it('counts the ideas still to decide, and shows none at zero', () => {
     const m = model(filled(), NOW);
     expect(m.ideasPending.length).toBeGreaterThan(0);
-    expect(navCounts(m, [], tenants).cinema).toEqual({
+    expect(navCounts(m, tenants).cinema).toEqual({
       text: String(m.ideasPending.length),
       tone: 'muted'
     });
     const s = filled();
     s.data.ideas = [];
-    expect(navCounts(model(s, NOW), [], tenants).cinema).toBeUndefined();
+    expect(navCounts(model(s, NOW), tenants).cinema).toBeUndefined();
   });
 });
 
@@ -111,13 +111,11 @@ describe('navCounts: Tickets', () => {
   const tenants = { kind: 'loading' } as const;
 
   it('counts the roots the Gaps show lists, and shows none at zero', () => {
-    expect(navCounts(model(ticketDesk(), NOW), [], tenants).tickets).toEqual({
+    expect(navCounts(model(ticketDesk(), NOW), tenants).tickets).toEqual({
       text: '1',
       tone: 'muted'
     });
-    expect(
-      navCounts(model(filled(), NOW), [], tenants).tickets
-    ).toBeUndefined();
+    expect(navCounts(model(filled(), NOW), tenants).tickets).toBeUndefined();
   });
 });
 
@@ -127,15 +125,14 @@ describe('navCounts: Decide', () => {
   it('counts the cards of the Not ready deck, and shows none at zero', () => {
     const m = model(filled(), NOW);
     expect(
-      navCounts(m, [], tenants, undefined, { notReady: 4, pile: 0 }).decide
+      navCounts(m, tenants, undefined, { notReady: 4, pile: 0 }).decide
     ).toEqual({ text: '4', tone: 'muted' });
-    expect(navCounts(m, [], tenants).decide).toBeUndefined();
+    expect(navCounts(m, tenants).decide).toBeUndefined();
   });
 
   it('has no Waiting on me count any more', () => {
-    const s = filled();
-    const m = model(s, NOW);
-    const counts = navCounts(m, waitRows(m, s.details, NOW), tenants);
+    const m = model(filled(), NOW);
+    const counts = navCounts(m, tenants);
     expect(Object.keys(counts)).not.toContain('waiting');
   });
 });
@@ -150,14 +147,14 @@ describe('navCounts: Overview', () => {
     const loops = loopsOf(m, s.details, NOW, [], waits);
     const waiting = loops.filter((l) => l.group === 'waiting').length;
     expect(waiting).toBeGreaterThan(0);
+    expect(navCounts(m, tenants, undefined, undefined, loops).overview).toEqual(
+      {
+        text: String(waiting),
+        tone: 'warn'
+      }
+    );
     expect(
-      navCounts(m, waits, tenants, undefined, undefined, loops).overview
-    ).toEqual({
-      text: String(waiting),
-      tone: 'warn'
-    });
-    expect(
-      navCounts(model(createState(), NOW), [], tenants).overview
+      navCounts(model(createState(), NOW), tenants).overview
     ).toBeUndefined();
   });
 });
@@ -177,15 +174,14 @@ describe('navCounts: Platform and In progress', () => {
   it('counts the app lines that are not ok: bad for a down one, warn for a degraded one', () => {
     const m = model(filled(), NOW);
     const ok = [flyApp('cdwr-cms-acme', 'cms')];
-    expect(navCounts(m, [], read(ok)).platform).toBeUndefined();
+    expect(navCounts(m, read(ok)).platform).toBeUndefined();
     expect(
-      navCounts(m, [], read([flyApp('cdwr-cms-acme', 'cms', { behind: true })]))
+      navCounts(m, read([flyApp('cdwr-cms-acme', 'cms', { behind: true })]))
         .platform
     ).toEqual({ text: '1', tone: 'warn' });
     expect(
       navCounts(
         m,
-        [],
         read([
           flyApp('cdwr-cms-acme', 'cms', { health: FAILING }),
           flyApp('cdwr-headless-acme', 'headless', { behind: true })
@@ -196,19 +192,19 @@ describe('navCounts: Platform and In progress', () => {
 
   it('shows no Platform count while the rows load', () => {
     const m = model(filled(), NOW);
-    expect(navCounts(m, [], { kind: 'loading' }).platform).toBeUndefined();
+    expect(navCounts(m, { kind: 'loading' }).platform).toBeUndefined();
   });
 
   it('counts the tickets the agent works on, and shows none at zero', () => {
     const s = filled();
     const unstarted = s.data.buckets.get('unstarted')?.[0];
     expect(
-      navCounts(model(s, NOW), [], { kind: 'loading' }).progress
+      navCounts(model(s, NOW), { kind: 'loading' }).progress
     ).toBeUndefined();
     s.data.buckets.set('started', [
       { ...unstarted, id: 'COD-20', labels: ['agent:working'] } as never
     ]);
-    expect(navCounts(model(s, NOW), [], { kind: 'loading' }).progress).toEqual({
+    expect(navCounts(model(s, NOW), { kind: 'loading' }).progress).toEqual({
       text: '1',
       tone: 'muted'
     });
