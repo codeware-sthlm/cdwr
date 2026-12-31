@@ -2080,8 +2080,11 @@ def ticket_gaps($now; $watch):
              then gap($t; "apply-stopped";
                       if $a.invalid != null then "\($t)'s apply list was not applied: \($a.invalid)"
                       else "\($t)'s apply list stopped at \($r.spec): \(($r.outcome // "") | sub("^refused: "; ""))" end;
-                      "Fix the cause, then Retry apply on the desk, or do it by hand and drop the item on \($t)'s PR-ready comment")
-               + { since: ($a.stoppedAt // $w.mergedAt // null) }
+                      if $a.invalid != null then "Fix the item by hand and drop it on \($t)'s PR-ready comment"
+                      elif ($a.retries // 0) >= 3 then "Do it by hand and drop the item on \($t)'s PR-ready comment"
+                      else "Fix the cause, then Retry apply on the desk, or do it by hand and drop the item on \($t)'s PR-ready comment" end)
+               + { since: ($a.stoppedAt // $w.mergedAt // null),
+                   retry: ($a.invalid == null and ($a.retries // 0) < 3) }
              else empty end
          else empty end),
       if $w.state == "closed" and $lab == "agent:review" and $open

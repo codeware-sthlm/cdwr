@@ -1084,9 +1084,10 @@ describe('a refused state', () => {
 });
 
 describe('RESENDABLE', () => {
-  it('holds the kinds that are safe to send twice, not restart or rollback', () => {
-    expect([...RESENDABLE]).toEqual(['copilot', 'rerun', 'merge', 'gate']);
+  it('holds the kinds that are safe to send twice, not restart, rollback or gate', () => {
+    expect([...RESENDABLE]).toEqual(['copilot', 'rerun', 'merge']);
     expect(isResendable('merge')).toBe(true);
+    expect(isResendable('gate')).toBe(false);
     expect(isResendable('restart')).toBe(false);
     expect(isResendable('rollback')).toBe(false);
   });

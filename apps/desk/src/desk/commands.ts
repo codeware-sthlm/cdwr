@@ -46,10 +46,10 @@ export type CommandKind =
 
 /**
  * The kinds a refused command's Resend may send again: the scheduler re-checks each one when it applies it, so
- * a second send is safe. `restart` and `rollback` act on production each time they apply, so a refused one gets
- * Dismiss only
+ * a second send is safe. `restart` and `rollback` act on production each time they apply, and `gate` opens or
+ * closes a production site past the Sites page's confirm step, so a refused one gets Dismiss only
  */
-export const RESENDABLE = ['copilot', 'rerun', 'merge', 'gate'] as const;
+export const RESENDABLE = ['copilot', 'rerun', 'merge'] as const;
 
 /** Whether a refused row's kind may be resent */
 export const isResendable = (kind: string): kind is Resendable =>

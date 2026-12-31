@@ -269,13 +269,16 @@ export const LoopsTab = ({
       button !== null &&
       button.press.kind !== 'done' &&
       button.press.kind !== 'drop';
+    const secondary = secondaryOf(loop);
     return {
       loop,
       button,
-      secondary: secondaryOf(loop),
+      secondary,
       emphasis,
       menu,
-      note: [note, button?.note ?? ''].filter(Boolean).join(' · '),
+      note: [note, button?.note ?? '', secondary?.note ?? '']
+        .filter(Boolean)
+        .join(' · '),
       gap
     };
   });

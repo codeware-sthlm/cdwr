@@ -12968,6 +12968,16 @@ describe('deploy after a self-merge', () => {
       expect(g[0].fix).toContain('Retry apply on the desk');
       expect(g[0].fix).toContain('drop the item');
       expect(g[0].since).toBe('2026-12-29T13:00:00Z');
+      expect((g[0] as { retry?: boolean }).retry).toBe(true);
+    });
+
+    it('offers no retry once the list was retried 3 times', () => {
+      const g = gaps({ ...refused, retries: 3 }, [
+        ticked,
+        `- [ ] ${MIG} · refused: ${WHY}`
+      ]);
+      expect((g[0] as { retry?: boolean }).retry).toBe(false);
+      expect(g[0].fix).not.toContain('Retry apply');
     });
 
     it('closes once the item is dropped', () => {
