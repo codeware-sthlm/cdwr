@@ -510,8 +510,9 @@ Every check-in carries the monitor's config, so whichever reaches Sentry first c
 
 Both misses so far came from the host, not the scheduler: a DNS outage and a full disk. Read the symptoms below as clues, and before deciding what failed, check the host's status and connectivity and read `pnpm cdwr agent logs --host agent-host --lines 0` around the incident, including the lines before it:
 
-- A gap in the log: often the container was down (a full disk once had it in a restart loop), though a failed log write leaves one too.
-- `curl: (6)` (no DNS) or `curl: (28)` (timeout) warnings on every outbound call: often the network was gone, and the check-in failed with everything else.
-- An `error` check-in: the run exited non-zero, from a bug or from an operational failure; the lines before its `fail: run.sh exited N` in `scheduler.log` show which command.
+- A gap in the log: often the container was down (a full disk once had it in a restart loop), though on a full disk a running container's log writes fail silently too; the container's restart count on the host tells the two apart.
+- `skip: offline (Mac asleep?)` on each tick: Linear's host didn't resolve, so the tick skipped before its check-in. On the NUC it means DNS was gone, whatever the message says.
+- `warn: sentry check-in <state> failed: curl: (28)` (a timeout): the network was there in part, and the check-in didn't reach Sentry.
+- An `error` check-in: the run exited non-zero, from a bug or from an operational failure. `scheduler.log` holds decisions, not the failing command's own error output, so the lines before its `fail: run.sh exited N` show the step the run had reached, not the error itself.
 
 Sentry keeps a cron incident's events for only a few weeks, so match them against the log soon.
