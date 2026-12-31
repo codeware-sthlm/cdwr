@@ -73,16 +73,19 @@ describe('progressItemOf', () => {
 });
 
 describe('redirectOf: the phone pages that went', () => {
-  it.each([
-    '/home',
-    '/home?item=COD-12',
-    '/waiting',
-    '/waiting?item=COD-6',
-    '/waiting/COD-6'
-  ])('sends %s to the Overview', (hash) => {
-    expect(redirectOf(hash)).toBe('');
-    expect(hashForDevice(redirectOf(hash), 'phone')).toBe('');
-    expect(hashForDevice(redirectOf(hash), 'desktop')).toBe('');
+  it.each(['/home', '/home?item=nope', '/waiting', '/waiting/COD-6'])(
+    'sends %s to the Overview',
+    (hash) => {
+      expect(redirectOf(hash)).toBe('');
+      expect(hashForDevice(redirectOf(hash), 'phone')).toBe('');
+      expect(hashForDevice(redirectOf(hash), 'desktop')).toBe('');
+    }
+  );
+
+  it('opens the ticket a push links to in its pane on Tickets', () => {
+    expect(redirectOf('/home?item=COD-12')).toBe('/tickets/COD-12');
+    expect(redirectOf('/home?item=cod-12')).toBe('/tickets/COD-12');
+    expect(redirectOf('/waiting?item=COD-6')).toBe('/tickets/COD-6');
   });
 
   it('sends the older Not ready page to Decide, with its card', () => {

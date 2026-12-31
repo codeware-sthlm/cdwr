@@ -168,6 +168,9 @@ const OLD_NEEDS_TICKET_HASH = /^\/queue\/needs(?=\/)/;
 /** The phone's older Home and Waiting on me hashes, `/home` and `/waiting[/<anything>]` with or without a query, which the Overview took over */
 const OLD_PHONE_HASH = /^\/(?:home|waiting)(?:[/?]|$)/;
 
+/** Their link to one ticket, `/home?item=COD-12` or `/waiting?item=COD-12` */
+const OLD_PHONE_ITEM_HASH = /^\/(?:home|waiting)\?(?:[^#]*&)?item=([^&]+)/;
+
 /** The phone's older Not ready page, `/not-ready[/<COD-n>]`, which became Decide */
 const OLD_NOT_READY_HASH = /^\/not-ready(?=\/|$)/;
 
@@ -175,6 +178,10 @@ const OLD_NOT_READY_HASH = /^\/not-ready(?=\/|$)/;
 export const redirectOf = (hash: string): string => {
   const sheet = OLD_SHEET_IDS.get(hash);
   if (sheet !== undefined) return sheet;
+  // A push still links `/home?item=COD-12`: the ticket opens in its pane on Tickets
+  const item = OLD_PHONE_ITEM_HASH.exec(hash)?.[1];
+  const ticket = item ? (isTicketId(item) ? item : canonicalId(item)) : null;
+  if (ticket) return `/tickets/${ticket}`;
   if (hash === '/needs' || hash === '/queue/needs' || OLD_PHONE_HASH.test(hash))
     return '';
   return hash

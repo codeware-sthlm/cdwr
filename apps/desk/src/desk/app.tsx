@@ -507,7 +507,11 @@ export const App = () => {
                 Decide
               </h1>
               <DecidePage
-                decide={phoneDecides(decideCounts(m, state.data, now))}
+                decide={phoneDecides(decideCounts(m, state.data, now)).filter(
+                  // The deck is under the chips: its own chip would go nowhere
+                  (r) =>
+                    !(r.link.page === 'queue' && r.link.tab === 'not-ready')
+                )}
                 onOpenDecide={openFlow}
                 pile={state.data.deck ? state.data.deck.pile.length : null}
                 onPile={() => showPage('pile')}
