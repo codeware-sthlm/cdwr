@@ -61,7 +61,7 @@ export const TASKS: TaskDef[] = [
   {
     labelKey: 'dashboard:taskReadMessages',
     subKey: 'dashboard:taskReadMessagesSub',
-    href: '/admin/collections/form-submissions?unread=true',
+    href: '/admin/collections/form-submissions?show=unread',
     icon: InboxIcon,
     countSlug: 'form-submissions',
     countSubKey: 'dashboard:taskReadMessagesSubCount'

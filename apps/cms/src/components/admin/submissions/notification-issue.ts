@@ -8,13 +8,15 @@ import type { TFunction } from '@payloadcms/translations';
  * `not-configured` and `sent` are the quiet, working states; `null` predates
  * the field entirely. Only these two say the submission needs a look.
  */
-export type NotificationIssue = 'failed' | 'no-recipient';
+export const NOTIFICATION_ISSUES = ['failed', 'no-recipient'] as const;
+
+export type NotificationIssue = (typeof NOTIFICATION_ISSUES)[number];
 
 /** Narrows a stored `notificationStatus` to the two states worth flagging */
 export const toNotificationIssue = (
   status: FormSubmission['notificationStatus']
 ): NotificationIssue | undefined =>
-  status === 'failed' || status === 'no-recipient' ? status : undefined;
+  NOTIFICATION_ISSUES.find((issue) => issue === status);
 
 /**
  * Badge text for a flagged submission — shared by the list row and its

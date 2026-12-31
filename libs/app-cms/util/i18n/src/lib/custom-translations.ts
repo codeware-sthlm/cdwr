@@ -316,7 +316,9 @@ const customTranslationsSchema = z.object({
     allForms: z.string(),
     deletedForm: z.string(),
     empty: z.string(),
+    emptyNotDelivered: z.string(),
     emptyTitle: z.string(),
+    emptyUnread: z.string(),
     exportCsv: z.string(),
     exportNeedsForm: z.string(),
     filterByForm: z.string(),
@@ -332,9 +334,12 @@ const customTranslationsSchema = z.object({
     positionOf: z.string(),
     previousSubmission: z.string(),
     received: z.string(),
+    show: z.string(),
+    showAll: z.string(),
+    showNotDelivered: z.string(),
+    showUnread: z.string(),
     total: z.string(),
-    unread: z.string(),
-    unreadOnly: z.string()
+    unread: z.string()
   }),
   general: z.object({ clearSelectedColor: z.string() }),
   help: z.object({
@@ -1229,7 +1234,9 @@ export const customTranslations: Record<'en' | 'sv', CustomTranslations> = {
       allForms: 'All forms',
       deletedForm: 'Deleted form',
       empty: 'Messages sent through your forms will show up here.',
+      emptyNotDelivered: 'No failed notifications',
       emptyTitle: 'No messages',
+      emptyUnread: 'No unread messages',
       exportCsv: 'Export CSV',
       exportNeedsForm: 'Pick a form to export its messages',
       filterByForm: 'Filter by form',
@@ -1247,9 +1254,12 @@ export const customTranslations: Record<'en' | 'sv', CustomTranslations> = {
       positionOf: '{{index}} of {{total}}',
       previousSubmission: 'Previous message',
       received: 'Received {{when}}',
+      show: 'Show',
+      showAll: 'All',
+      showNotDelivered: 'Not delivered',
+      showUnread: 'Unread',
       total: '{{count}} messages',
-      unread: 'Unread',
-      unreadOnly: 'Unread only'
+      unread: 'Unread'
     },
     general: {
       clearSelectedColor: 'Clear selected color'
@@ -2245,7 +2255,9 @@ Supported locales: {{locales}}`,
       allForms: 'Alla formulär',
       deletedForm: 'Borttaget formulär',
       empty: 'Meddelanden som skickas via dina formulär visas här.',
+      emptyNotDelivered: 'Inga misslyckade aviseringar',
       emptyTitle: 'Inga meddelanden',
+      emptyUnread: 'Inga olästa meddelanden',
       exportCsv: 'Exportera CSV',
       exportNeedsForm: 'Välj ett formulär för att exportera dess meddelanden',
       filterByForm: 'Filtrera på formulär',
@@ -2263,9 +2275,12 @@ Supported locales: {{locales}}`,
       positionOf: '{{index}} av {{total}}',
       previousSubmission: 'Föregående meddelande',
       received: 'Mottaget {{when}}',
+      show: 'Visa',
+      showAll: 'Alla',
+      showNotDelivered: 'Ej levererade',
+      showUnread: 'Olästa',
       total: '{{count}} meddelanden',
-      unread: 'Oläst',
-      unreadOnly: 'Endast olästa'
+      unread: 'Oläst'
     },
     general: {
       clearSelectedColor: 'Ta bort vald färg'

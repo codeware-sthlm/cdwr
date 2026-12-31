@@ -33,7 +33,10 @@ export {
   checkInviteCode,
   consumeInviteCode
 } from './lib/collections/invite-codes';
-export { countUnreadSubmissions } from './lib/collections/count-unread-submissions';
+export {
+  countUnreadSubmissions,
+  UNREAD_SUBMISSION_WHERE
+} from './lib/collections/count-unread-submissions';
 export { getCollectionCounts } from './lib/collections/get-collection-counts';
 export { getCountableSlugs } from './lib/collections/get-countable-slugs';
 

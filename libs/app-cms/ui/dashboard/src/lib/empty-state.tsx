@@ -5,7 +5,7 @@ import type { IconComponent } from './types';
 export type EmptyStateProps = {
   icon: IconComponent;
   title: string;
-  description: string;
+  description?: string;
   /** Optional call to action, e.g. an outline button. */
   children?: React.ReactNode;
 };
@@ -23,7 +23,9 @@ export function EmptyState({
         <Icon className="size-5 text-muted-foreground" aria-hidden />
       </div>
       <p className="text-sm font-medium text-foreground">{title}</p>
-      <p className="text-xs text-muted-foreground">{description}</p>
+      {description && (
+        <p className="text-xs text-muted-foreground">{description}</p>
+      )}
       {children && <div className="mt-2.5">{children}</div>}
     </div>
   );

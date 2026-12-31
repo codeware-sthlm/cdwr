@@ -7,6 +7,10 @@ import type { Env } from '@codeware/app-cms/util/env-schema';
 import type { BasePayload, TypedUser } from 'payload';
 
 import { getAppInfo } from '../../../app-info';
+import {
+  NOTIFICATION_ISSUES,
+  toNotificationIssue
+} from '../submissions/notification-issue';
 
 /** A stored certificate, as it reads back out of the database */
 type StoredCertificate = {
@@ -144,9 +148,6 @@ const usableS3Value = (value: string | undefined): string | null =>
  */
 const MAIL_DELIVERY_WINDOW_DAYS = 7;
 
-/** Notification outcomes the mail delivery widget counts as a failure */
-const FAILURE_STATUSES = ['failed', 'no-recipient'] as const;
-
 /** Minimal shape read off a `depth: 1` form-submissions query */
 type FailedSubmission = {
   id: number;
@@ -169,10 +170,9 @@ const toMailFailure = (submission: FailedSubmission): MailDeliveryFailure => ({
       : String(submission.tenant ?? ''),
   receivedAt: submission.createdAt,
   href: `/admin/collections/form-submissions/${submission.id}`,
-  // The query already scopes this to FAILURE_STATUSES; the fallback only
+  // The query already scopes this to NOTIFICATION_ISSUES; the fallback only
   // covers the type not proving that at compile time
-  reason:
-    submission.notificationStatus === 'no-recipient' ? 'no-recipient' : 'failed'
+  reason: toNotificationIssue(submission.notificationStatus) ?? 'failed'
 });
 
 /**
@@ -221,7 +221,7 @@ export const getPlatformData = async (
           // Excludes `not-configured`: a form with no notification set up
           // was never a send to begin with, and counting it would dilute
           // the denominator every quiet form otherwise inflates
-          { notificationStatus: { in: ['sent', ...FAILURE_STATUSES] } }
+          { notificationStatus: { in: ['sent', ...NOTIFICATION_ISSUES] } }
         ]
       },
       overrideAccess: false,
@@ -234,7 +234,7 @@ export const getPlatformData = async (
       where: {
         and: [
           { createdAt: { greater_than_equal: since } },
-          { notificationStatus: { in: FAILURE_STATUSES } }
+          { notificationStatus: { in: NOTIFICATION_ISSUES } }
         ]
       },
       depth: 1,

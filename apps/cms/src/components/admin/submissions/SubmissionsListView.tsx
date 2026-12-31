@@ -1,4 +1,6 @@
 import {
+  UNREAD_SUBMISSION_WHERE,
+  countDocs,
   getFormSubmissions,
   getForms,
   mapToRuntime
@@ -10,9 +12,12 @@ import React from 'react';
 
 import { getTenantWhere } from '../utils/tenant-where';
 
+import { NOTIFICATION_ISSUES } from './notification-issue';
 import { PAGE_SIZE } from './page-size';
+import { type ShowFilter, toShowFilter } from './show-filter';
 import { SubmissionsList } from './SubmissionsList.client';
 import { toSubmissionRows } from './to-submission-rows';
+import type { SubmissionCounts } from './types';
 
 /** Forms offered in the filter; a workspace with more than this needs search */
 const FORM_OPTIONS_LIMIT = 100;
@@ -30,7 +35,7 @@ function toPositiveInt(value: unknown): number | undefined {
  * shape, which leaves it with no meaningful column. This replaces it with one
  * row per submission and pushes the full, read-only detail into a sheet.
  *
- * Filters live in the URL (`?form=`, `?unread=`, `?page=`) so a filtered list
+ * Filters live in the URL (`?form=`, `?show=`, `?page=`) so a filtered list
  * is linkable — the Forms list links straight into a single form's messages.
  */
 const SubmissionsListView: React.FC<ListViewServerProps> = async ({
@@ -45,32 +50,58 @@ const SubmissionsListView: React.FC<ListViewServerProps> = async ({
   const tenantWhere = await getTenantWhere(user);
 
   const formId = toPositiveInt(searchParams?.['form']);
-  const unreadOnly = searchParams?.['unread'] === 'true';
+  const show = toShowFilter(searchParams);
   const page = toPositiveInt(searchParams?.['page']) ?? 1;
 
-  const where: Where = {
-    and: [
-      ...(tenantWhere ? [tenantWhere] : []),
-      ...(formId ? [{ form: { equals: formId } }] : []),
-      ...(unreadOnly ? [{ readAt: { exists: false } }] : [])
-    ]
+  // Tenant and selected form scope the list and the segment counts alike
+  const scope: Array<Where> = [
+    ...(tenantWhere ? [tenantWhere] : []),
+    ...(formId ? [{ form: { equals: formId } }] : [])
+  ];
+  const failedWhere: Where = {
+    notificationStatus: { in: NOTIFICATION_ISSUES }
   };
+  const showWhere: Record<ShowFilter, Array<Where>> = {
+    all: [],
+    unread: [UNREAD_SUBMISSION_WHERE],
+    failed: [failedWhere]
+  };
+
+  const where: Where = { and: [...scope, ...showWhere[show]] };
+
+  // The active segment reuses the list's own total, so only the others count
+  const countShow = (option: ShowFilter): Promise<number | null> =>
+    option === show
+      ? Promise.resolve(null)
+      : countDocs(runtime, 'form-submissions', {
+          where: { and: [...scope, ...showWhere[option]] }
+        });
 
   const localeCode = locale?.code as SupportedLocale | undefined;
 
-  const [forms, submissions] = await Promise.all([
-    getForms(runtime, {
-      where: tenantWhere,
-      limit: FORM_OPTIONS_LIMIT,
-      locale: localeCode
-    }),
-    getFormSubmissions(runtime, {
-      where,
-      limit: PAGE_SIZE,
-      page,
-      locale: localeCode
-    })
-  ]);
+  const [forms, submissions, countAll, countUnread, countFailed] =
+    await Promise.all([
+      getForms(runtime, {
+        where: tenantWhere,
+        limit: FORM_OPTIONS_LIMIT,
+        locale: localeCode
+      }),
+      getFormSubmissions(runtime, {
+        where,
+        limit: PAGE_SIZE,
+        page,
+        locale: localeCode
+      }),
+      countShow('all'),
+      countShow('unread'),
+      countShow('failed')
+    ]);
+
+  const otherCounts: SubmissionCounts = {
+    all: countAll,
+    unread: countUnread,
+    failed: countFailed
+  };
 
   const dropdownForms = forms?.docs ?? [];
   const submissionDocs = submissions?.docs ?? [];
@@ -127,7 +158,11 @@ const SubmissionsListView: React.FC<ListViewServerProps> = async ({
         id: form.id,
         title: form.title
       }))}
-      filter={{ formId: formId ?? null, unreadOnly, page }}
+      filter={{ formId: formId ?? null, show, page }}
+      counts={{
+        ...otherCounts,
+        [show]: submissions?.totalDocs ?? null
+      }}
       totalDocs={submissions?.totalDocs ?? 0}
       totalPages={submissions?.totalPages ?? 1}
       collectionLabel={getTranslation(
