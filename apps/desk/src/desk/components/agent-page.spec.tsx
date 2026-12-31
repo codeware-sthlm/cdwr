@@ -318,6 +318,25 @@ describe('AgentPage header', () => {
     expect(header(container).textContent).toContain('Queue paused · read-only');
   });
 
+  it('says what the usage gate holds, and nothing when it holds nothing', () => {
+    const none = mount(desk());
+    expect(
+      header(none.container).querySelector('[data-usage-hold]')
+    ).toBeNull();
+    none.unmount();
+    const s = desk();
+    const r = s.data.runs;
+    if (r?.job)
+      r.job = {
+        ...r.job,
+        hold: { group: 'background', text: '7-day projected 92%' }
+      };
+    const { container } = mount(s);
+    expect(header(container).textContent).toContain(
+      'Held: background, 7-day projected 92%'
+    );
+  });
+
   it('draws no buttons before the runs arrive', () => {
     const s = desk('session', null, true);
     s.data.runs = null;

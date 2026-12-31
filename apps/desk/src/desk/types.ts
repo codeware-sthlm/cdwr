@@ -122,6 +122,8 @@ export type Job = {
   items: string;
   /** The queue is paused (`cdwr agent pause`): the tick publishes and starts nothing */
   paused: boolean;
+  /** The usage hold the job line reports (`· held: background, 7-day projected 92%`); null or absent when none */
+  hold?: { group: 'all' | 'work' | 'background'; text: string } | null;
 };
 
 export type AttendedVerdict = 'running' | 'run now' | 'idle';

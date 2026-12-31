@@ -870,8 +870,25 @@ describe('parseJob', () => {
   ])('reads %s', (_name, text, expected) => {
     expect(parseJob(text)).toEqual({
       paused: false,
+      hold: null,
       ...expected
     });
+  });
+
+  it.each([
+    [
+      'background',
+      'Job: every 10 min · install current · held: background, 7-day projected 92%',
+      { group: 'background', text: '7-day projected 92%' }
+    ],
+    [
+      'everything, before a pause',
+      'Job: live · image sha-0123456 · held: all, 5-hour used 100% · paused',
+      { group: 'all', text: '5-hour used 100%' }
+    ],
+    ['nothing', 'Job: every 10 min · install current', null]
+  ])('reads a hold on %s', (_name, text, hold) => {
+    expect(parseJob(text)?.hold).toEqual(hold);
   });
 
   it.each([

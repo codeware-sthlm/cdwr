@@ -86,6 +86,11 @@ export const AgentHeader = ({
     >
       <div className="md:flex-1">
         <PrsMeter m={m} onOpen={onFlight} />
+        {m.limits.hold ? (
+          <p className="mt-1 text-xs text-muted-foreground" data-usage-hold="">
+            Held: {m.limits.hold.group}, {m.limits.hold.text}
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2 md:justify-end">
         {c && m.runs ? (
