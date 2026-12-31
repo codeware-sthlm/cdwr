@@ -226,6 +226,8 @@ The scheduler edits the comment in place and writes the outcome after `·`:
 
 An item that is neither ticked nor dropped is open, and counts as waiting on the desk: a merged ticket stays there until its list is applied, refused items too.
 
+A refused item stops the list: the items after it wait until a Retry apply on the desk or a drop. A retry resets the refused item to pending and runs the list from it again through the same path, so the item gets its own dry run and guard verdict. A list is retried at most 3 times; a second refusal stops it again.
+
 ### Kinds
 
 Each line is a kind and its arguments. The patterns are closed, and they are the security boundary. Any other kind, a wrong argument count or an argument that fails its pattern makes the whole list invalid, and nothing from it is applied.
@@ -255,7 +257,7 @@ The list is a snapshot taken when the merge is first seen: the watch stores it a
 
 - An item whose credential is missing is refused as `no <VAR> on <host>`, and a migration whose file on main no longer reads as it was merged is refused too.
 - A tick Linear did not take is tried again on the next run, never the item.
-- A refused item stops the list for good: the list is read once, at the merge, so a later edit of the comment (a deleted outcome, an item struck through) changes nothing the scheduler does, and what is left is Håkan's.
+- A refused item stops the list until a Retry apply on the desk (at most 3 times): the list is read once, at the merge, so a later edit of the comment (a deleted outcome, an item struck through) changes nothing the scheduler does, and what is left is Håkan's. Fix the cause, then Retry apply on the desk, or do it by hand and drop the item on the ticket's PR-ready comment.
 - While a list is open, the merge notice names it in place of the plain hand-off notice.
 
 Before posting the comment, the session runs `cdwr agent apply-list check --body <file>`, which validates the block by the same rules and says which line is wrong.
