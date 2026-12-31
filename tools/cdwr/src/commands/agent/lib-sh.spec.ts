@@ -1502,6 +1502,30 @@ describe('usage_hold', () => {
     expect(hold('review')).toContain('new=true st=0');
   });
 
+  it('records nothing with -q, so the next launcher still notes the change', () => {
+    windows(92);
+    const quiet = spawnSync(
+      'zsh',
+      ['-c', `source "${LIB}"\nusage_hold -q review; print -r -- "st=$?"`],
+      { encoding: 'utf8', env: { ...process.env, AGENT_QUEUE_HOME: dir } }
+    ).stdout;
+    expect(quiet).toBe('background held: 7-day projected 92%\nst=0\n');
+    expect(hold('review')).toContain('new=true st=0');
+  });
+
+  it('notes a drifting figure once, and a hold of everything again after a narrower one', () => {
+    windows(92);
+    expect(hold('review')).toContain('new=true');
+    windows(93);
+    expect(hold('review')).toContain('new=false');
+    writeFileSync(join(dir, 'usage-hold'), 'all\theld: -hour used %\n');
+    windows(97);
+    expect(hold('implement')).toBe(
+      'work held: 7-day projected 97%\nnew=true st=0\n'
+    );
+    expect(readFileSync(join(dir, 'usage-hold'), 'utf8')).not.toContain('all');
+  });
+
   it('reads the desk thresholds', () => {
     windows(70);
     writeFileSync(join(dir, 'plan-hold.json'), '{"background":60,"work":65}\n');

@@ -115,6 +115,22 @@ describe('parseRemoteStatus', () => {
     expect(parseRemoteStatus(old)).toMatchObject({ kind: 'report' });
   });
 
+  it('reads the usage line, which an older image omits', () => {
+    const usage = (result: object) =>
+      parseRemoteStatus(JSON.stringify({ ok: true, result }));
+    expect(
+      usage({ ...report, usage: 'background, 7-day projected 92%' })
+    ).toMatchObject({
+      kind: 'report',
+      report: { usage: 'background, 7-day projected 92%' }
+    });
+    expect(usage({ ...report, usage: 'ok' })).toMatchObject({
+      kind: 'report',
+      report: { usage: 'ok' }
+    });
+    expect(usage(report)).toMatchObject({ kind: 'report' });
+  });
+
   it('reads a limited outcome and the hold, which an older image omits', () => {
     const implement = {
       limitedUntil: 1_800_000_000,

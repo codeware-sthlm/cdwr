@@ -864,6 +864,60 @@ describe('run.sh', () => {
 // Linear closes a ticket as Done, Canceled or Duplicate: a state filter that names canceled must
 // name duplicate too. The shell queries' one check; watch.jq has `closed_types`, the desk
 // `CLOSED_STATES`.
+describe('the usage hold on the job line and --check', () => {
+  const LIB = fileURLToPath(
+    new URL('../../../agent-queue/lib.sh', import.meta.url)
+  );
+  const peek = (windows: unknown) => {
+    const dir = mkdtempSync(join(tmpdir(), 'usage-peek-'));
+    if (windows !== null)
+      writeFileSync(join(dir, 'plan-windows.json'), JSON.stringify(windows));
+    const out = spawnSync(
+      'zsh',
+      ['-c', `HOME_DIR='${dir}'; source '${LIB}'; usage_peek`],
+      { encoding: 'utf8' }
+    );
+    const state = existsSync(join(dir, 'usage-hold'));
+    rmSync(dir, { recursive: true, force: true });
+    return { out: out.stdout.trim(), state };
+  };
+  const at = (minutesAgo: number) =>
+    new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  const windows = (five: number, seven: number, projected = seven) => ({
+    five_hour: { start: at(60), sampledAt: at(0), used: five, projected: five },
+    seven_day: {
+      start: at(2 * 24 * 60),
+      sampledAt: at(0),
+      used: seven,
+      projected
+    }
+  });
+
+  it('names the background group and its figure', () => {
+    expect(peek(windows(10, 50, 92)).out).toBe(
+      'background, 7-day projected 92%'
+    );
+  });
+
+  it('names everything when a window is used up', () => {
+    expect(peek(windows(10, 100)).out).toBe('all, 7-day used 100%');
+  });
+
+  it('says nothing when nothing is held, and never writes the hold file', () => {
+    const r = peek(windows(10, 50, 40));
+    expect(r.out).toBe('');
+    expect(r.state).toBe(false);
+    expect(peek(windows(10, 50, 92)).state).toBe(false);
+  });
+
+  it('puts the held segment before the pause on the job line, and prints usage in --check', () => {
+    const job = SCRIPT.slice(SCRIPT.indexOf('queue_job_line() {'));
+    expect(job.indexOf('held: $held')).toBeGreaterThan(0);
+    expect(job.indexOf('held: $held')).toBeLessThan(job.indexOf('" · paused"'));
+    expect(SCRIPT.match(/print -r -- "usage: \$\(usage_peek/g)).toHaveLength(2);
+  });
+});
+
 describe('Linear state type filters', () => {
   const QUEUE_DIR = fileURLToPath(
     new URL('../../../agent-queue', import.meta.url)

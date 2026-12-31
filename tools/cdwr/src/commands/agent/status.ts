@@ -265,6 +265,9 @@ export default defineCommand({
             report.suggest.text
           )
         : row('warn', 'suggest', 'unknown; no verdict from the script'),
+      ...(report.usage === undefined
+        ? []
+        : [row(report.usage === 'ok' ? true : 'warn', 'usage', report.usage)]),
       // Absent from a container on an older image: no row rather than a warning
       ...(report.devlog === undefined
         ? []
@@ -482,6 +485,7 @@ async function localReport(ctx: Context): Promise<RemoteReport> {
           checked?.linear === undefined ? null : parseLinear(checked.linear),
         suggest:
           checked?.suggest === undefined ? null : parseSuggest(checked.suggest),
+        ...(checked?.usage === undefined ? {} : { usage: checked.usage }),
         // Absent, not null, when the script has no devlog line: an older image shows no row
         ...(checked?.devlog === undefined
           ? {}
