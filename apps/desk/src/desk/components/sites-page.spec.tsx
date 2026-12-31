@@ -394,6 +394,7 @@ describe('SitesPage problems and Sentry tickets', () => {
     tenant: null,
     sentryUrl: null,
     agent: null,
+    snoozed: false,
     todo: ''
   };
   const fresh = (): DeskState => {

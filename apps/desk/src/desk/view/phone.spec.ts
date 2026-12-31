@@ -1175,6 +1175,7 @@ describe('phonePlatform: the platform page', () => {
     tenant: tenantKey,
     sentryUrl: null,
     agent: null,
+    snoozed: false,
     todo: ''
   });
 
@@ -1392,6 +1393,7 @@ describe('phoneTenantSheet', () => {
     tenant: 'acme',
     sentryUrl: null,
     agent: null,
+    snoozed: false,
     todo: ''
   });
 

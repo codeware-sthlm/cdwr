@@ -181,6 +181,7 @@ describe('SitePane', () => {
       tenant: null,
       sentryUrl: null,
       agent: null,
+      snoozed: false,
       todo: ''
     };
     const section = (c: HTMLElement) =>

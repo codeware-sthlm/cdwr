@@ -21,6 +21,7 @@ const issue: SentryRow = {
   tenant: 'acme',
   sentryUrl: null,
   agent: null,
+  snoozed: false,
   todo: ''
 };
 
