@@ -1,5 +1,8 @@
-# The crossings between the queue's user and the sessions' user, and nothing else: the launcher
-# and the stop one way, the git credential helper and the devlog's cms commands the other. Checked
+# The crossings between the queue's user and the sessions' user, and nothing else: the launcher,
+# the stop and the worktree prune one way, the git credential helper and the devlog's cms commands
+# the other. The prune crosses with a reset environment and nothing kept: it fixes its own paths
+# and fetches its token through the credential helper. Like the launcher, it runs code the agent
+# owns as session, so it gives neither side more than the launcher does. Checked
 # with visudo when the image builds. The launcher gets a reset environment plus what the session
 # is meant to have: the OAuth token, the GitHub token and identity, the queue's non-secret settings
 # and the listener's publishable Supabase keys. No Linear, Infisical, service or Slack secret
@@ -12,5 +15,7 @@ Defaults!/opt/agent-host/session-launch.sh env_keep += "AGENT_QUEUE_LINEAR_PROXY
 Defaults!/opt/agent-host/session-launch.sh env_keep += "AGENT_SUPABASE_URL AGENT_SUPABASE_ANON_KEY"
 agent ALL=(session) NOPASSWD: /opt/agent-host/session-launch.sh
 agent ALL=(session) NOPASSWD: /opt/agent-host/session-stop.sh
+Defaults!/opt/agent-host/worktree-prune.sh env_reset
+agent ALL=(session) NOPASSWD: /opt/agent-host/worktree-prune.sh
 session ALL=(agent) NOPASSWD: /opt/agent-host/git-credential-app.sh
 session ALL=(agent) NOPASSWD: /opt/agent-host/devlog-cms.sh

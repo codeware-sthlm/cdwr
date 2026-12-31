@@ -120,6 +120,7 @@ COPY --chmod=755 tools/cdwr/agent-queue/run.sh \
 COPY --chmod=755 apps/agent-host/secrets.sh apps/agent-host/entrypoint.sh apps/agent-host/git-credential-app.sh \
   apps/agent-host/with-gh-token.sh \
   apps/agent-host/session-launch.sh apps/agent-host/session-stop.sh apps/agent-host/devlog-cms.sh \
+  apps/agent-host/worktree-prune.sh \
   apps/agent-host/linear-mcp-proxy.mjs /opt/agent-host/
 COPY --chmod=440 apps/agent-host/sudoers /etc/sudoers.d/agent-host
 RUN visudo -cf /etc/sudoers.d/agent-host
