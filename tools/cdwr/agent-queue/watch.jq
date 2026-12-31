@@ -2041,8 +2041,11 @@ def ticket_gaps($now; $watch):
       then gap($t; "self-merge-deploy";
                (($w.deploy.failed // []) | map(.name)) as $f
                | (($w.deploy.pending // []) | map(.name)) as $p
-               | (($w.deploy.pending // [])[0] // {}) as $p0
-               | (if $w.deploy.state == "unknown" and ($p0.by // null) != null then "\($t) merged on its own and its \($p0.name) run failed, superseded by \($p0.by), still running"
+               # A failed image build whose superseding run still goes (`by`), with nothing else
+               # failed: wait for that run
+               | ([ ($w.deploy.pending // [])[] | select(.by != null) ]) as $sup
+               | ($w.deploy.state != "skipped" and ($sup | length) > 0 and ($f - ($sup | map(.name)) | length) == 0) as $wait
+               | (if $wait then "\($t) merged on its own and its \($sup | map(.name) | join(", ")) \(if ($sup | length) > 1 then "runs" else "run" end) failed, superseded by \($sup | map(.by) | unique | join(", ")), still running"
                   elif $w.deploy.state == "failure" and ($f | length) > 0 then "\($t) merged on its own and its \($f | join(", ")) \(if ($f | length) > 1 then "runs" else "run" end) failed"
                   elif $w.deploy.state == "unknown" and ($p | length) > 0 then "\($t) merged on its own and its \($p | join(", ")) \(if ($p | length) > 1 then "runs" else "run" end) never settled"
                   else "\($t) merged on its own and its production deploy \({ failure: "failed", skipped: "was skipped by the deploy guard", unknown: "never settled" }[$w.deploy.state])" end);
@@ -2050,9 +2053,10 @@ def ticket_gaps($now; $watch):
                | ((if $w.deploy.state == "failure" then ($w.deploy.failed // [])[0]
                    elif $w.deploy.state == "unknown" then ($w.deploy.pending // [])[0]
                    else null end)) as $first
-               | if $first != null and ($first.by // null) != null then
-                   "Wait for the \($first.name) run" + (if $first.url != null then " (\($first.url))" else "" end)
-                   + " on \($first.by), which contains \($sha): the hold clears once it is green. If it fails, fix it, then clear agent:review from \($t)"
+               | ([ ($w.deploy.pending // [])[] | select(.by != null) ]) as $sup
+               | if $w.deploy.state != "skipped" and ($sup | length) > 0 and ((($w.deploy.failed // []) | map(.name)) - ($sup | map(.name)) | length) == 0 then
+                   "Wait for the \($sup[0].name) run" + (if $sup[0].url != null then " (\($sup[0].url))" else "" end)
+                   + " on \($sup[0].by), which contains \($sha), to go green. If it fails, fix it, then clear agent:review from \($t)"
                  elif $first != null and $first.name != "Fly Deployment" then
                    "Check the \($first.name) run" + (if $first.url != null then " (\($first.url))" else "" end)
                    + " for \($sha): " + (if $w.deploy.state == "failure" then "fix it and re-run it" else "re-run or cancel it" end)

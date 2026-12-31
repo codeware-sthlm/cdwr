@@ -13158,8 +13158,47 @@ describe('deploy after a self-merge', () => {
         'COD-1 merged on its own and its Desk image run failed, superseded by beef456, still running'
       );
       expect(g.fix).toBe(
-        'Wait for the Desk image run (https://x/runs/later) on beef456, which contains abcdef0: the hold clears once it is green. If it fails, fix it, then clear agent:review from COD-1'
+        'Wait for the Desk image run (https://x/runs/later) on beef456, which contains abcdef0, to go green. If it fails, fix it, then clear agent:review from COD-1'
       );
+    });
+
+    it('says to wait for a failure a recheck found superseded, wherever its entry sorts', () => {
+      const later = {
+        name: 'Desk image',
+        url: 'https://x/runs/later',
+        by: 'beef456'
+      };
+      const g = gaps({
+        deploy: {
+          state: 'failure',
+          failed: [ref('Desk image', 'https://x/runs/desk')],
+          pending: [ref('Agent host image', 'https://x/runs/host'), later]
+        }
+      })[0];
+      expect(g.what).toBe(
+        'COD-1 merged on its own and its Desk image run failed, superseded by beef456, still running'
+      );
+      expect(g.fix).toContain(
+        'Wait for the Desk image run (https://x/runs/later)'
+      );
+    });
+
+    it('keeps the failure text while something else failed beside the superseded run', () => {
+      const g = gaps({
+        deploy: {
+          state: 'failure',
+          run: 'https://x/runs/fly',
+          failed: [
+            ref('Fly Deployment', 'https://x/runs/fly'),
+            ref('Desk image', 'https://x/runs/desk')
+          ],
+          pending: [
+            { name: 'Desk image', url: 'https://x/runs/later', by: 'beef456' }
+          ]
+        }
+      })[0];
+      expect(g.what).toContain('Fly Deployment, Desk image runs failed');
+      expect(g.fix).toContain('redeploy or revert');
     });
 
     it('keeps the deploy wording for a skipped deploy and an unknown one with nothing pending', () => {

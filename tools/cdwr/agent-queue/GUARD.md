@@ -71,10 +71,16 @@ A recheck that doesn't read `success` also lists the successful `fly-deployment.
 - The later run is judged by its Fly Deployment alone, not its own image builds.
 - When the merge commit's own deploy run succeeded and only an image build failed, no later deploy clears the hold, since none redeploys its apps.
 
-A failed image build is superseded instead once a later push run of the same workflow on main, on a commit that contains the merge commit, finished green (`later_builds` in `deploy-watch.sh`, `builds_state` in `watch.jq`): that image holds this code too, and re-running the failed run would only rebuild the old commit. Every read of a deploy whose image build failed looks, first read and recheck alike. The run moves to `deploy.superseded` with `by` naming the later commit, and with the merge commit's own deploy green the deploy reads `success`, so the hold clears as above. A later run still going turns the failure `pending` (`unknown` after 3 hours) with `by` set, and the audit gap says to wait for it. A list that can't be read, more than 100 runs since the merge, or a commit it can't tell about leaves the failure standing. A failed Fly Deployment is never superseded this way: a production deploy failure holds until a person looks.
-
 - A recovered deploy gets no health or Sentry follow-up: the later commit's own merge has that.
 - A manual `workflow_dispatch` never counts, since the runs list doesn't say whether it deployed production or every app, so after a redeploy Håkan still clears the label.
+
+A failed image build is superseded instead once a later push run of the same workflow on main, on a commit that contains the merge commit, finished green (`later_builds` in `deploy-watch.sh`, `builds_state` in `watch.jq`): that image holds this code too, and re-running the failed run would only rebuild the old commit.
+
+- It is looked up on every read of a deploy whose image build failed and whose own Fly Deployment run finished, first read and recheck alike.
+- The run moves to `deploy.superseded` with `by` naming the later commit. With the merge commit's own deploy green the deploy reads `success`, so the hold clears as above, and the deploy keeps its health and Sentry follow-up: its own deploy is the one that ran.
+- A later run still going turns the failure `pending` (`unknown` after 3 hours) with `by` set. A recheck keeps the stored state and takes that pending list, and the audit gap says to wait for the run.
+- A list that can't be read or more than 100 runs since the merge leave the failure standing. A run on a commit it can't tell about is passed over.
+- A failed Fly Deployment is never superseded this way: a production deploy failure holds until a person looks.
 
 The deploy job stops after 30 minutes (`timeout-minutes`), so a hung flyctl reads as `failure` instead of running into GitHub's 6-hour limit, and the built images stay 7 days, so a failed-only re-run in that week still finds them.
 
