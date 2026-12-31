@@ -616,6 +616,8 @@ export const App = () => {
               </h1>
               <SentryPage
                 m={m}
+                state={state}
+                now={now.getTime()}
                 selected={sentryTicket}
                 onSelect={selectSentryTicket}
                 pane={ticketPane(sentryTicket)}

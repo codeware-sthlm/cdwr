@@ -10,7 +10,8 @@ import {
   openExternal,
   openTicket,
   restoreGap,
-  sendIdea
+  sendIdea,
+  sendSentryDismiss
 } from './actions';
 import type { Press } from './view/needs-buttons';
 
@@ -29,6 +30,12 @@ export const press = (p: Press): void => {
     case 'snooze':
       clickSnooze(p.ticket, p.snooze);
       return;
+    case 'sentry-snooze':
+      clickSnooze(p.ticket, {
+        kind: 'sentry',
+        eventAt: new Date().toISOString()
+      });
+      return;
     case 'wake':
       clickSnooze(p.ticket, null);
       return;
@@ -46,6 +53,9 @@ export const press = (p: Press): void => {
       return;
     case 'idea-decline':
       sendIdea(p.ticket, { kind: 'idea-decline', word: p.word });
+      return;
+    case 'sentry-dismiss':
+      sendSentryDismiss(p.ticket, p.reason);
       return;
     case 'url':
       openExternal(p.url);

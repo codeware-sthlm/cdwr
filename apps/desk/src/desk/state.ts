@@ -910,6 +910,10 @@ export type ControlsUi = {
   ideaSending: Set<string>;
   /** Idea ticket -> why its last Yes or No failed or was refused, shown until it is used again */
   ideaNotes: Map<string, string>;
+  /** Sentry tickets whose Dismiss request is in flight */
+  sentrySending: Set<string>;
+  /** Sentry ticket -> why its last Dismiss failed or was refused, shown until it is used again */
+  sentryNotes: Map<string, string>;
   /** Keys (`ready COD-n`, `later COD-n`, `pile COD-n`, `batch`) whose Not ready deck request is in flight */
   deckSending: Set<string>;
   /** Deck key -> why its last request failed or was refused, shown until it is used again */
@@ -1126,6 +1130,8 @@ export const emptyControls = (target: ControlsUi['target']): ControlsUi => ({
   triageNotes: new Map(),
   ideaSending: new Set(),
   ideaNotes: new Map(),
+  sentrySending: new Set(),
+  sentryNotes: new Map(),
   deckSending: new Set(),
   deckNotes: new Map(),
   guardSending: new Set(),

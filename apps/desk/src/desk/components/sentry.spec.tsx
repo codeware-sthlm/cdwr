@@ -22,6 +22,8 @@ const mount = (
   const { container } = render(
     <SentryPage
       m={model(s, NOW)}
+      state={s}
+      now={NOW.getTime()}
       selected={selected}
       onSelect={onSelect}
       pane={pane ? <aside aria-label="Pane">pane</aside> : null}
@@ -260,10 +262,13 @@ describe('SentryPage', () => {
   });
 
   it('keeps Noise open when the pane of its selected ticket closes', () => {
-    const m = model(desk(['COD-1', sentryReport({ verdict: 'noise' })]), NOW);
+    const s = desk(['COD-1', sentryReport({ verdict: 'noise' })]);
+    const m = model(s, NOW);
     const page = (selected: string | null) => (
       <SentryPage
         m={m}
+        state={s}
+        now={NOW.getTime()}
         selected={selected}
         onSelect={vi.fn()}
         pane={selected ? <aside aria-label="Pane">pane</aside> : null}
@@ -336,6 +341,200 @@ describe('SentryPage', () => {
     fireEvent.keyDown(card, { key: 'Enter' });
     fireEvent.keyDown(card, { key: ' ' });
     expect(onSelect.mock.calls).toEqual([['COD-1'], ['COD-1'], ['COD-1']]);
+  });
+
+  describe('decisions', () => {
+    /** A desk with the controls on, which `filled` gives the runs for */
+    const live = (...read: [string, ReturnType<typeof sentryReport>][]) => {
+      const s = desk(...read);
+      s.data.runs = filled().data.runs;
+      s.controls.target = {
+        supabaseUrl: 'https://x.supabase.co',
+        controlToken: 't'
+      };
+      return s;
+    };
+
+    const labels = (el: Element | null) =>
+      [...(el?.querySelectorAll('.decisions button') ?? [])].map(
+        (b) => b.textContent
+      );
+
+    const button = (container: HTMLElement, id: string, cls: string) =>
+      container.querySelector(
+        `#sentry-row-${id} button.${cls}`
+      ) as HTMLButtonElement;
+
+    it('puts Fix, Snooze and Dismiss on a bug and Dismiss alone on the rest', () => {
+      const { container } = mount(
+        live(
+          ['COD-1', sentryReport()],
+          ['COD-2', sentryReport({ verdict: 'transient' })],
+          ['COD-3', sentryReport({ verdict: 'noise' })]
+        ),
+        'COD-3',
+        true
+      );
+      expect(labels(container.querySelector('#sentry-row-COD-1'))).toEqual([
+        'Fix',
+        'Snooze',
+        'Dismiss'
+      ]);
+      expect(labels(container.querySelector('#sentry-row-COD-2'))).toEqual([
+        'Dismiss'
+      ]);
+      expect(labels(container.querySelector('#sentry-row-COD-3'))).toEqual([
+        'Dismiss'
+      ]);
+      expect(container.querySelectorAll('button.ask')).toHaveLength(3);
+    });
+
+    it('shows no decision buttons without desk controls', () => {
+      const { container } = mount(desk(['COD-1', sentryReport()]));
+      expect(container.querySelector('.decisions')).toBeNull();
+      expect(container.querySelector('button.ask')).not.toBeNull();
+    });
+
+    it('shows queued, or the agent state, in place of the buttons', () => {
+      const s = live(['COD-1', sentryReport()], ['COD-2', sentryReport()]);
+      s.data.buckets.set('unstarted', [
+        sentryIssue('COD-1', 'CMS-1', { labels: ['sentry', 'agent:ready'] }),
+        sentryIssue('COD-2', 'CMS-2', { labels: ['sentry', 'agent:working'] })
+      ]);
+      const { container } = mount(s);
+      expect(
+        container.querySelector('#sentry-row-COD-1 .queued')?.textContent
+      ).toBe('queued');
+      expect(
+        container.querySelector('#sentry-row-COD-2 .queued')?.textContent
+      ).toBe('working');
+      expect(container.querySelector('.decisions')).toBeNull();
+    });
+
+    it('presses a Fix as a label, and reads Confirm fix once asked', () => {
+      const s = live(['COD-1', sentryReport()]);
+      const { container, onPress, onSelect } = mount(s);
+      fireEvent.click(button(container, 'COD-1', 'fix'));
+      expect(onPress).toHaveBeenCalledWith({ kind: 'label', ticket: 'COD-1' });
+      expect(onSelect).not.toHaveBeenCalled();
+      cleanup();
+      s.controls.labelConfirm.set('COD-1', NOW.getTime());
+      expect(button(mount(s).container, 'COD-1', 'fix').textContent).toBe(
+        'Confirm fix'
+      );
+    });
+
+    it('presses a Snooze as a sentry snooze', () => {
+      const { container, onPress } = mount(live(['COD-1', sentryReport()]));
+      fireEvent.click(button(container, 'COD-1', 'snooze'));
+      expect(onPress).toHaveBeenCalledWith({
+        kind: 'sentry-snooze',
+        ticket: 'COD-1'
+      });
+    });
+
+    it('opens the reasons on Dismiss, and a reason presses the dismissal', () => {
+      const { container, onPress } = mount(live(['COD-1', sentryReport()]));
+      expect(container.querySelector('.reasons')).toBeNull();
+      fireEvent.click(button(container, 'COD-1', 'dismiss'));
+      const reasons = container.querySelector('.reasons') as HTMLElement;
+      expect(
+        [...reasons.querySelectorAll('button')].map((b) => b.textContent)
+      ).toEqual(['expected', "won't fix", 'not a bug']);
+      fireEvent.click(reasons.querySelectorAll('button')[1]);
+      expect(onPress).toHaveBeenCalledWith({
+        kind: 'sentry-dismiss',
+        ticket: 'COD-1',
+        reason: "won't fix"
+      });
+      expect(container.querySelector('.reasons')).toBeNull();
+    });
+
+    it('folds a snoozed bug away, opens it on a click and offers Wake', () => {
+      const s = live(['COD-1', sentryReport()], ['COD-2', sentryReport()]);
+      s.data.snoozes = [
+        {
+          ticket: 'COD-2',
+          kind: 'sentry',
+          event_at: NOW.toISOString(),
+          at: NOW.toISOString(),
+          actor: 'desk'
+        }
+      ];
+      const { container, onPress } = mount(s);
+      const bug = column(container, 'bug');
+      expect(cards(bug)).toEqual(['sentry-row-COD-1']);
+      expect(count(bug)).toBe('1');
+      const fold = bug.querySelector('.snoozed-fold') as HTMLElement;
+      expect(fold.textContent).toBe('1 snoozed until it recurs');
+      fireEvent.click(fold);
+      expect(cards(bug)).toEqual(['sentry-row-COD-1', 'sentry-row-COD-2']);
+      expect(labels(container.querySelector('#sentry-row-COD-2'))).toEqual([
+        'Wake'
+      ]);
+      fireEvent.click(button(container, 'COD-2', 'wake'));
+      expect(onPress).toHaveBeenCalledWith({ kind: 'wake', ticket: 'COD-2' });
+    });
+
+    const snooze = (ticket: string) => ({
+      ticket,
+      kind: 'sentry',
+      event_at: NOW.toISOString(),
+      at: NOW.toISOString(),
+      actor: 'desk'
+    });
+
+    it('keeps the snoozed fold open when the pane of its selected ticket closes', () => {
+      const s = live(['COD-1', sentryReport()], ['COD-2', sentryReport()]);
+      s.data.snoozes = [snooze('COD-2')];
+      const m = model(s, NOW);
+      const page = (selected: string | null) => (
+        <SentryPage
+          m={m}
+          state={s}
+          now={NOW.getTime()}
+          selected={selected}
+          onSelect={vi.fn()}
+          pane={selected ? <aside aria-label="Pane">pane</aside> : null}
+          threads={[]}
+          onPress={vi.fn()}
+        />
+      );
+      const { container, rerender } = render(page(null));
+      expect(cards(column(container, 'bug'))).toEqual(['sentry-row-COD-1']);
+      rerender(page('COD-2'));
+      expect(cards(column(container, 'bug'))).toEqual([
+        'sentry-row-COD-1',
+        'sentry-row-COD-2'
+      ]);
+      rerender(page(null));
+      expect(cards(column(container, 'bug'))).toEqual([
+        'sentry-row-COD-1',
+        'sentry-row-COD-2'
+      ]);
+    });
+
+    it('opens the snoozed fold of one column only', () => {
+      const s = live(
+        ['COD-1', sentryReport()],
+        ['COD-2', sentryReport()],
+        ['COD-3', sentryReport({ verdict: 'transient' })],
+        ['COD-4', sentryReport({ verdict: 'transient' })]
+      );
+      s.data.snoozes = [snooze('COD-2'), snooze('COD-4')];
+      const { container } = mount(s);
+      const fold = (name: 'bug' | 'transient') =>
+        column(container, name).querySelector('.snoozed-fold') as HTMLElement;
+      fireEvent.click(fold('bug'));
+      expect(cards(column(container, 'bug'))).toEqual([
+        'sentry-row-COD-1',
+        'sentry-row-COD-2'
+      ]);
+      expect(cards(column(container, 'transient'))).toEqual([
+        'sentry-row-COD-3'
+      ]);
+      expect(fold('transient').getAttribute('aria-expanded')).toBe('false');
+    });
   });
 
   it('marks the selected card and draws the pane beside the board', () => {

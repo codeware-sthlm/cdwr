@@ -16,6 +16,7 @@ import { isTicketId } from './ids';
 import { type Loop, handoffLines, stoppedGaps } from './loops';
 import type { NeedsAction, NeedsRow } from './overview';
 import type { DiscardWord } from './reel';
+import type { SentryReason } from './sentry';
 import {
   awaitsWatch,
   copilotView,
@@ -26,7 +27,7 @@ import {
 
 // What a Needs you row's button and menu say and do, from the wait rows. Pure.
 
-/** What a press does: send the PR's merge, rerun or Copilot request, snooze, wake or label the ticket, accept or decline an idea, open a URL in a new tab, open the ticket's pane, start a chat thread with `text` waiting in the box, or open a chat thread, tick a hand-off line or drop an apply line */
+/** What a press does: send the PR's merge, rerun or Copilot request, snooze, wake or label the ticket, snooze a Sentry card until it recurs, accept or decline an idea, dismiss a Sentry ticket, open a URL in a new tab, open the ticket's pane, start a chat thread with `text` waiting in the box, or open a chat thread, tick a hand-off line or drop an apply line */
 export type Press =
   | { kind: 'merge'; ticket: string; host: string; pr: number }
   | { kind: 'copilot'; ticket: string; host: string; pr: number }
@@ -36,12 +37,14 @@ export type Press =
       ticket: string;
       snooze: { kind: string; eventAt: string | null };
     }
+  | { kind: 'sentry-snooze'; ticket: string }
   | { kind: 'wake'; ticket: string }
   | { kind: 'gap-dismiss'; gap: string; note: string }
   | { kind: 'gap-restore'; gap: string }
   | { kind: 'label'; ticket: string }
   | { kind: 'idea-accept'; ticket: string }
   | { kind: 'idea-decline'; ticket: string; word: DiscardWord }
+  | { kind: 'sentry-dismiss'; ticket: string; reason: SentryReason }
   | { kind: 'url'; url: string }
   | { kind: 'ticket'; ticket: string }
   | { kind: 'ask'; text: string }
