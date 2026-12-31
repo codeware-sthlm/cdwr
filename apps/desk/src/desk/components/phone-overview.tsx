@@ -266,13 +266,13 @@ export const PhoneOverview = ({
                                 />
                               ) : null}
                             </div>
-                            {button.note ? (
+                            {(button.note ?? secondary?.note) ? (
                               <p
                                 role="alert"
                                 className="mt-1 text-xs text-bad-text"
                                 data-note
                               >
-                                {button.note}
+                                {button.note ?? secondary?.note}
                               </p>
                             ) : null}
                           </div>
