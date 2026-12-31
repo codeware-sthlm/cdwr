@@ -382,6 +382,23 @@ describe('triage.sh triage session', () => {
           ).toBe('due CMS-1B');
         });
 
+        it('is held after a dismissed verdict, until it is 8 days old', () => {
+          for (const reason of ['regressed', 'escalating']) {
+            expect(
+              gate({
+                ...seen(reason, iso(5)),
+                'sentry-triage.json': triaged('dismissed', 1)
+              })
+            ).toBe('none new');
+          }
+          expect(
+            gate({
+              ...seen('regressed', iso(5)),
+              'sentry-triage.json': triaged('dismissed', 8.5)
+            })
+          ).toBe('due CMS-1B');
+        });
+
         it('is held when a resolved verdict is itself a re-triage', () => {
           const back = (ageDays: number) =>
             JSON.stringify({
@@ -1039,6 +1056,20 @@ describe('triage.sh triage session', () => {
         status: 'resolved',
         ticket: 'COD-9',
         back: true
+      });
+    });
+
+    it('stores a dismissed line as a final verdict with its ticket', () => {
+      triage(
+        JSON.stringify({ result: 'TRIAGED CMS-2 dismissed COD-9' }),
+        'ok',
+        {},
+        '',
+        { ids: 'CMS-2' }
+      );
+      expect(state()['CMS-2']).toMatchObject({
+        verdict: 'dismissed',
+        ticket: 'COD-9'
       });
     });
 
