@@ -11,6 +11,10 @@ import type {
 } from '@codeware/app-cms/util/i18n';
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import {
+  ButtonGroup,
+  ButtonGroupText
+} from '@codeware/shared/ui/shadcn/components/button-group';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -42,6 +46,7 @@ import {
   notificationIssueLabel,
   notificationIssueMessage
 } from './notification-issue';
+import { type StepDirection, stepSubmission } from './submission-step';
 import type { SubmissionFormOption, SubmissionListItem } from './types';
 
 type Props = {
@@ -96,14 +101,19 @@ export const SubmissionsList: React.FC<Props> = ({
   const [isPending, startTransition] = useTransition();
 
   const [openId, setOpenId] = useState<number | null>(null);
+  // The page's rows as they were when the sheet opened. Marking a row read
+  // refreshes `rows`, and with "Unread only" on the open row drops out of
+  // them — the sheet reads and steps from this copy so it stays open.
+  const [sheetRows, setSheetRows] = useState<Array<SubmissionListItem>>([]);
   // Rows already marked read in this session, so the marker clears without
   // waiting for the server round trip and refresh
   const [readIds, setReadIds] = useState<ReadonlySet<number>>(new Set());
 
   const openRow = useMemo(
-    () => rows.find((row) => row.id === openId) ?? null,
-    [rows, openId]
+    () => sheetRows.find((row) => row.id === openId) ?? null,
+    [sheetRows, openId]
   );
+  const openIndex = openRow ? sheetRows.indexOf(openRow) : -1;
 
   const isRead = useCallback(
     (row: SubmissionListItem) => row.read || readIds.has(row.id),
@@ -169,6 +179,17 @@ export const SubmissionsList: React.FC<Props> = ({
       }
     },
     [isRead, markRead]
+  );
+
+  /** Show the row before or after the open one; a no-op at the page's ends */
+  const step = useCallback(
+    (direction: StepDirection) => {
+      const row = stepSubmission(sheetRows, openId, direction);
+      if (row) {
+        openSubmission(row);
+      }
+    },
+    [openId, openSubmission, sheetRows]
   );
 
   return (
@@ -305,7 +326,10 @@ export const SubmissionsList: React.FC<Props> = ({
                         ? notificationIssueLabel(t, row.notificationIssue)
                         : undefined
                     }
-                    onClick={() => openSubmission(row)}
+                    onClick={() => {
+                      setSheetRows(rows);
+                      openSubmission(row);
+                    }}
                   />
                 </li>
               ))}
@@ -356,6 +380,36 @@ export const SubmissionsList: React.FC<Props> = ({
               {openRow && (
                 <>
                   <SheetHeader>
+                    {/* Steps through the page's rows only; the sheet never
+                        turns the page, so the ends disable the buttons */}
+                    <ButtonGroup className="mb-2">
+                      <Button
+                        variant="outline"
+                        size="icon-sm"
+                        disabled={openIndex <= 0}
+                        aria-label={t('formSubmissions:previousSubmission')}
+                        title={`${t('formSubmissions:previousSubmission')} (K)`}
+                        onClick={() => step('previous')}
+                      >
+                        <ChevronLeftIcon className="size-4" />
+                      </Button>
+                      <ButtonGroupText className="bg-transparent font-normal text-muted-foreground">
+                        {t('formSubmissions:positionOf', {
+                          index: String(openIndex + 1),
+                          total: String(sheetRows.length)
+                        })}
+                      </ButtonGroupText>
+                      <Button
+                        variant="outline"
+                        size="icon-sm"
+                        disabled={openIndex >= sheetRows.length - 1}
+                        aria-label={t('formSubmissions:nextSubmission')}
+                        title={`${t('formSubmissions:nextSubmission')} (J)`}
+                        onClick={() => step('next')}
+                      >
+                        <ChevronRightIcon className="size-4" />
+                      </Button>
+                    </ButtonGroup>
                     <SheetTitle>
                       {openRow.formTitle ?? t('formSubmissions:deletedForm')}
                     </SheetTitle>
