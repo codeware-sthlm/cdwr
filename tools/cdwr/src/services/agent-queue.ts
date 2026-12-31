@@ -7,7 +7,6 @@ import { CliError } from '../cli/errors';
 import { cdwrHome } from '../cli/prefs';
 import { ENV_FILE } from '../cli/workspace';
 import {
-  type CapSource,
   HOST_ENV,
   type JobState,
   KEYCHAIN_CLIENT_ID_SERVICE,
@@ -19,13 +18,8 @@ import {
   type QueuePaths,
   WORKTREE_PREF,
   byFile,
-  chatBudget,
-  chatCapSource,
-  chatSpendForMonth,
   filesDrift,
   hostKind,
-  implementBudget,
-  implementCapSource,
   installedEnv,
   lastImplementRun,
   limitedUntil,
@@ -36,8 +30,7 @@ import {
   plistPath,
   queuePaths,
   schedulerHere,
-  serviceTarget,
-  spendForDay
+  serviceTarget
 } from '../commands/agent/agent.logic';
 import { mirrorHost } from '../commands/agent/mirror.logic';
 
@@ -276,56 +269,20 @@ export function queueDrift(
     : 'missing';
 }
 
-/** Today's implementing spend against the daily cap, and the last implementing row of the runs log */
+/** The last implementing row of the runs log, and the session limit hold when one is on */
 export function implementReport(
   queue: QueuePaths,
-  env: NodeJS.ProcessEnv,
   now: Date = new Date()
 ): {
-  spent: number | undefined;
-  cap: number;
-  capSource: CapSource;
-  budget: number;
   last: ReturnType<typeof lastImplementRun>;
   limitedUntil: number | undefined;
 } {
-  // The day implement.sh stamps: local date
-  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const { cap, source } = implementCapSource(
-    env['AGENT_QUEUE_IMPLEMENT_CAP_USD'],
-    readText(queue.implementCap)
-  );
   return {
-    spent: spendForDay(readText(queue.implementSpend), day),
-    cap,
-    capSource: source,
-    budget: implementBudget(env['AGENT_QUEUE_IMPLEMENT_BUDGET_USD']),
     last: lastImplementRun(readText(queue.runs)),
     limitedUntil: limitedUntil(
       readText(queue.limitedUntil),
       now.getTime() / 1000
     )
-  };
-}
-
-/** This month's chat spend against the monthly cap; the month chat.sh stamps is the local one */
-export function chatReport(
-  queue: QueuePaths,
-  env: NodeJS.ProcessEnv,
-  now: Date = new Date()
-): {
-  spent: number;
-  cap: number;
-  capSource: 'file' | 'default';
-  budget: number;
-} {
-  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const { cap, source } = chatCapSource(readText(queue.chatCap));
-  return {
-    spent: chatSpendForMonth(readText(queue.chatSpend), month),
-    cap,
-    capSource: source,
-    budget: chatBudget(env['AGENT_QUEUE_CHAT_BUDGET_USD'])
   };
 }
 

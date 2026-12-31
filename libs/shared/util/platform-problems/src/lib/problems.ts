@@ -466,7 +466,7 @@ const drift = (row: TenantRow, now: number): Problem[] => {
       ],
       threshold:
         'The daily sweep (`cdwr agent sweep`) checks outcomes against what should hold, and this one does not. It clears once a sweep no longer finds it.',
-      // A fix is a command or, for the spend ledger, a sentence: shown as written
+      // A fix is a command or a sentence: shown as written
       actions: [f.fix || 'Read sweep.json in the queue home']
     }))
   ];

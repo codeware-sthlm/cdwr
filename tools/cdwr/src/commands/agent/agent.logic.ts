@@ -208,10 +208,6 @@ export const byFile = <T>(
 });
 /** What the queue scripts call; their directories make up the job's PATH */
 export const QUEUE_BINARIES = ['node', 'claude', 'jq', 'git', 'gh', 'pnpm'];
-/** Daily API-equivalent spend cap for implementing sessions, in USD */
-export const IMPLEMENT_CAP_USD = 40;
-/** Per-run budget for an implementing session, in USD; implement.sh has the same default */
-export const IMPLEMENT_BUDGET_USD = 15;
 /** Daily suggest session: budget in USD, the local hour it may start after, days between runs */
 export const SUGGEST_BUDGET_USD = 10;
 export const SUGGEST_HOUR = 6;
@@ -373,14 +369,8 @@ export interface QueuePaths {
   mirror: string;
   lock: string;
   implementLock: string;
-  implementSpend: string;
   /** The PR limit the desk sets; absent means the default */
   limit: string;
-  /** The daily implementing cap in dollars the desk sets; absent means the env or default */
-  implementCap: string;
-  /** The monthly chat spend ledger and the monthly chat cap in dollars the desk sets */
-  chatSpend: string;
-  chatCap: string;
   /** Written by a run that hit the plan's session limit: no claude run starts before its `until` */
   limitedUntil: string;
   /** The container loop's pid, which a SIGUSR1 wakes; written by the image's entrypoint */
@@ -409,11 +399,7 @@ export const queuePaths = (
     mirror: join(home, 'mirror'),
     lock: join(home, 'lock'),
     implementLock: join(home, 'implement.lock'),
-    implementSpend: join(home, 'implement-spend.jsonl'),
     limit: join(home, 'limit'),
-    implementCap: join(home, 'implement-cap'),
-    chatSpend: join(home, 'chat-spend.jsonl'),
-    chatCap: join(home, 'chat-cap'),
     limitedUntil: join(home, 'limited-until.json'),
     loopPid: join(home, 'loop.pid'),
     runs: join(home, 'runs.jsonl'),
@@ -643,8 +629,6 @@ export const renderPlist = ({
     <string>${e(home)}</string>
     <key>AGENT_QUEUE_REPO</key>
     <string>${e(repo)}</string>
-    <key>AGENT_QUEUE_IMPLEMENT_CAP_USD</key>
-    <string>${IMPLEMENT_CAP_USD}</string>
     <key>AGENT_QUEUE_SUGGEST_BUDGET_USD</key>
     <string>${suggest.budgetUsd}</string>
     <key>AGENT_QUEUE_SUGGEST_HOUR</key>
@@ -848,32 +832,6 @@ const SYSTEM_PATH = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
 export const launchPath = (binaryDirs: string[]): string =>
   [...new Set([...binaryDirs, ...SYSTEM_PATH])].join(':');
 
-export type CapSource = 'file' | 'env' | 'default';
-
-/**
- * The daily cap and where it came from: the desk's `implement-cap` file when it holds a
- * number of 0 or more (0 stops launching), else the env value when it is a positive
- * number, else the default
- */
-export const implementCapSource = (
-  value: string | undefined,
-  file?: string
-): { cap: number; source: CapSource } => {
-  // The file in the form implement_cap() in run.sh accepts, so the two read it alike
-  const text = file?.trim() ?? '';
-  if (/^\d+(\.\d+)?$/.test(text)) return { cap: Number(text), source: 'file' };
-  const n = Number(value);
-  return value?.trim() && Number.isFinite(n) && n > 0
-    ? { cap: n, source: 'env' }
-    : { cap: IMPLEMENT_CAP_USD, source: 'default' };
-};
-
-/** The daily cap; see `implementCapSource` */
-export const implementCap = (
-  value: string | undefined,
-  file?: string
-): number => implementCapSource(value, file).cap;
-
 export const DEFAULT_QUEUE_LIMIT = 5;
 
 /** The PR limit and where it came from: the desk's `limit` file when it holds a whole number from 1 to 20, else the default */
@@ -887,14 +845,6 @@ export const queueLimit = (
     : { value: DEFAULT_QUEUE_LIMIT, source: 'default' };
 };
 
-/** The per-run budget: the env value when it is a positive number, else the default */
-export const implementBudget = (value: string | undefined): number => {
-  const n = Number(value);
-  return value?.trim() && Number.isFinite(n) && n > 0
-    ? n
-    : IMPLEMENT_BUDGET_USD;
-};
-
 const jsonLines = (text: string | undefined): Record<string, unknown>[] =>
   (text ?? '').split('\n').flatMap((line) => {
     try {
@@ -906,34 +856,6 @@ const jsonLines = (text: string | undefined): Record<string, unknown>[] =>
       return [];
     }
   });
-
-/**
- * Sum of the ledger's costs for one day (YYYY-MM-DD). Correction rows may be
- * negative, and a day that sums below zero reads 0, as run.sh's guard does.
- * Undefined when any line is unreadable: a bad line is not zero spend.
- */
-export const spendForDay = (
-  ledger: string | undefined,
-  day: string
-): number | undefined => {
-  let sum = 0;
-  for (const line of (ledger ?? '').split('\n')) {
-    if (line.trim() === '') continue;
-    let row: unknown;
-    try {
-      row = JSON.parse(line);
-    } catch {
-      return undefined;
-    }
-    if (typeof row !== 'object' || row === null || Array.isArray(row)) {
-      return undefined;
-    }
-    const cost = (row as Record<string, unknown>)['cost'];
-    if (typeof cost !== 'number' || !Number.isFinite(cost)) return undefined;
-    if ((row as Record<string, unknown>)['day'] === day) sum += cost;
-  }
-  return Math.max(0, sum);
-};
 
 export const IMPLEMENT_OUTCOMES = [
   'launched',
@@ -998,83 +920,17 @@ export const lastImplementRun = (
 };
 
 export const formatImplement = (
-  spent: number | undefined,
-  cap: number,
   last: ImplementRun | undefined,
-  budget = IMPLEMENT_BUDGET_USD,
-  capSource: CapSource = 'default',
   heldUntil?: number
 ): string =>
-  spent === undefined
-    ? 'implement spend unreadable: implement-spend.jsonl has a bad line; no launch until it is fixed'
-    : [
-        ...(heldUntil === undefined
-          ? []
-          : [`held by the session limit until ${formatUtcClock(heldUntil)}`]),
-        `implement spend today $${spent.toFixed(2)} of $${cap}${capSource === 'file' ? ' (desk)' : capSource === 'env' ? ' (env)' : ''}${spent >= cap ? ` (over; a run may overshoot by its $${budget} budget)` : ''}`,
-        last
-          ? `last ${last.outcome}${last.ticket ? ` ${last.ticket}` : ''}${last.when ? ` (${last.when})` : ''}`
-          : 'no implementing session yet'
-      ].join(', ');
-
-/** The monthly chat cap in dollars when the desk has set none; chat.sh has the same default */
-export const CHAT_CAP_USD = 30;
-
-/** The monthly chat cap: the desk's `chat-cap` file when it holds a number, else the default, as chat.sh reads it */
-export const chatCapSource = (
-  file?: string
-): { cap: number; source: 'file' | 'default' } => {
-  const text = file?.trim() ?? '';
-  return /^\d+(\.\d+)?$/.test(text)
-    ? { cap: Number(text), source: 'file' }
-    : { cap: CHAT_CAP_USD, source: 'default' };
-};
-
-/**
- * Sum of the chat ledger's costs for one month (YYYY-MM), reservations and settling rows
- * alike. A month that sums below zero reads 0, and a line that is no row is skipped.
- */
-export const chatSpendForMonth = (
-  ledger: string | undefined,
-  month: string
-): number => {
-  let sum = 0;
-  for (const row of jsonLines(ledger)) {
-    const cost = row['cost'];
-    if (
-      row['month'] === month &&
-      typeof cost === 'number' &&
-      Number.isFinite(cost)
-    ) {
-      sum += cost;
-    }
-  }
-  return Math.max(0, sum);
-};
-
-/** The per-turn budget in dollars when `AGENT_QUEUE_CHAT_BUDGET_USD` is no number; chat.sh has the same default */
-export const CHAT_BUDGET_USD = 3;
-
-/** The per-turn chat budget: the env value when it is a non-negative number, else the default */
-export const chatBudget = (value: string | undefined): number =>
-  value !== undefined && /^\d+(\.\d+)?$/.test(value.trim())
-    ? Number(value)
-    : CHAT_BUDGET_USD;
-
-/** chat.sh refuses a turn when the month's spend plus the turn's budget would pass the cap */
-export const chatCapReached = (
-  spent: number,
-  cap: number,
-  budget: number = CHAT_BUDGET_USD
-): boolean => spent + budget > cap;
-
-export const formatChat = (
-  spent: number,
-  cap: number,
-  source: 'file' | 'default' = 'default',
-  budget: number = CHAT_BUDGET_USD
-): string =>
-  `chat spend this month $${spent.toFixed(2)} of $${cap}${source === 'file' ? ' (desk)' : ''}${chatCapReached(spent, cap, budget) ? ' (over; no turn starts until the cap is raised)' : ''}`;
+  [
+    ...(heldUntil === undefined
+      ? []
+      : [`held by the session limit until ${formatUtcClock(heldUntil)}`]),
+    last
+      ? `last ${last.outcome}${last.ticket ? ` ${last.ticket}` : ''}${last.when ? ` (${last.when})` : ''}`
+      : 'no implementing session yet'
+  ].join(', ');
 
 /** The PATH in the installed job plist's EnvironmentVariables; undefined when absent or empty */
 export const plistPath = (plist: string | undefined): string | undefined => {

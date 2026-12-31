@@ -25,8 +25,6 @@ export interface SweepContext {
   apps: Read<FlyApp[]>;
   /** A pull request's state, `open` or `closed`; null when GitHub doesn't know it */
   pullRequest: (prNumber: number) => Promise<'open' | 'closed' | null>;
-  /** The implement spend ledger's lines; null when there is no ledger */
-  ledger: Read<string[] | null>;
   /** The previous sweep.json; null on the first run */
   previous: Read<PreviousSweep | null>;
 }
@@ -110,45 +108,6 @@ export const SWEEP_RULES: SweepRule[] = [
           message: `${name} has been pending since the last sweep`,
           fix: `fly status --app ${name}`
         }));
-    }
-  },
-  {
-    // The implement spend ledger reads the way run.sh's spent_today reads it
-    id: 'spend-ledger',
-    check: async (ctx) => {
-      const lines = await ctx.ledger();
-      if (!lines) return [];
-      const found: Omit<Finding, 'key' | 'rule'>[] = [];
-      // The contract of spendForDay (agent.logic.ts), the stricter of the two readers beside
-      // run.sh's spent_today: every line an object with a numeric cost, on any day. A line that
-      // breaks it leaves the spend unreadable and stops implement launches.
-      lines.forEach((line, index) => {
-        if (!line.trim()) return;
-        let row: unknown;
-        try {
-          row = JSON.parse(line);
-        } catch {
-          row = undefined;
-        }
-        if (typeof row !== 'object' || row === null || Array.isArray(row)) {
-          found.push({
-            subject: `line-${index + 1}`,
-            message: `implement-spend.jsonl line ${index + 1} is not a JSON object`,
-            fix: `fix or remove line ${index + 1} of implement-spend.jsonl`
-          });
-          return;
-        }
-        const { cost } = row as { cost?: unknown };
-        if (typeof cost !== 'number' || !Number.isFinite(cost)) {
-          found.push({
-            subject: `line-${index + 1}`,
-            message: `implement-spend.jsonl line ${index + 1} has no numeric cost`,
-            fix: `fix or remove line ${index + 1} of implement-spend.jsonl`
-          });
-        }
-      });
-      // A negative day counts as 0 in spent_today, so the sum itself is no finding
-      return found;
     }
   }
 ];

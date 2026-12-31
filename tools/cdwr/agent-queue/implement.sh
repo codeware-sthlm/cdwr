@@ -19,7 +19,7 @@ unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE
 HOME_DIR="${AGENT_QUEUE_HOME:?set by cdwr agent install}"
 REPO="${AGENT_QUEUE_REPO:?set by cdwr agent install}"
 # API-equivalent cost cap per session; on Max it guards the usage allowance, nothing is billed.
-BUDGET_USD="${AGENT_QUEUE_IMPLEMENT_BUDGET_USD:-15}"
+BUDGET_USD="${AGENT_QUEUE_IMPLEMENT_BUDGET_USD:-20}"
 KEY="${1:-}"
 TICKET="${KEY%% *}"
 LOGS="$HOME_DIR/logs"
@@ -68,8 +68,8 @@ print -r -- "$$" > "$LOCK/pid"
 trap '[[ "$(cat "$LOCK/pid" 2>/dev/null)" == "$$" ]] && rm -rf "$LOCK"' EXIT
 
 # The app identity, read from the agent checkout's tools/cdwr/.env (install refreshes that
-# copy). It fails closed, with the reason on stderr, and comes before the reservation so a
-# session that never starts costs nothing.
+# copy). It fails closed, with the reason on stderr, and comes before the session so one
+# that never starts costs nothing.
 source "${0:A:h}/github-app.sh"
 source "${0:A:h}/telemetry.sh"
 source "${0:A:h}/lib.sh"
@@ -87,7 +87,7 @@ if ! { app_env "$REPO/tools/cdwr/.env" && app_session; } 2> "$errf"; then
 fi
 rm -f "$errf"
 
-# Without Linear the session can read no ticket, so it does not start and reserves nothing
+# Without Linear the session can read no ticket, so it does not start
 linear_mcp "$HOME_DIR"
 if ! linear_gate "$HOME_DIR"; then
   note "fail: no Linear tools ($linear_why); not starting"
@@ -101,22 +101,6 @@ if ! linear_allow=("${(@f)$(linear_allowed)}"); then
   note "fail: no Linear tool list (linear-tools.txt); not starting"
   record failed "$KEY · no Linear tool list"
   telemetry failed "$KEY · no Linear tool list"
-  exit 1
-fi
-
-# Reserve the whole budget before the session starts, so a machine that dies mid-session still
-# counts it against the daily cap; the actual cost settles it afterwards. No reservation, no start.
-# Both rows carry the reservation's day: a settle after midnight on the next day would leave that
-# day negative, and run.sh would read a ledger it can't use (COD-686).
-DAY="$(date +%F)"
-ledger() {
-  jq -nc --arg day "$DAY" --arg t "$TICKET" --argjson c "$1" --arg k "$2" \
-    '{day: $day, ticket: $t, cost: $c, kind: $k}' >> "$HOME_DIR/implement-spend.jsonl"
-}
-if ! ledger "$BUDGET_USD" reserve 2>/dev/null; then
-  note "fail: could not reserve the budget in the spend ledger; not starting"
-  record failed "$KEY · spend ledger not writable"
-  telemetry failed "$KEY · spend ledger not writable"
   exit 1
 fi
 
@@ -184,7 +168,7 @@ DENY+=(
 rc=0
 claude_pid=
 interrupted=false
-# A stop (the container shutting down) reaches claude; the ledger and the lock are settled below.
+# A stop (the container shutting down) reaches claude; the lock is released below.
 # The flag tells the outcome below that the session was cut short, not that it failed.
 # The session's claude is sudo's child under another user, which this user can't signal, and
 # sudo itself runs as root: the stop goes through its own crossing. Without a child (the specs
@@ -254,18 +238,12 @@ jq -r '.result // empty, (.errors // [])[]' "$result" >> "$log" 2>/dev/null || c
 cost="$(jq -r '.total_cost_usd // empty' "$result" 2>/dev/null || true)"
 turns="$(jq -r '.num_turns // empty' "$result" 2>/dev/null || true)"
 [[ "$turns" == <-> ]] || turns='?'
-# The run's own cost when the result has one; the reservation isn't what it spent
+# The run's own cost when the result has one
 if [[ "$cost" == <->(|.<->) ]]; then
   spent=" · \$$(printf '%.2f' "$cost") in $turns turns"
 else
   spent=" · cost unknown"
-  # No result (a crash or a kill) keeps the full reservation, so failing launches still meet the cap
-  cost="$BUDGET_USD"
 fi
-# Settle the reservation to the actual cost. The daily cap reads this ledger, not the hourly usage
-# rows, so two launches can't slip through.
-settle="$(jq -n --argjson c "$cost" --argjson b "$BUDGET_USD" '$c - $b')"
-[[ "$settle" == 0 ]] || ledger "$settle" settle 2>/dev/null || note "warn: could not settle the spend ledger"
 
 # A session that could not take its key ends with `not tried: <key> · <reason>`; one whose code
 # review could not run ends with `review failed: <key> · <reason>` and opened no PR

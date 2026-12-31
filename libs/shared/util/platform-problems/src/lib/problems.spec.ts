@@ -870,16 +870,16 @@ describe('drift', () => {
     const [p] = at(
       driftState([
         driftFinding({
-          key: 'spend-ledger:3',
-          rule: 'spend-ledger',
-          subject: 'line 3',
-          message: 'Line 3 of the spend ledger does not parse',
-          fix: 'fix or remove line 3 of implement-spend.jsonl'
+          key: 'pending-app:cdwr-cms-pr-3',
+          rule: 'pending-app',
+          subject: 'cdwr-cms-pr-3',
+          message: 'cdwr-cms-pr-3 has been pending since the last sweep',
+          fix: 'wait for the next deploy, then read the app status'
         })
       ])
     );
     expect(p.actions).toEqual([
-      'fix or remove line 3 of implement-spend.jsonl'
+      'wait for the next deploy, then read the app status'
     ]);
   });
 

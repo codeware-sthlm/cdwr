@@ -180,17 +180,6 @@ describe('agent sweep', () => {
     expect(body.new).toEqual(['pending-app:cdwr-cms-pr-5']);
   });
 
-  it('reads the spend ledger from the home', async () => {
-    writeFileSync(
-      join(home, 'implement-spend.jsonl'),
-      `${JSON.stringify({ day: '2026-01-01', cost: 1 })}\nnot json\n`
-    );
-    await run();
-    expect(written().findings.map(({ key }) => key)).toEqual([
-      'spend-ledger:line-2'
-    ]);
-  });
-
   it('reads each pull request once, signed, and no answer leaves the rule unchecked', async () => {
     mocks.list.mockResolvedValue([
       { name: 'cdwr-cms-pr-7', status: 'deployed' },

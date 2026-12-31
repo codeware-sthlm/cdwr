@@ -1950,8 +1950,7 @@ def launch_waits($prev):
          or (launch_same($prev) and $prev.ended == true and $prev.stamp == $s));
 
 # Input: the attended pick. $guards: { session (session_state), locked (implement.lock held),
-# spent and cap (today's implement spend and the daily cap, USD; spent is null when the ledger
-# is unreadable), last ({ key, launches, stamp, ended } of the previous launch, or null: stamp is
+# last ({ key, launches, stamp, ended } of the previous launch, or null: stamp is
 # the ticket's updatedAt at launch, ended is set by implement.sh when the launch counts), limitedUntil (when the plan's session limit lifts, `07:10 UTC`, or
 # null), usageHold (why the usage hold waits, or null). }. Output: { action: launch|notify|skip, reason, key }, plus `last`,
 # the state to store, only when the action is launch.
@@ -1993,13 +1992,7 @@ def launch($guards):
         then { action: "notify", reason: "session limit, resets \($guards.limitedUntil)" }
       # The usage hold (plan_hold over the plan's windows): usageHold is its reason, or null
       elif ($guards.usageHold | type) == "string"
-        then { action: "notify", reason: "held: \($guards.usageHold)" }
-      # No cap is no licence to spend: fail safe
-      elif ($guards.cap | type) != "number" then { action: "notify", reason: "no daily implement cap set" }
-      # run.sh passes null for a ledger it couldn't sum: fail closed, and say so
-      elif ($guards.spent | type) != "number" then { action: "notify", reason: "spend ledger unreadable" }
-      elif $guards.spent >= $guards.cap
-        then { action: "notify", reason: "daily implement cap reached ($\($guards.spent) of $\($guards.cap))" }
+        then { action: "notify", reason: $guards.usageHold }
       # A launch that ended without moving the pick is a miss; two misses on one key stop launching
       elif $done >= 2 then { action: "notify", reason: "\($done) launches changed nothing" }
       # A launch given back as untried (implement.sh) is given back once per key
@@ -2317,7 +2310,7 @@ def audit($now; $watch; $launch; $runnable; $wide; $session):
   # scheduler and the polling sessions each leave it to the other. launch.json holds the last launch
   # only, so a skip shows as a key that isn't the item's, or a launch of an older state of the
   # ticket (its stamp). Only while a session polls, the one a launch defers to (a session in a turn
-  # is busy, and with none a held launch is the cap's or the limit's, which say so themselves), and
+  # is busy, and with none a held launch is the usage hold's or the limit's, which say so themselves), and
   # never beside a launch-guard gap on the same ticket
   | ((($session // {}) | [ .ticket, (.sessions // [])[].ticket ]) | map(select(. != null))) as $taken
   | ($runnable[0] // null) as $top
@@ -2655,7 +2648,7 @@ def plan_hold_settings:
 # { held, group, reason }. Either window used up holds everything. A window missing or sampled over
 # 30 minutes ago holds background only: work goes on, and limited-until.json still stops it. Otherwise
 # the larger share of the two windows, the projection or the used share while a window is early, is
-# held against the kind's threshold. A reset window counts as unused.
+# held against the kind's threshold. A window reset by $now counts as unused.
 def plan_hold($windows; $settings; $kind; $now):
   ($settings | plan_hold_settings) as $s
   | plan_hold_groups[$kind] as $group
@@ -2663,7 +2656,9 @@ def plan_hold($windows; $settings; $kind; $now):
   | [ ("five_hour", "seven_day") as $k
       | $w[$k] as $x
       | if ($x | type) != "object" then { k: $k, missing: true }
-        elif $x.reset == true then { k: $k, used: 0, share: 0, measure: "used" }
+        # Reset when sampled, or since: the file is only as fresh as the tick that wrote it
+        elif $x.reset == true or ((try ($x.resetsAt | plan_ms) catch null) as $r | $r != null and $r <= $now * 1000)
+          then { k: $k, used: 0, share: 0, measure: "used" }
         else
           (try ($x.sampledAt | plan_ms) catch null) as $sampled_ms
           | (try ($x.start | plan_ms) catch null) as $start_ms

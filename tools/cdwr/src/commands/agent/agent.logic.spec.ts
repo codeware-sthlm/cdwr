@@ -14,10 +14,6 @@ import {
   STALE_WATCH_MS,
   attendedLinearServer,
   attendedLinearServerCurrent,
-  chatBudget,
-  chatCapReached,
-  chatCapSource,
-  chatSpendForMonth,
   devlogSettings,
   dismissedGaps,
   domainTarget,
@@ -26,7 +22,6 @@ import {
   envWithheldFor,
   filesDrift,
   formatBlocked,
-  formatChat,
   formatDeployHold,
   formatGaps,
   formatHeld,
@@ -40,9 +35,6 @@ import {
   formatWatchSource,
   formatWatching,
   hostKind,
-  implementBudget,
-  implementCap,
-  implementCapSource,
   installWork,
   installedEnv,
   lastImplementRun,
@@ -81,7 +73,6 @@ import {
   reviewSettings,
   schedulerHere,
   serviceTarget,
-  spendForDay,
   suggestSettings,
   summarizeSchedulerLine,
   tailLines
@@ -414,11 +405,7 @@ describe('queuePaths', () => {
       mirror: '/h/.cdwr/agent-queue/mirror',
       lock: '/h/.cdwr/agent-queue/lock',
       implementLock: '/h/.cdwr/agent-queue/implement.lock',
-      implementSpend: '/h/.cdwr/agent-queue/implement-spend.jsonl',
       limit: '/h/.cdwr/agent-queue/limit',
-      implementCap: '/h/.cdwr/agent-queue/implement-cap',
-      chatSpend: '/h/.cdwr/agent-queue/chat-spend.jsonl',
-      chatCap: '/h/.cdwr/agent-queue/chat-cap',
       limitedUntil: '/h/.cdwr/agent-queue/limited-until.json',
       loopPid: '/h/.cdwr/agent-queue/loop.pid',
       runs: '/h/.cdwr/agent-queue/runs.jsonl',
@@ -512,9 +499,7 @@ describe('renderPlist', () => {
     expect(plist).toContain('<integer>600</integer>');
     // The backgrounded implement session outlives run.sh
     expect(plist).toContain('<key>AbandonProcessGroup</key>\n  <true/>');
-    expect(plist).toContain(
-      '<key>AGENT_QUEUE_IMPLEMENT_CAP_USD</key>\n    <string>40</string>'
-    );
+    expect(plist).not.toContain('AGENT_QUEUE_IMPLEMENT_CAP_USD');
     expect(plist).toContain(
       '<key>AGENT_QUEUE_SUGGEST_BUDGET_USD</key>\n    <string>10</string>'
     );
@@ -1716,88 +1701,7 @@ describe('formatTable', () => {
   });
 });
 
-describe('implement spend', () => {
-  const row = (day: string, cost: unknown) =>
-    JSON.stringify({ day, ticket: 'COD-1', cost });
-
-  it('sums only the given day', () => {
-    const ledger = [
-      row('2026-10-11', 1.5),
-      row('2026-10-10', 9),
-      row('2026-10-11', 1.7)
-    ].join('\n');
-    expect(spendForDay(ledger, '2026-10-11')).toBeCloseTo(3.2);
-  });
-
-  it('sums a negative correction row', () => {
-    const ledger = [row('2026-10-11', 5), row('2026-10-11', -3.5)].join('\n');
-    expect(spendForDay(ledger, '2026-10-11')).toBeCloseTo(1.5);
-  });
-
-  // COD-681's session reserved before midnight and settled after it
-  it('reads a settle that crossed midnight as 0 on its own day', () => {
-    const ledger = [row('2026-10-31', 15), row('2026-11-01', -9.1666)].join(
-      '\n'
-    );
-    expect(spendForDay(ledger, '2026-10-31')).toBe(15);
-    expect(spendForDay(ledger, '2026-11-01')).toBe(0);
-  });
-
-  it('reads a day that sums below zero as 0, not unreadable', () => {
-    const ledger = [row('2026-10-11', 2), row('2026-10-11', -5)].join('\n');
-    expect(spendForDay(ledger, '2026-10-11')).toBe(0);
-  });
-
-  it('is zero for a missing or empty ledger', () => {
-    expect(spendForDay(undefined, '2026-10-11')).toBe(0);
-    expect(spendForDay('', '2026-10-11')).toBe(0);
-    expect(spendForDay('\n\n', '2026-10-11')).toBe(0);
-  });
-
-  it.each([
-    ['not json'],
-    ['[1]'],
-    [row('2026-10-11', 'x')],
-    [row('2026-10-11', null)],
-    ['{"day":"2026-10-11"}']
-  ])('is unreadable with the bad line %j', (bad) => {
-    const ledger = [row('2026-10-11', 1), bad].join('\n');
-    expect(spendForDay(ledger, '2026-10-11')).toBeUndefined();
-  });
-
-  it.each([
-    [undefined, 40],
-    ['', 40],
-    ['abc', 40],
-    ['-5', 40],
-    ['25', 25]
-  ])('cap %j is %i', (value, expected) => {
-    expect(implementCap(value)).toBe(expected);
-  });
-
-  it.each([
-    [undefined, '0', 0, 'file'],
-    [undefined, '25\n', 25, 'file'],
-    ['10', '25', 25, 'file'],
-    ['10', 'x', 10, 'env'],
-    ['10', '-1', 10, 'env'],
-    ['10', '1e2', 10, 'env'],
-    ['10', '0x10', 10, 'env'],
-    ['10', '', 10, 'env'],
-    ['0', '', 40, 'default'],
-    ['0', 'x', 40, 'default'],
-    [undefined, undefined, 40, 'default']
-  ])(
-    'cap with env %j and file %j is %i from %s',
-    (env, file, expected, source) => {
-      expect(implementCap(env, file)).toBe(expected);
-      expect(implementCapSource(env, file)).toEqual({
-        cap: expected,
-        source
-      });
-    }
-  );
-
+describe('implement runs', () => {
   it.each([
     [undefined, 5, 'default'],
     ['', 5, 'default'],
@@ -1811,85 +1715,6 @@ describe('implement spend', () => {
     ['x', 5, 'default']
   ])('limit file %j is %i from %s', (file, value, source) => {
     expect(queueLimit(file)).toEqual({ value, source });
-  });
-
-  it('marks where the cap came from', () => {
-    expect(formatImplement(1, 25, undefined, 15, 'file')).toBe(
-      'implement spend today $1.00 of $25 (desk), no implementing session yet'
-    );
-    expect(formatImplement(1, 30, undefined, 15, 'env')).toBe(
-      'implement spend today $1.00 of $30 (env), no implementing session yet'
-    );
-  });
-
-  it.each([
-    [undefined, 15],
-    ['0', 15],
-    ['abc', 15],
-    ['20', 20]
-  ])('budget %j is %i', (value, expected) => {
-    expect(implementBudget(value)).toBe(expected);
-  });
-
-  it.each([
-    [undefined, 30, 'default'],
-    ['', 30, 'default'],
-    ['abc', 30, 'default'],
-    ['-5', 30, 'default'],
-    ['1e2', 30, 'default'],
-    ['0', 0, 'file'],
-    ['12.5\n', 12.5, 'file']
-  ])('chat cap file %j is %i from %s', (file, cap, source) => {
-    expect(chatCapSource(file)).toEqual({ cap, source });
-  });
-
-  it('sums the chat ledger for the month, reservations and settling rows alike', () => {
-    const ledger = [
-      '{"month":"2026-12","thread":"a","cost":2,"kind":"reserve"}',
-      '{"month":"2026-12","thread":"a","cost":-0.5,"kind":"settle"}',
-      '{"month":"2026-11","thread":"a","cost":9,"kind":"reserve"}',
-      'not json',
-      '{"month":"2026-12","thread":"b","cost":"x"}',
-      '{"month":"2026-12","thread":"b","cost":1}'
-    ].join('\n');
-    expect(chatSpendForMonth(ledger, '2026-12')).toBe(2.5);
-    expect(chatSpendForMonth(ledger, '2027-01')).toBe(0);
-    expect(chatSpendForMonth(undefined, '2026-12')).toBe(0);
-    expect(chatSpendForMonth('{"month":"2026-12","cost":-3}', '2026-12')).toBe(
-      0
-    );
-  });
-
-  it('formats the chat month and marks a cap from the desk or one reached', () => {
-    expect(formatChat(2.5, 30)).toBe('chat spend this month $2.50 of $30');
-    expect(formatChat(2.5, 20, 'file')).toBe(
-      'chat spend this month $2.50 of $20 (desk)'
-    );
-    expect(formatChat(20, 20, 'file')).toBe(
-      'chat spend this month $20.00 of $20 (desk) (over; no turn starts until the cap is raised)'
-    );
-  });
-
-  it('counts a cap as reached when the spend plus a turn budget passes it', () => {
-    // chat.sh refuses a turn at spent + budget > cap; the default budget is 3
-    expect(chatCapReached(27, 30)).toBe(false);
-    expect(chatCapReached(27.01, 30)).toBe(true);
-    expect(chatCapReached(27, 30, 5)).toBe(true);
-    expect(formatChat(28, 30)).toContain('(over;');
-    expect(formatChat(28, 30, 'default', 1)).not.toContain('(over;');
-  });
-
-  it.each([
-    [undefined, 3],
-    ['', 3],
-    ['lots', 3],
-    ['-1', 3],
-    ['1e2', 3],
-    ['0', 0],
-    ['5', 5],
-    ['2.5', 2.5]
-  ])('chat budget %j is %d', (value, budget) => {
-    expect(chatBudget(value)).toBe(budget);
   });
 
   it('reads the last implementing row', () => {
@@ -1909,27 +1734,13 @@ describe('implement spend', () => {
 
   it('formats the line', () => {
     expect(
-      formatImplement(3.2, 40, {
+      formatImplement({
         when: '2026-10-11 09:00',
         outcome: 'implemented',
         ticket: 'COD-1'
       })
-    ).toBe(
-      'implement spend today $3.20 of $40, last implemented COD-1 (2026-10-11 09:00)'
-    );
-    expect(formatImplement(0, 40, undefined)).toBe(
-      'implement spend today $0.00 of $40, no implementing session yet'
-    );
-  });
-
-  it.each([
-    [39.99, ''],
-    [40, ' (over; a run may overshoot by its $15 budget)'],
-    [44.76, ' (over; a run may overshoot by its $15 budget)']
-  ])('marks spend %s against the cap', (spent, over) => {
-    expect(formatImplement(spent, 40, undefined, 15)).toBe(
-      `implement spend today $${spent.toFixed(2)} of $40${over}, no implementing session yet`
-    );
+    ).toBe('last implemented COD-1 (2026-10-11 09:00)');
+    expect(formatImplement(undefined)).toBe('no implementing session yet');
   });
 
   it('counts limited as an implementing outcome and shows the hold', () => {
@@ -1937,8 +1748,8 @@ describe('implement spend', () => {
     expect(
       lastImplementRun('{"when":"a","outcome":"limited","ticket":"COD-9"}')
     ).toEqual({ when: 'a', outcome: 'limited', ticket: 'COD-9' });
-    expect(formatImplement(0, 40, undefined, 15, 'default', until)).toBe(
-      'held by the session limit until 07:10 UTC, implement spend today $0.00 of $40, no implementing session yet'
+    expect(formatImplement(undefined, until)).toBe(
+      'held by the session limit until 07:10 UTC, no implementing session yet'
     );
   });
 
@@ -1950,12 +1761,6 @@ describe('implement spend', () => {
     [undefined, 1000, undefined]
   ])('limited-until %j at %i is %j', (text, now, expected) => {
     expect(limitedUntil(text, now)).toBe(expected);
-  });
-
-  it('warns when the ledger is unreadable', () => {
-    expect(formatImplement(undefined, 40, undefined)).toBe(
-      'implement spend unreadable: implement-spend.jsonl has a bad line; no launch until it is fixed'
-    );
   });
 
   it('reads the PATH from an installed plist', () => {

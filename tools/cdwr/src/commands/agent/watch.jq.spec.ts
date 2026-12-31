@@ -6460,8 +6460,6 @@ describe('attended picks', () => {
       const guards = (session: unknown) => ({
         session,
         locked: false,
-        spent: 0,
-        cap: 40,
         last: null
       });
       const polling = { state: 'alive', detail: 'polling' };
@@ -6564,8 +6562,6 @@ describe('attended picks', () => {
           `launch(${JSON.stringify({
             session: { state: session['state'], detail: session['detail'] },
             locked: false,
-            spent: 0,
-            cap: 40,
             last: null
           })})`,
           pick
@@ -6661,8 +6657,6 @@ describe('attended picks', () => {
         `launch(${JSON.stringify({
           session: { state: session['state'], detail: session['detail'] },
           locked: false,
-          spent: 0,
-          cap: 40,
           last: null
         })})`,
         pick(issues, session)
@@ -8275,8 +8269,6 @@ describe('launch', () => {
   const guards = (over: Record<string, unknown> = {}) => ({
     session: null,
     locked: false,
-    spent: 0,
-    cap: 40,
     last: null,
     ...over
   });
@@ -8627,7 +8619,7 @@ describe('launch', () => {
       );
       expect(res).toMatchObject({
         action: 'notify',
-        reason: 'held: work held: 7-day projected 92%',
+        reason: 'work held: 7-day projected 92%',
         key: 'COD-1 answered'
       });
       expect(res.last).toBeUndefined();
@@ -8640,14 +8632,11 @@ describe('launch', () => {
       expect(launch(pick(), guards(over)).action).toBe('launch');
     });
 
-    it('comes after the session limit and before the cap checks', () => {
+    it('comes after the session limit', () => {
       expect(
         launch(pick(), guards({ usageHold: 'x', limitedUntil: '07:10 UTC' }))
           .reason
       ).toBe('session limit, resets 07:10 UTC');
-      expect(launch(pick(), guards({ usageHold: 'x', cap: null })).reason).toBe(
-        'held: x'
-      );
     });
   });
 
@@ -8671,37 +8660,12 @@ describe('launch', () => {
       expect(res.last).toEqual({ key: 'COD-1 answered', launches: 1 });
     });
 
-    it('comes after a running session and before the cap checks', () => {
+    it('comes after a running session', () => {
       expect(
         launch(pick(), guards({ limitedUntil: '07:10 UTC', locked: true }))
           .reason
       ).toBe('a launched session is still running');
-      expect(
-        launch(pick(), guards({ limitedUntil: '07:10 UTC', spent: 52 })).reason
-      ).toBe('session limit, resets 07:10 UTC');
-      expect(
-        launch(pick(), guards({ limitedUntil: '07:10 UTC', cap: null })).reason
-      ).toBe('session limit, resets 07:10 UTC');
     });
-  });
-
-  it.each([
-    ['equal to the cap', 40],
-    ['above the cap', 52]
-  ])('notifies when spend is %s', (_name, spent) => {
-    const res = launch(pick(), guards({ spent }));
-    expect(res.action).toBe('notify');
-    expect(res.reason).toBe(`daily implement cap reached ($${spent} of $40)`);
-  });
-
-  // run.sh passes null when it can't sum the ledger
-  it('notifies, without launching, when the spend ledger is unreadable', () => {
-    const res = launch(pick(), guards({ spent: null }));
-    expect(res).toMatchObject({
-      action: 'notify',
-      reason: 'spend ledger unreadable'
-    });
-    expect(res.last).toBeUndefined();
   });
 
   describe('back-off', () => {
@@ -8791,33 +8755,25 @@ describe('launch', () => {
     });
   });
 
-  it('a missing cap notifies instead of launching', () => {
-    const res = launch(pick(), guards({ cap: null }));
-    expect(res).toMatchObject({
-      action: 'notify',
-      reason: 'no daily implement cap set'
-    });
-  });
-
   describe('precedence', () => {
-    it('a live session wins over the cap', () => {
+    it('a live session wins over the usage hold', () => {
       const res = launch(
         pick(),
-        guards({ session: { state: 'alive' }, spent: 99 })
+        guards({ session: { state: 'alive' }, usageHold: 'x' })
       );
       expect(res.reason).toBe('a session is alive');
     });
 
-    it('the cap wins over back-off', () => {
+    it('the usage hold wins over back-off', () => {
       const res = launch(
         pick(),
         guards({
-          spent: 40,
+          usageHold: 'x',
           last: { key: 'COD-1 answered', launches: 2 }
         })
       );
       expect(res.action).toBe('notify');
-      expect(res.reason).toMatch(/^daily implement cap/);
+      expect(res.reason).toBe('x');
     });
   });
 });
@@ -9240,8 +9196,6 @@ describe('renovate in the queue', () => {
     const guards = {
       session: null,
       locked: false,
-      spent: 0,
-      cap: 40,
       last: null
     };
     const launch = (detail: string) =>
@@ -15636,6 +15590,19 @@ describe('plan_hold', () => {
       win('seven_day', 10, 20)
     );
     expect(hold(w, 'devlog').held).toBe(false);
+  });
+
+  it('counts a window whose reset passed since the sample as unused', () => {
+    // Used up when sampled 50 minutes in, reset 10 minutes before now
+    const w = both(
+      win('five_hour', 100, 130, { ago: 20, elapsed: 4.83 }),
+      win('seven_day', 10, 20)
+    );
+    expect(hold(w, 'chat')).toEqual({
+      held: false,
+      group: 'work',
+      reason: null
+    });
   });
 
   it('holds background only on stale or missing windows', () => {

@@ -117,12 +117,12 @@ describe('implement.sh', () => {
     });
   });
 
-  // The identity comes from github-app.sh beside the script, and before the budget reservation
+  // The identity comes from github-app.sh beside the script, and before the session starts
   it('acts as the GitHub App, read from the agent checkout, or does not start', () => {
     expect(code).toContain('source "${0:A:h}/github-app.sh"');
     expect(code).toContain('app_env "$REPO/tools/cdwr/.env" && app_session');
     expect(code.indexOf('app_session')).toBeLessThan(
-      code.indexOf('ledger "$BUDGET_USD" reserve')
+      code.indexOf('note "launch: $KEY')
     );
     expect(code).not.toContain('gh auth');
   });
@@ -143,19 +143,11 @@ describe('implement.sh', () => {
     );
   });
 
-  it('keeps the spend ledger the daily cap reads', () => {
-    expect(code).toContain(`'{day: $day, ticket: $t, cost: $c, kind: $k}'`);
-    expect(code).toContain('ledger "$BUDGET_USD" reserve');
-    expect(code).toContain('>> "$HOME_DIR/implement-spend.jsonl"');
-  });
-
-  // A settle after midnight must not land on the next day
-  it('stamps both ledger rows with the day captured before the reservation', () => {
-    const ledger = /^ledger\(\) \{\n([\s\S]*?)\n\}$/m.exec(code)?.[1];
-    expect(ledger).toContain('--arg day "$DAY"');
-    expect(ledger).not.toContain('date');
-    expect(code.indexOf('DAY="$(date +%F)"')).toBeLessThan(
-      code.indexOf('ledger "$BUDGET_USD" reserve')
+  it('keeps no spend ledger, and a $20 budget per session by default', () => {
+    expect(code).not.toContain('implement-spend.jsonl');
+    expect(code).not.toContain('ledger');
+    expect(code).toContain(
+      'BUDGET_USD="${AGENT_QUEUE_IMPLEMENT_BUDGET_USD:-20}"'
     );
   });
 
@@ -432,9 +424,6 @@ describe('implement.sh', () => {
         .split('\n')
         .map((line) => JSON.parse(line) as Record<string, unknown>);
 
-    const today = (): string =>
-      spawnSync('date', ['+%F'], { encoding: 'utf8' }).stdout.trim();
-
     beforeEach(() => {
       dir = mkdtempSync(join(tmpdir(), 'implement-sh-'));
       bin = join(dir, 'bin');
@@ -479,11 +468,8 @@ describe('implement.sh', () => {
         const result = start({ AGENT_QUEUE_HOST: host });
         expect(result.status).toBe(1);
         expect(existsSync(calls)).toBe(false);
-        // Before the lock and the reservation
+        // Before the lock
         expect(existsSync(join(queueHome, 'implement.lock'))).toBe(false);
-        expect(existsSync(join(queueHome, 'implement-spend.jsonl'))).toBe(
-          false
-        );
         expect(rows('runs.jsonl')).toEqual([
           expect.objectContaining({
             outcome: 'failed',
@@ -496,7 +482,7 @@ describe('implement.sh', () => {
       }
     );
 
-    it('records the spend and an implemented row, then frees the lock', () => {
+    it('records the cost in an implemented row, then frees the lock', () => {
       fakeClaude(0, '{"total_cost_usd":1.5,"num_turns":3,"result":"ok"}');
       const result = start();
       expect(result.status).toBe(0);
@@ -504,10 +490,7 @@ describe('implement.sh', () => {
       expect(readFileSync(calls, 'utf8')).toBe(
         'called ghs_stub codeware-agent[bot]\n'
       );
-      expect(rows('implement-spend.jsonl')).toEqual([
-        { day: today(), ticket: 'COD-1', cost: 15, kind: 'reserve' },
-        { day: today(), ticket: 'COD-1', cost: -13.5, kind: 'settle' }
-      ]);
+      expect(existsSync(join(queueHome, 'implement-spend.jsonl'))).toBe(false);
       expect(rows('runs.jsonl').map((r) => r['outcome'])).toEqual([
         'launched',
         'implemented'
@@ -590,8 +573,7 @@ describe('implement.sh', () => {
       expect(detail).toContain(
         'stopped by a container stop or deploy · cost unknown · log '
       );
-      // The reservation isn't shown as spent
-      expect(detail).not.toContain('$15.00');
+      expect(detail).not.toContain('$20.00');
       // Not ended: the next launch needs no change to the ticket
       expect(
         JSON.parse(readFileSync(join(queueHome, 'launch.json'), 'utf8'))
@@ -865,37 +847,12 @@ describe('implement.sh', () => {
       expect(readFileSync(seen, 'utf8')).toBe(ticket);
     });
 
-    it('settles on the reservation day when the session ends after midnight', () => {
-      // A date whose day turns over while the session runs; every other format is the real one
-      const dayFile = join(dir, 'day');
-      const realDate = spawnSync('sh', ['-c', 'command -v date'], {
-        encoding: 'utf8'
-      }).stdout.trim();
-      writeFileSync(dayFile, '2026-10-31\n');
-      writeFileSync(
-        join(bin, 'date'),
-        `#!/bin/sh\nif [ "$1" = "+%F" ]; then cat "${dayFile}"; else exec "${realDate}" "$@"; fi\n`
-      );
-      chmodSync(join(bin, 'date'), 0o755);
-      writeFileSync(
-        join(bin, 'claude'),
-        `#!/bin/sh\necho 2026-11-01 > "${dayFile}"\nprintf '%s' '{"total_cost_usd":6.5,"num_turns":3,"result":"ok"}'\n`
-      );
-      chmodSync(join(bin, 'claude'), 0o755);
-      expect(start().status).toBe(0);
-      expect(rows('implement-spend.jsonl')).toEqual([
-        { day: '2026-10-31', ticket: 'COD-1', cost: 15, kind: 'reserve' },
-        { day: '2026-10-31', ticket: 'COD-1', cost: -8.5, kind: 'settle' }
-      ]);
-    });
-
-    it('does not start without the app identity, and reserves nothing', () => {
+    it('does not start without the app identity', () => {
       fakeClaude(0, '{}');
       fakeApp('AGENT_GITHUB_APP_ID missing or not a number');
       const result = start();
       expect(result.status).toBe(1);
       expect(existsSync(calls)).toBe(false);
-      expect(existsSync(join(queueHome, 'implement-spend.jsonl'))).toBe(false);
       expect(rows('runs.jsonl')).toEqual([
         expect.objectContaining({
           outcome: 'failed',
@@ -913,7 +870,6 @@ describe('implement.sh', () => {
       const result = start();
       expect(result.status).toBe(0);
       expect(existsSync(calls)).toBe(false);
-      expect(existsSync(join(queueHome, 'implement-spend.jsonl'))).toBe(false);
       // Not ours to remove
       expect(existsSync(join(queueHome, 'implement.lock'))).toBe(true);
     });
@@ -1028,7 +984,7 @@ describe('implement.sh', () => {
         chmodSync(join(bin, 'claude'), 0o755);
       };
 
-      it('does not start without them, and reserves nothing', () => {
+      it('does not start without them', () => {
         fakeClaude(0, '{}');
         const result = start({
           AGENT_QUEUE_LINEAR_TOOLS_CMD:
@@ -1036,9 +992,6 @@ describe('implement.sh', () => {
         });
         expect(result.status).toBe(1);
         expect(existsSync(calls)).toBe(false);
-        expect(existsSync(join(queueHome, 'implement-spend.jsonl'))).toBe(
-          false
-        );
         expect(rows('runs.jsonl')).toEqual([
           expect.objectContaining({
             outcome: 'failed',
@@ -1094,15 +1047,12 @@ describe('implement.sh', () => {
         );
       });
 
-      it('does not start without a Linear tool list, and reserves nothing', () => {
+      it('does not start without a Linear tool list', () => {
         fakeClaude(0, '{}');
         rmSync(join(scripts, 'linear-tools.txt'));
         const result = start();
         expect(result.status).toBe(1);
         expect(existsSync(calls)).toBe(false);
-        expect(existsSync(join(queueHome, 'implement-spend.jsonl'))).toBe(
-          false
-        );
         expect(rows('runs.jsonl')).toEqual([
           expect.objectContaining({
             outcome: 'failed',
@@ -1143,13 +1093,10 @@ describe('implement.sh', () => {
     });
 
     it('records a cap when the session hits its budget', () => {
-      fakeClaude(1, '{"subtype":"error_max_budget_usd","total_cost_usd":15}');
+      fakeClaude(1, '{"subtype":"error_max_budget_usd","total_cost_usd":20}');
       start();
       const outcomes = rows('runs.jsonl').map((r) => r['outcome']);
       expect(outcomes.at(-1)).toBe('cap');
-      expect(rows('implement-spend.jsonl')).toEqual([
-        { day: today(), ticket: 'COD-1', cost: 15, kind: 'reserve' }
-      ]);
       expect(existsSync(join(queueHome, 'implement.lock'))).toBe(false);
     });
 
@@ -1287,9 +1234,9 @@ describe('implement.sh', () => {
       };
 
       it('tags a hit cap as run_failed', () => {
-        fakeClaude(1, '{"subtype":"error_max_budget_usd","total_cost_usd":15}');
+        fakeClaude(1, '{"subtype":"error_max_budget_usd","total_cost_usd":20}');
         expect(told()).toMatch(
-          /--level urgent --source implement --push run_failed Agent queue: an implementing session on COD-1 hit the \$15 cap and stopped/
+          /--level urgent --source implement --push run_failed Agent queue: an implementing session on COD-1 hit the \$20 cap and stopped/
         );
       });
 
@@ -1307,19 +1254,14 @@ describe('implement.sh', () => {
       expect(rows('runs.jsonl').at(-1)?.['outcome']).toBe('failed');
     });
 
-    it('charges the full budget when the session leaves no result', () => {
+    it('shows no cost when the session leaves no result', () => {
       fakeClaude(137, '');
       start();
-      // The reservation stands: no settle row
-      expect(rows('implement-spend.jsonl')).toEqual([
-        { day: today(), ticket: 'COD-1', cost: 15, kind: 'reserve' }
-      ]);
-      // ...but the row doesn't show it as spent
       const detail = rows('runs.jsonl').at(-1)?.['detail'];
       expect(detail).toMatch(
         /^COD-1 answered · claude exited \d+ · cost unknown · log /
       );
-      expect(detail).not.toContain('$15.00');
+      expect(detail).not.toContain('$20.00');
     });
   });
 });

@@ -40,7 +40,7 @@ vi.mock('../services/agent-queue', async (importOriginal) => ({
   readClaudeConfig: () => claudeConfig,
   worktreeOf: () => '/nowhere',
   envCopyDrift: () => 'current',
-  implementReport: () => ({ spent: undefined, cap: 40, last: undefined }),
+  implementReport: () => ({ last: undefined }),
   jobPathChecks: (...args: unknown[]) => jobPathChecks(...args),
   githubAppCheck: (...args: unknown[]) => githubAppCheck(...args)
 }));
