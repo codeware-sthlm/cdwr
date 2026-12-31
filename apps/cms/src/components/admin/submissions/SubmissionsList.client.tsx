@@ -29,6 +29,10 @@ import {
   SheetTitle
 } from '@codeware/shared/ui/shadcn/components/sheet';
 import {
+  ToggleGroup,
+  ToggleGroupItem
+} from '@codeware/shared/ui/shadcn/components/toggle-group';
+import {
   ArrowDownTrayIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -53,17 +57,24 @@ import {
   notificationIssueLabel,
   notificationIssueMessage
 } from './notification-issue';
+import { SHOW_FILTERS, type ShowFilter } from './show-filter';
 import {
   type StepDirection,
   stepKeyDirection,
   stepSubmission
 } from './submission-step';
-import type { SubmissionFormOption, SubmissionListItem } from './types';
+import type {
+  SubmissionCounts,
+  SubmissionFormOption,
+  SubmissionListItem,
+  SubmissionsFilter
+} from './types';
 
 type Props = {
   rows: Array<SubmissionListItem>;
   formOptions: Array<SubmissionFormOption>;
-  filter: { formId: number | null; unreadOnly: boolean; page: number };
+  filter: SubmissionsFilter;
+  counts: SubmissionCounts;
   totalDocs: number;
   totalPages: number;
   /** Resolved collection label, used for the heading and the breadcrumb */
@@ -72,6 +83,18 @@ type Props = {
 
 /** Select needs a non-empty value for the "no filter" option */
 const ALL_FORMS = 'all';
+
+const SHOW_LABEL_KEYS = {
+  all: 'formSubmissions:showAll',
+  unread: 'formSubmissions:showUnread',
+  failed: 'formSubmissions:showNotDelivered'
+} as const satisfies Record<ShowFilter, TranslationsKeys>;
+
+const EMPTY_TITLE_KEYS = {
+  all: 'formSubmissions:emptyTitle',
+  unread: 'formSubmissions:emptyUnread',
+  failed: 'formSubmissions:emptyNotDelivered'
+} as const satisfies Record<ShowFilter, TranslationsKeys>;
 
 /** Values shown in a row's preview before it is truncated */
 const PREVIEW_FIELDS = 3;
@@ -100,6 +123,7 @@ export const SubmissionsList: React.FC<Props> = ({
   rows,
   formOptions,
   filter,
+  counts,
   totalDocs,
   totalPages,
   collectionLabel
@@ -113,7 +137,7 @@ export const SubmissionsList: React.FC<Props> = ({
 
   const [openId, setOpenId] = useState<number | null>(null);
   // The page's rows as they were when the sheet opened. Marking a row read
-  // refreshes `rows`, and with "Unread only" on the open row drops out of
+  // refreshes `rows`, and with the Unread segment on the open row drops out of
   // them — the sheet reads and steps from this copy so it stays open.
   const [sheetRows, setSheetRows] = useState<Array<SubmissionListItem>>([]);
   // Rows already marked read in this session, so the marker clears without
@@ -123,7 +147,7 @@ export const SubmissionsList: React.FC<Props> = ({
   // The filter the snapshot was taken under. A new page or filter (Back
   // included) is another list, so the sheet closes rather than keep stepping
   // through the old one
-  const filterKey = `${filter.formId}|${filter.unreadOnly}|${filter.page}`;
+  const filterKey = `${filter.formId}|${filter.show}|${filter.page}`;
   const [sheetFilterKey, setSheetFilterKey] = useState(filterKey);
   if (openId !== null && sheetFilterKey !== filterKey) {
     // Adjusting state while rendering, so it never shows the old list
@@ -293,18 +317,44 @@ export const SubmissionsList: React.FC<Props> = ({
                 </SelectContent>
               </Select>
 
-              <Button
-                variant={filter.unreadOnly ? 'default' : 'outline'}
-                aria-pressed={filter.unreadOnly}
-                onClick={() =>
-                  setParams({
-                    unread: filter.unreadOnly ? null : 'true',
-                    page: null
-                  })
-                }
+              <ToggleGroup
+                type="single"
+                variant="segmented"
+                size="sm"
+                value={filter.show}
+                aria-label={t('formSubmissions:show')}
+                onValueChange={(next) => {
+                  const chosen = SHOW_FILTERS.find((option) => option === next);
+                  if (chosen) {
+                    setParams({
+                      show: chosen === 'all' ? null : chosen,
+                      unread: null,
+                      page: null
+                    });
+                  }
+                }}
               >
-                {t('formSubmissions:unreadOnly')}
-              </Button>
+                {SHOW_FILTERS.map((option) => {
+                  const label = t(SHOW_LABEL_KEYS[option]);
+                  const count = counts[option];
+                  return (
+                    <ToggleGroupItem
+                      key={option}
+                      value={option}
+                      aria-label={
+                        count === null ? label : `${label} (${count})`
+                      }
+                    >
+                      {label}
+                      {count !== null && (
+                        <span className="text-muted-foreground tabular-nums">
+                          {count}
+                        </span>
+                      )}
+                    </ToggleGroupItem>
+                  );
+                })}
+              </ToggleGroup>
 
               <Button
                 variant="outline"
@@ -354,8 +404,13 @@ export const SubmissionsList: React.FC<Props> = ({
             <div className="rounded-lg border border-dashed border-border">
               <EmptyState
                 icon={InboxIcon}
-                title={t('formSubmissions:emptyTitle')}
-                description={t('formSubmissions:empty')}
+                // Past the last page the segment isn't empty, only this page
+                title={t(EMPTY_TITLE_KEYS[totalDocs > 0 ? 'all' : filter.show])}
+                description={
+                  filter.show === 'all' && totalDocs === 0
+                    ? t('formSubmissions:empty')
+                    : undefined
+                }
               />
             </div>
           ) : (

@@ -1,6 +1,7 @@
 import type { ResolvedSubmissionField } from '@codeware/shared/util/payload-utils';
 
 import type { NotificationIssue } from './notification-issue';
+import type { ShowFilter } from './show-filter';
 
 /** One submission, flattened for display. */
 export type SubmissionListItem = {
@@ -27,6 +28,12 @@ export type SubmissionFormOption = {
 export type SubmissionsFilter = {
   /** Selected form id, or null for "all forms" */
   formId: number | null;
-  unreadOnly: boolean;
+  show: ShowFilter;
   page: number;
 };
+
+/**
+ * Submission counts per show option, ignoring the show filter itself.
+ * `null` when a count could not be read.
+ */
+export type SubmissionCounts = Record<ShowFilter, number | null>;

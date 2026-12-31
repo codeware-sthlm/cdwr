@@ -4,6 +4,9 @@ import type { PayloadRuntime } from '../payload-runtime.types';
 
 import { countDocs } from './count-docs';
 
+/** Unread: nobody has opened the submission, so `readAt` is still null */
+export const UNREAD_SUBMISSION_WHERE: Where = { readAt: { exists: false } };
+
 /**
  * Count form submissions nobody has opened yet.
  *
@@ -26,10 +29,7 @@ export async function countUnreadSubmissions(
 
   return countDocs(runtime, 'form-submissions', {
     where: {
-      and: [
-        ...(tenantWhere ? [tenantWhere] : []),
-        { readAt: { exists: false } }
-      ]
+      and: [...(tenantWhere ? [tenantWhere] : []), UNREAD_SUBMISSION_WHERE]
     }
   });
 }
