@@ -98,7 +98,8 @@ triage_take_requests() {
   return 0
 }
 
-# triage_fetch <shortId,…>: reads the issues into triage-in/issues.json with `cdwr agent sentry-issues`, under
+# triage_fetch <shortId,…> [dir]: reads the issues into triage-in/issues.json (or <dir>/issues.json, as
+# sentry_wake_pass does so it never clobbers triage-in) with `cdwr agent sentry-issues`, under
 # a deadline of its own (AGENT_QUEUE_TRIAGE_FETCH_DEADLINE, in seconds). Prints the result object
 # { written, ok, failed } and returns 0; when the command failed or timed out it prints the reason and
 # returns 1. The reason is never the command's own output, except a usage error that names a variable
@@ -106,7 +107,7 @@ triage_take_requests() {
 # the session never holds them.
 triage_fetch() {
   setopt local_options no_err_exit
-  local ids="$1" deadline="${AGENT_QUEUE_TRIAGE_FETCH_DEADLINE:-120}" dir="$HOME_DIR/triage-in" out="$HOME_DIR/triage-fetch.$$.json" err="$HOME_DIR/triage-fetch.$$.err" cpid watchdog rc msg
+  local ids="$1" deadline="${AGENT_QUEUE_TRIAGE_FETCH_DEADLINE:-120}" dir="${2:-$HOME_DIR/triage-in}" out="$HOME_DIR/triage-fetch.$$.json" err="$HOME_DIR/triage-fetch.$$.err" cpid watchdog rc msg
   mkdir -p "$dir"
   rm -f "$dir/issues.json"
   ( cd "$REPO" || exit 1

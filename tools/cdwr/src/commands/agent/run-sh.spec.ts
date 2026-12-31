@@ -751,6 +751,8 @@ describe('run.sh', () => {
       'ready_pass',
       'dismiss_pass',
       'sentry_dismiss_pass',
+      'sentry_wake_pass',
+      'sentry_wake_activity',
       'refine_read',
       'refine_pass',
       'draft_why',
@@ -765,6 +767,7 @@ describe('run.sh', () => {
     }
     const queries = [
       'IDEA_READ',
+      'SENTRY_WAKE_READ',
       'REFINE_READ',
       'REFINE_ISSUE',
       'REFINE_PARENT',
@@ -2124,10 +2127,11 @@ describe('run.sh without Linear documents', () => {
     expect(code.match(/^ {2}ready_pass$/gm)).toHaveLength(1);
     expect(code.match(/^ {2}dismiss_pass$/gm)).toHaveLength(1);
     expect(code.match(/^ {2}sentry_dismiss_pass$/gm)).toHaveLength(1);
+    expect(code.match(/^ {2}sentry_wake_pass$/gm)).toHaveLength(1);
     expect(code.match(/^ {2}refine_pass$/gm)).toHaveLength(1);
     expect(code.match(/^ {2}draft_pass$/gm)).toHaveLength(1);
     expect(code).toMatch(
-      /err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}ready_pass\n {2}dismiss_pass\n {2}sentry_dismiss_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)"/
+      /err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}ready_pass\n {2}dismiss_pass\n {2}sentry_dismiss_pass\n {2}sentry_wake_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)"/
     );
   });
 
@@ -2196,7 +2200,7 @@ describe('run.sh without Linear documents', () => {
 
   it('closes parents, clears labels then labels parts after the watches, never on --check', () => {
     expect(code).toMatch(
-      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}implement_drift\n {2}apply_lists\n {2}docs_sync\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}ready_pass\n {2}dismiss_pass\n {2}sentry_dismiss_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
+      /if ! \$check; then\n {2}watched=true\n {2}err="\$\(watch_prs\)"[^\n]*\n {2}implement_drift\n {2}apply_lists\n {2}docs_sync\n {2}err="\$\(watch_renovate\)"[^\n]*\n {2}err="\$\(close_parents\)"[^\n]*\n {2}err="\$\(clear_labels "\$watched"\)" \|\| \{[^\n]*\n {2}err="\$\(label_parts\)" \|\| \{[^\n]*\n {2}idea_pass\n {2}ready_pass\n {2}dismiss_pass\n {2}sentry_dismiss_pass\n {2}sentry_wake_pass\n {2}refine_pass\n {2}draft_pass\n {2}chat_pass\n {2}err="\$\(promote_plans\)" \|\| \{/
     );
   });
 
@@ -8310,7 +8314,8 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
     'COD-11': { id: 'uuid-11', labels: ['sentry', 'bug'] },
     'COD-12': { id: 'uuid-12', labels: ['sentry', 'agent:ready'] },
     'COD-13': { id: 'uuid-13', labels: ['sentry'], state: 'canceled' },
-    'COD-14': { id: 'uuid-14', labels: ['sentry'], dismissed: true }
+    'COD-14': { id: 'uuid-14', labels: ['sentry'], dismissed: true },
+    'COD-15': { id: 'uuid-15', labels: ['sentry', 'nx-plugins'] }
   };
   const read = (t: Tk | undefined) => ({
     data: {
@@ -8664,10 +8669,11 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
   });
 
   it.each([
-    ['is not a sentry ticket', 'COD-6', 'not a sentry ticket'],
-    ['carries an agent: label', 'COD-12', 'already decided: agent:ready'],
-    ['is closed', 'COD-13', 'already closed'],
-    ['does not exist', 'COD-99', 'no such ticket']
+    ['is not a sentry ticket', 'COD-6', 'COD-6 is not a sentry ticket'],
+    ["is another repo's", 'COD-15', "COD-15 is another repo's ticket"],
+    ['carries an agent: label', 'COD-12', 'COD-12 has agent:ready'],
+    ['is closed', 'COD-13', 'COD-13 is closed'],
+    ['does not exist', 'COD-99', 'COD-99 does not exist']
   ])('sentry-dismiss is refused when the ticket %s', (_name, ticket, why) => {
     const r = run('sentry_dismiss_pass', { ticket, reason: 'expected' });
     expect(r.writes).toEqual([]);
@@ -8713,6 +8719,283 @@ describe('desk.sh ready_pass and dismiss_pass', () => {
     expect(r.patches[1].body).toMatchObject({ status: 'pending' });
     expect(r.deletes).toEqual([]);
     expect(r.upserts).toEqual([]);
+  });
+});
+
+// The host wakes a Sentry card snoozed "until it recurs": the ticket closed, or Sentry saw the issue again
+describe('desk.sh sentry_wake_pass', () => {
+  const fn = (name: string) =>
+    `${DESK}\n${SCRIPT}`.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let home: string;
+
+  const iso = (ago: number) => new Date(Date.now() - ago * 60_000);
+  // event_at as Supabase prints it, with microseconds and an offset
+  const EVENT_AT = () => iso(60).toISOString().replace('Z', '123+00:00');
+
+  type Opts = {
+    rows?: unknown;
+    tickets?: Record<
+      string,
+      {
+        state?: string;
+        title?: string;
+        gone?: boolean;
+        notFound?: boolean;
+        labels?: string[];
+      }
+    >;
+    triage?: Record<string, unknown>;
+    lastSeen?: Record<string, string>;
+    stamp?: number;
+    fetchFails?: boolean;
+  };
+
+  const run = (opts: Opts = {}) => {
+    const rows = opts.rows ?? [{ ticket: 'COD-1', event_at: EVENT_AT() }];
+    const tickets = opts.tickets ?? { 'COD-1': {} };
+    writeFileSync(join(home, 'rows.json'), JSON.stringify(rows));
+    for (const [key, t] of Object.entries(tickets)) {
+      writeFileSync(
+        join(home, `read-${key}`),
+        JSON.stringify(
+          t.notFound
+            ? { data: null, errors: [{ message: 'Entity not found: Issue' }] }
+            : {
+                data: {
+                  issue: t.gone
+                    ? null
+                    : {
+                        identifier: key,
+                        title: t.title ?? 'A title',
+                        state: { type: t.state ?? 'backlog' },
+                        labels: {
+                          nodes: (t.labels ?? []).map((name) => ({ name }))
+                        }
+                      }
+                }
+              }
+        )
+      );
+    }
+    if (opts.triage) {
+      writeFileSync(
+        join(home, 'sentry-triage.json'),
+        JSON.stringify(opts.triage)
+      );
+    }
+    writeFileSync(
+      join(home, 'issues-out.json'),
+      JSON.stringify({
+        issues: Object.fromEntries(
+          Object.entries(opts.lastSeen ?? {}).map(([id, lastSeen]) => [
+            id,
+            { issue: { lastSeen } }
+          ])
+        )
+      })
+    );
+    if (opts.stamp !== undefined) {
+      writeFileSync(join(home, 'sentry-wake-at'), String(opts.stamp));
+    }
+    const script = [
+      `HOME_DIR="${home}"; SENTRY_WAKE_READ=WAKEREAD`,
+      'telemetry_on() { return 0; }',
+      'telemetry_host() { print nuc; }',
+      `supabase_select() { print -r -- "$1|$2" >> "${home}/selects"; cat "${home}/rows.json"; }`,
+      `supabase_upsert() { print -r -- "$1|$2|$3|$4" >> "${home}/upserts"; }`,
+      `supabase_delete() { print -r -- "$1|$2" >> "${home}/deletes"; }`,
+      `note() { print -r -- "$*" >> "${home}/notes"; }`,
+      `linear() { print -r -- "read $2" >> "${home}/calls"; f="${home}/read-$(jq -r .id <<<"$2")"; if [[ -e "$f" ]]; then cat "$f"; else print -r -- '{}'; fi; }`,
+      'triage_fetch() {',
+      `  print -r -- "$1|$2" >> "${home}/fetches"`,
+      `  print -r -- "$AGENT_QUEUE_TRIAGE_FETCH_DEADLINE" >> "${home}/deadlines"`,
+      opts.fetchFails
+        ? '  print -r -- "timed out after 120s"; return 1'
+        : `  mkdir -p "$2"; cp "${home}/issues-out.json" "$2/issues.json"; print -r -- '{"written":1,"ok":[],"failed":[]}'`,
+      '}',
+      fn('refine_read'),
+      fn('sentry_wake_activity'),
+      fn('sentry_wake_pass'),
+      'sentry_wake_pass'
+    ].join('\n');
+    const result = spawnSync('zsh', ['-c', script], {
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'] ?? '', HOME: home }
+    });
+    const lines = (name: string) =>
+      existsSync(join(home, name))
+        ? readFileSync(join(home, name), 'utf8').trim().split('\n')
+        : [];
+    return {
+      stderr: result.stderr,
+      selects: lines('selects'),
+      reads: lines('calls'),
+      fetches: lines('fetches'),
+      deadlines: lines('deadlines'),
+      deletes: lines('deletes'),
+      upserts: lines('upserts').map(
+        (l) =>
+          JSON.parse(l.split('|').slice(2, -1).join('|')) as Record<
+            string,
+            unknown
+          >
+      ),
+      notes: lines('notes'),
+      stamped: existsSync(join(home, 'sentry-wake-at'))
+        ? readFileSync(join(home, 'sentry-wake-at'), 'utf8').trim()
+        : ''
+    };
+  };
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'sentry-wake-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  const nowSecs = () => Math.floor(Date.now() / 1000);
+  const triage = { 'CMS-2Z': { ticket: 'COD-1' } };
+
+  it('wakes a snooze when Sentry saw the issue after the press', () => {
+    const r = run({
+      triage,
+      lastSeen: { 'CMS-2Z': iso(10).toISOString() }
+    });
+    expect(r.fetches).toEqual([`CMS-2Z|${home}/sentry-wake-in`]);
+    expect(r.deletes).toEqual(['snoozes|ticket=eq.COD-1&kind=eq.sentry']);
+    expect(r.upserts[0]).toMatchObject({
+      ticket: 'COD-1',
+      actor: 'agent',
+      change: 'woke COD-1: CMS-2Z seen again',
+      host: 'nuc'
+    });
+    expect(String(r.upserts[0]['event_id'])).toMatch(/^sentry-wake:COD-1:\d+$/);
+    expect(r.selects).toEqual([
+      'snoozes|kind=eq.sentry&select=ticket,event_at'
+    ]);
+    expect(Number(r.stamped)).toBeGreaterThanOrEqual(nowSecs() - 5);
+  });
+
+  it('keeps a snooze when Sentry has not seen the issue since', () => {
+    const r = run({
+      triage,
+      lastSeen: { 'CMS-2Z': iso(120).toISOString() }
+    });
+    expect(r.fetches).toHaveLength(1);
+    expect(r.deletes).toEqual([]);
+    expect(r.upserts).toEqual([]);
+  });
+
+  it('wakes a snooze whose ticket is closed, without a Sentry read', () => {
+    const r = run({ tickets: { 'COD-1': { state: 'canceled' } } });
+    expect(r.fetches).toEqual([]);
+    expect(r.deletes).toEqual(['snoozes|ticket=eq.COD-1&kind=eq.sentry']);
+    expect(r.upserts[0]['change']).toBe('woke COD-1: ticket closed');
+  });
+
+  it('reads Sentry with a 30 second deadline', () => {
+    const r = run({ triage, lastSeen: { 'CMS-2Z': iso(120).toISOString() } });
+    expect(r.deadlines).toEqual(['30']);
+  });
+
+  it('wakes a snooze whose ticket Linear does not know', () => {
+    const r = run({ tickets: { 'COD-1': { notFound: true } } });
+    expect(r.fetches).toEqual([]);
+    expect(r.deletes).toEqual(['snoozes|ticket=eq.COD-1&kind=eq.sentry']);
+    expect(r.upserts[0]['change']).toBe('woke COD-1: ticket closed');
+  });
+
+  it('wakes a snooze whose ticket the queue holds, without a Sentry read', () => {
+    const r = run({
+      tickets: { 'COD-1': { labels: ['sentry', 'agent:ready'] } },
+      triage
+    });
+    expect(r.fetches).toEqual([]);
+    expect(r.deletes).toEqual(['snoozes|ticket=eq.COD-1&kind=eq.sentry']);
+    expect(r.upserts[0]['change']).toBe('woke COD-1: ticket has agent:ready');
+  });
+
+  it('wakes a snooze whose ticket is gone', () => {
+    const r = run({ tickets: { 'COD-1': { gone: true } } });
+    expect(r.deletes).toEqual(['snoozes|ticket=eq.COD-1&kind=eq.sentry']);
+    expect(r.upserts[0]['change']).toBe('woke COD-1: ticket closed');
+  });
+
+  it('is held by a stamp under ten minutes old, and runs again after it', () => {
+    const held = run({ stamp: nowSecs() - 300 });
+    expect(held.selects).toEqual([]);
+    expect(held.reads).toEqual([]);
+    rmSync(join(home, 'selects'), { force: true });
+    const again = run({
+      stamp: nowSecs() - 601,
+      tickets: { 'COD-1': { state: 'completed' } }
+    });
+    expect(again.deletes).toEqual(['snoozes|ticket=eq.COD-1&kind=eq.sentry']);
+  });
+
+  it('does nothing, and does not stamp, without sentry snoozes', () => {
+    const r = run({ rows: [] });
+    expect(r.reads).toEqual([]);
+    expect(r.fetches).toEqual([]);
+    expect(r.stamped).toBe('');
+  });
+
+  it('takes the short id from the title when sentry-triage.json lacks it', () => {
+    const r = run({
+      tickets: { 'COD-1': { title: 'CMS-31: TypeError in render' } },
+      lastSeen: { 'CMS-31': iso(10).toISOString() }
+    });
+    expect(r.fetches).toEqual([`CMS-31|${home}/sentry-wake-in`]);
+    expect(r.deletes).toEqual(['snoozes|ticket=eq.COD-1&kind=eq.sentry']);
+  });
+
+  it('takes the short id from prev.ticket in sentry-triage.json', () => {
+    const r = run({
+      triage: { 'CMS-9': { ticket: 'COD-7', prev: { ticket: 'COD-1' } } },
+      lastSeen: { 'CMS-9': iso(10).toISOString() }
+    });
+    expect(r.fetches).toEqual([`CMS-9|${home}/sentry-wake-in`]);
+    expect(r.deletes).toEqual(['snoozes|ticket=eq.COD-1&kind=eq.sentry']);
+  });
+
+  it('skips a ticket with no short id', () => {
+    const r = run();
+    expect(r.fetches).toEqual([]);
+    expect(r.deletes).toEqual([]);
+    expect(r.notes.join('\n')).toContain('COD-1 has no Sentry short id');
+  });
+
+  it('reads Sentry once for every open ticket', () => {
+    const r = run({
+      rows: [
+        { ticket: 'COD-1', event_at: EVENT_AT() },
+        { ticket: 'COD-2', event_at: EVENT_AT() }
+      ],
+      tickets: { 'COD-1': {}, 'COD-2': {} },
+      triage: { 'CMS-2Z': { ticket: 'COD-1' }, 'CMS-30': { ticket: 'COD-2' } },
+      lastSeen: {
+        'CMS-2Z': iso(10).toISOString(),
+        'CMS-30': iso(120).toISOString()
+      }
+    });
+    expect(r.fetches).toEqual([`CMS-2Z,CMS-30|${home}/sentry-wake-in`]);
+    expect(r.deletes).toEqual(['snoozes|ticket=eq.COD-1&kind=eq.sentry']);
+  });
+
+  it('leaves the rows and still stamps when the Sentry read fails', () => {
+    const r = run({ triage, fetchFails: true });
+    expect(r.deletes).toEqual([]);
+    expect(r.notes.join('\n')).toContain('the Sentry read failed');
+    expect(Number(r.stamped)).toBeGreaterThanOrEqual(nowSecs() - 5);
+  });
+
+  it('skips a ticket Linear did not answer for', () => {
+    const r = run({ tickets: {}, triage });
+    expect(r.fetches).toEqual([]);
+    expect(r.deletes).toEqual([]);
+    expect(r.notes.join('\n')).toContain('COD-1 was not read');
   });
 });
 
