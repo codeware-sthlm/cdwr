@@ -572,6 +572,37 @@ describe('parseCommand', () => {
     );
   });
 
+  it.each(['expected', "won't fix", 'not a bug'])(
+    'accepts sentry-dismiss with the reason %s',
+    (reason) => {
+      expect(
+        parseCommand({
+          host: 'nuc',
+          kind: 'sentry-dismiss',
+          args: { ticket: 'COD-9', reason }
+        })
+      ).toEqual({
+        host: 'nuc',
+        kind: 'sentry-dismiss',
+        args: { ticket: 'COD-9', reason }
+      });
+    }
+  );
+
+  it.each([
+    undefined,
+    { ticket: 'COD-9' },
+    { reason: 'expected' },
+    { ticket: 'COD-9', reason: 'Expected' },
+    { ticket: 'COD-9', reason: 'meh' },
+    { ticket: 'ENG-9', reason: 'expected' },
+    { ticket: 'COD-9', reason: 'expected', note: 'x' }
+  ])('refuses sentry-dismiss with %j', (args) => {
+    expect(parseCommand({ host: 'nuc', kind: 'sentry-dismiss', args })).toBe(
+      "sentry-dismiss takes a ticket and a reason: expected, won't fix, not a bug"
+    );
+  });
+
   it('accepts restart with a sha, a null sha or no sha key', () => {
     const base = { tenant: 'acme', app: 'cdwr-cms-acme' };
     for (const [args, sha] of [
@@ -711,6 +742,28 @@ describe('parseCommand', () => {
       host: 'nuc',
       kind: 'snooze',
       args: { ticket: 'COD-1', kind: 'idea', eventAt: null }
+    });
+  });
+
+  it('accepts snooze on a sentry card', () => {
+    expect(
+      parseCommand({
+        host: 'nuc',
+        kind: 'snooze',
+        args: {
+          ticket: 'COD-1',
+          kind: 'sentry',
+          eventAt: '2026-12-31T10:00:00Z'
+        }
+      })
+    ).toEqual({
+      host: 'nuc',
+      kind: 'snooze',
+      args: {
+        ticket: 'COD-1',
+        kind: 'sentry',
+        eventAt: '2026-12-31T10:00:00.000Z'
+      }
     });
   });
 
@@ -1899,6 +1952,25 @@ describe('createHandler', () => {
     expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toMatchObject({
       kind: 'idea-decline',
       args: { ticket: 'COD-9', word: 'later' },
+      status: 'pending'
+    });
+    expect(callsTo(fetch, 'activity')).toHaveLength(0);
+  });
+
+  it('stores a sentry-dismiss pending for a known host, with no RPC and no activity', async () => {
+    const { handle, fetch } = await setup();
+    const res = await handle(
+      post({
+        host: 'nuc',
+        kind: 'sentry-dismiss',
+        args: { ticket: 'COD-9', reason: 'expected' }
+      })
+    );
+    expect(res.status).toBe(202);
+    expect(callsTo(fetch, 'rpc/')).toHaveLength(0);
+    expect(bodyOf(callsTo(fetch, 'desk_commands', 'POST')[0])).toMatchObject({
+      kind: 'sentry-dismiss',
+      args: { ticket: 'COD-9', reason: 'expected' },
       status: 'pending'
     });
     expect(callsTo(fetch, 'activity')).toHaveLength(0);
