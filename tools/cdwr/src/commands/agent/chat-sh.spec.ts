@@ -847,6 +847,44 @@ describe('chat.sh', () => {
       expect(events).toEqual([]);
     });
 
+    describe('the usage hold', () => {
+      it('answers once and ends the turn held, without a run', async () => {
+        fakeClaude([]);
+        const sampled = Date.now() - 6e4;
+        const start0 = sampled - 84 * 36e5;
+        const fresh = (kind: string, h: number, p: number) => ({
+          kind,
+          reset: false,
+          resetsAt: new Date(start0 + h * 36e5).toISOString(),
+          start: new Date(start0).toISOString(),
+          used: p / 2,
+          sampledAt: new Date(sampled).toISOString(),
+          projected: p
+        });
+        mkdirSync(queueHome, { recursive: true });
+        writeFileSync(
+          join(queueHome, 'plan-windows.json'),
+          JSON.stringify({
+            five_hour: { ...fresh('five_hour', 168, 10), resetsAt: undefined },
+            seven_day: fresh('seven_day', 168, 99)
+          })
+        );
+        seed([user('hi')]);
+        const result = await start();
+        expect(result.status).toBe(0);
+        expect(claudeRan()).toBe(false);
+        const rows = stored();
+        expect(rows).toHaveLength(2);
+        expect(rows[0]?.body['text']).toEqual(
+          expect.stringContaining("plan's usage window is at its threshold")
+        );
+        expect(rows[1]).toEqual({
+          kind: 'turn-end',
+          body: { upto: 1, error: 'held' }
+        });
+      });
+    });
+
     describe('the monthly cap', () => {
       const seedLedger = (cost: number): void => {
         mkdirSync(queueHome, { recursive: true });

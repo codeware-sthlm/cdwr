@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const FROM = '! -e /opt/agent-host/session-launch.sh';
@@ -16,5 +16,12 @@ export const libWithTempLauncher = (dir: string): string => {
   const launcher = join(dir, 'session-launch.sh').replace(/'/g, "'\\''");
   const path = join(dir, 'lib.sh');
   writeFileSync(path, SOURCE.replace(FROM, `! -e '${launcher}'`));
+  // usage_hold reads watch.jq (and the guard it includes) from beside lib.sh
+  for (const jq of ['watch.jq', 'guard.jq']) {
+    copyFileSync(
+      new URL(`../../agent-queue/${jq}`, import.meta.url),
+      join(dir, jq)
+    );
+  }
   return path;
 };

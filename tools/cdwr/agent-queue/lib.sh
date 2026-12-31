@@ -629,7 +629,7 @@ limit_hold() {
 # Every launcher asks usage_hold before it starts claude: plan_hold in watch.jq over plan-windows.json
 # and the desk's plan-hold.json. usage-hold in the queue home keeps the newest reason per group, so a
 # launcher notes a hold once per change (USAGE_HOLD_NEW), not on every tick.
-USAGE_HOLD_DIR="${${(%):-%x}:A:h}" USAGE_HOLD_NEW=false
+USAGE_HOLD_DIR="${${(%):-%x}:A:h}" USAGE_HOLD_NEW=false USAGE_HOLD_REASON=
 # usage_hold <kind>: succeeds while a launch of <kind> waits, printing the reason. When the gate can't
 # be read, background waits and work goes, as with stale windows.
 usage_hold() {
@@ -654,6 +654,7 @@ usage_hold() {
       USAGE_HOLD_NEW=true
       { grep -v "^$group"$'\t' "$file" 2>/dev/null; print -r -- "$line"; } > "$file.tmp.$$" && mv "$file.tmp.$$" "$file" 2>/dev/null
     fi
+    USAGE_HOLD_REASON="$reason"
     print -r -- "$reason"
     return 0
   fi

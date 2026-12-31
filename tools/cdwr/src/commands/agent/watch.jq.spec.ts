@@ -8640,6 +8640,38 @@ describe('launch', () => {
     expect(res.reason).toBe('a launched session is still running');
   });
 
+  describe('the usage hold', () => {
+    it('notifies, without launching, while the plan is held', () => {
+      const res = launch(
+        pick(),
+        guards({ usageHold: 'work held: 7-day projected 92%' })
+      );
+      expect(res).toMatchObject({
+        action: 'notify',
+        reason: 'held: work held: 7-day projected 92%',
+        key: 'COD-1 answered'
+      });
+      expect(res.last).toBeUndefined();
+    });
+
+    it.each([
+      ['null', { usageHold: null }],
+      ['absent', {}]
+    ])('launches as before when the hold is %s', (_name, over) => {
+      expect(launch(pick(), guards(over)).action).toBe('launch');
+    });
+
+    it('comes after the session limit and before the cap checks', () => {
+      expect(
+        launch(pick(), guards({ usageHold: 'x', limitedUntil: '07:10 UTC' }))
+          .reason
+      ).toBe('session limit, resets 07:10 UTC');
+      expect(launch(pick(), guards({ usageHold: 'x', cap: null })).reason).toBe(
+        'held: x'
+      );
+    });
+  });
+
   describe('the plan session limit', () => {
     it('notifies, without launching, until the reset', () => {
       const res = launch(pick(), guards({ limitedUntil: '07:10 UTC' }));

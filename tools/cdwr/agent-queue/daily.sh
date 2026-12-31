@@ -312,6 +312,8 @@ suggest_run() {
   local -A seen
   local S=mcp__claude_ai_Sentry
   run_kind=suggest
+  # Held by the plan's usage: nothing is taken, the gate stays due for the next tick
+  if usage_hold suggest >/dev/null; then $USAGE_HOLD_NEW && note "suggest: $USAGE_HOLD_REASON"; return 0; fi
   linear_ok || { suggested_line "no Linear tools"; return 0; }
   cd "$REPO"
   to_main suggesting
@@ -444,6 +446,7 @@ suggest_run() {
 devlog_run() {
   local log result rc=0 spent="" outcome line id title count=0 verdict verdicts
   run_kind=devlog
+  if usage_hold devlog >/dev/null; then $USAGE_HOLD_NEW && note "devlog: $USAGE_HOLD_REASON"; return 0; fi
   linear_ok || { devlog_line "no Linear tools"; return 0; }
   cd "$REPO"
   to_main devlogging
@@ -597,6 +600,8 @@ review_run() {
   local -a own_args=() index_args=()
   local out="$HOME_DIR/review-out/review-out.json" model=opus requested=false
   run_kind=review
+  # Before the request is read or consumed: a desk click waits for the hold to lift
+  if usage_hold review >/dev/null; then $USAGE_HOLD_NEW && note "review: $USAGE_HOLD_REASON"; return 0; fi
   [[ -e "$HOME_DIR/review-requested" ]] && requested=true
   linear_ok || { review_line "no Linear tools"; return 0; }
   cd "$REPO"
@@ -784,6 +789,7 @@ refine_run() {
   local refinement index rows capped=false nr_in np_in nr_kept np_kept
   local out="$HOME_DIR/refine-out/refine-out.json" model=opus
   run_kind=refine
+  if usage_hold refine >/dev/null; then $USAGE_HOLD_NEW && note "refine: $USAGE_HOLD_REASON"; return 0; fi
   linear_ok || { note "refine: no Linear tools"; return 0; }
   telemetry_on || { note "refine: no telemetry"; return 0; }
   cd "$REPO"
@@ -984,6 +990,8 @@ draft_run() {
   local resp why check draft body ans stamp host got
   local out="$HOME_DIR/draft-out/draft-out.json" in="$HOME_DIR/draft-in.json" model=opus
   run_kind=draft
+  # Before the accept is claimed: the row stays for the next tick
+  if usage_hold draft >/dev/null; then $USAGE_HOLD_NEW && note "draft: $USAGE_HOLD_REASON"; return 0; fi
   host="$(telemetry_host)"
   finding="$(jq -r '.finding_id' <<<"$row")" owner="$(jq -r '.at | tostring' <<<"$row")"
   actor="$(jq -r '.actor // "unknown"' <<<"$row")" action="$(jq -r '.action // ""' <<<"$row")"

@@ -878,6 +878,8 @@ describe('triage.sh triage session', () => {
         crash?: boolean;
         usage?: boolean;
         hang?: boolean;
+        // the usage hold waits: nothing is taken
+        held?: boolean;
       } = {}
     ) => {
       if (state) {
@@ -926,6 +928,9 @@ describe('triage.sh triage session', () => {
             `claude_env=(env) claude_launch=("${home}/claude") LINEAR_MCP_ARGS=()`,
             'linear_ok() { return 0; }',
             'to_main() { :; }',
+            fetch.held === true
+              ? 'usage_hold() { USAGE_HOLD_NEW=true USAGE_HOLD_REASON="background held: test"; return 0; }'
+              : 'usage_hold() { USAGE_HOLD_NEW=false; return 1; }',
             `note() { print -r -- "note $*" >> "${home}/out"; }`,
             `record() { print -r -- "record $*" >> "${home}/out"; }`,
             `notice() { print -r -- "notice $*" >> "${home}/out"; }`,
@@ -953,6 +958,20 @@ describe('triage.sh triage session', () => {
         prev?: { at: string; verdict: string; ticket?: string };
       }
     > => JSON.parse(read('sentry-triage.json'));
+
+    it('takes nothing while the usage hold waits', () => {
+      const out = triage(
+        JSON.stringify({ result: 'nothing' }),
+        'ok',
+        undefined,
+        '',
+        { held: true }
+      );
+      expect(out).toBe('note triage: background held: test\n');
+      expect(existsSync(join(home, 'triage-ran-at'))).toBe(false);
+      expect(existsSync(join(home, 'sentry-triage.json'))).toBe(false);
+      expect(existsSync(join(home, 'args'))).toBe(false);
+    });
 
     it('stamps the hour and each issue as tried before the launch', () => {
       triage(JSON.stringify({ result: 'nothing' }));
