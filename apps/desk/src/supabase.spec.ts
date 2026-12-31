@@ -493,7 +493,8 @@ describe('toRuns', () => {
       rev: null,
       install: 'current',
       items: '',
-      paused: false
+      paused: false,
+      hold: null
     });
     expect(result?.attended).toEqual({
       verdict: 'idle',

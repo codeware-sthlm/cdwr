@@ -591,6 +591,14 @@ export const openApply = (items: readonly ApplyItem[]): ApplyItem[] =>
 // commit for a local build (the CI build passes AGENT_IMAGE_SHA).
 // With the listener up the interval reads "live · fallback 60 min" instead of "every 10 min".
 // queue_state ends with "· paused" while the queue is paused.
+// "· held: background, 7-day projected 92%" comes before it while the usage gate holds a group of launches.
+const parseHold = (line: string): Job['hold'] => {
+  const m = line.match(/·\s*held: (all|work|background), ([^·]+?)\s*(?:·|$)/);
+  return m
+    ? { group: m[1] as 'all' | 'work' | 'background', text: m[2] }
+    : null;
+};
+
 export function parseJob(text: string | null | undefined): Job | null {
   const line = lineAfter(text, 'Job:');
   if (!line) return null;
@@ -619,7 +627,8 @@ export function parseJob(text: string | null | undefined): Job | null {
     rev,
     install,
     items: between(line, 'out of date (', ')'),
-    paused: /·\s*paused\b/.test(line)
+    paused: /·\s*paused\b/.test(line),
+    hold: parseHold(line)
   };
 }
 

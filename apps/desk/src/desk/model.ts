@@ -154,6 +154,8 @@ export type Limits = {
   prs: { used: number; max: number };
   /** The queue is paused; false when unknown */
   paused: boolean;
+  /** The usage gate holds a group of launches; null when nothing is held */
+  hold: { group: 'all' | 'work' | 'background'; text: string } | null;
 };
 
 /** A control's state as the buttons show it: the commands' own, or a request still in flight */
@@ -1667,7 +1669,8 @@ export const model = (
     limit,
     limits: {
       prs: limit,
-      paused: runs?.job?.paused ?? false
+      paused: runs?.job?.paused ?? false,
+      hold: runs?.job?.hold ?? null
     },
     controls: controlsOf(state, nowMs, v ? limit.max : null),
     slots: [...slots.values()],
