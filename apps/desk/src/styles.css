@@ -35,6 +35,9 @@
 @custom-variant data-horizontal (&[data-orientation=horizontal]);
 @custom-variant data-vertical (&[data-orientation=vertical]);
 @custom-variant data-inset (&[data-inset]);
+/* A vaul drawer that opens from the bottom */
+@custom-variant drawer-bottom (&[data-vaul-drawer-direction=bottom]);
+@custom-variant side-right (&[data-side=right]);
 /* The sidebar collapsed to its icons, and the bar of a Progress */
 @custom-variant sidebar-icon (&:is(:where(.group)[data-collapsible=icon] *));
 @custom-variant indicator (& > [data-slot=progress-indicator]);
@@ -161,6 +164,18 @@
 }
 @utility pb-above-bar {
   padding-bottom: calc(var(--spacing) * 20 + env(safe-area-inset-bottom));
+}
+/* The home bar's room added below a step of the spacing scale: pb-safe-4 */
+@utility pb-safe-* {
+  padding-bottom: calc(
+    var(--spacing) * --value(number) + env(safe-area-inset-bottom, 0px)
+  );
+}
+/* Text at the size and leading of the box around it, not the component's own; named outside
+   tailwind-merge's text-* group, which would take it for a colour */
+@utility type-inherit {
+  font-size: inherit;
+  line-height: inherit;
 }
 /* Where a sticky box sits flush on the bottom bar */
 @utility bottom-above-tabs {
