@@ -226,7 +226,7 @@ sequenceDiagram
   N->>C: plan-only run
   C->>L: plan in the description, "Agent: plan approved", agent:planned
   S-->>N: wake
-  N->>C: implement-only run (no live session, under the caps)
+  N->>C: implement-only run (no live session, not usage-held)
   C->>L: agent:working, claim, Status table
   C->>G: commits and PR as codeware-agent
   C->>L: Next: Waiting: copilot
@@ -280,7 +280,7 @@ flowchart TD
   pick --> plan{"a new agent:ready ticket?"}
   plan -->|"yes, and no /work-queue session alive"| planrun["plan-only claude run<br>writes the plan, asks in Linear"]
   plan -->|no| launch
-  planrun --> launch{"approved or answered work waits,<br>no live session, under the caps?"}
+  planrun --> launch{"approved or answered work waits,<br>no live session, not usage-held?"}
   launch -->|yes| implement["implement.sh<br>implement-only run, as the GitHub App"]
   launch -->|no| idle["idle"]
   implement --> rec
@@ -317,24 +317,24 @@ sequenceDiagram
 
 ## What only a person does
 
-| Action                                    | Where                                                        | Effect                                                                                             |
-| ----------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| Set `agent:ready` on a ticket             | Linear                                                       | The ticket enters the queue. A split's next part is labelled by the scheduler once it is unblocked |
-| Answer a gate or a question               | Linear comment                                               | The ticket resumes at the next run or session                                                      |
-| Approve and merge a held PR               | GitHub                                                       | Linear closes the ticket, and the merge notice lists the hand-offs                                 |
-| Drop a hand-off item                      | Drop on the desk, or a `drop:` reply to the PR-ready comment | The scheduler strikes it through; the desk and the merge notice stop counting it                   |
-| Accept or discard a daily suggestion      | Linear: `agent:ready`, or cancel with one word               | Queued, or recorded as taste for later runs                                                        |
-| Start attended work                       | `cdwr agent attend [COD-n]`                                  | `codeware-queue` to main, `/work-queue` in the terminal                                            |
-| Hold or release the schedule              | `cdwr agent pause` and `resume`, or the desk                 | Per host: the loop still ticks and checks in, starts nothing                                       |
-| Set the PR limit, the cost cap or a guard | The desk                                                     | Written through the `desk-command` function                                                        |
-| Update the NUC                            | Nothing: the self-deploy timer. By hand, `cdwr agent deploy` | A new image tag, a restart, and a rollback when the first run is unhealthy                         |
-| Mirror the Mac's sessions                 | `cdwr agent mirror set --host agent-host`, once              | The NUC sees attended sessions                                                                     |
-| See the state                             | `cdwr agent status [--host agent-host]`, the desk            | Queue view, attended line, suggestions, listener, watched PRs                                      |
-| Read a log                                | `cdwr agent logs [--run] [--host …]`                         | Scheduler log or the latest run, local or over ssh                                                 |
-| Set what reaches Mac, phone and Slack     | The desk: Settings › Notifications                           | A switch per notice kind and channel, and the Slack mute                                           |
-| Rotate a secret                           | Infisical `/agent-queue`, then `docker compose restart`      | The container re-reads at start                                                                    |
-| Deploy a webhook function                 | `supabase functions deploy …`                                | Linear or GitHub events reach the tables again                                                     |
-| Install the desk app                      | `cdwr agent desk install`                                    | Newest CI build into `/Applications`                                                               |
+| Action                                     | Where                                                        | Effect                                                                                             |
+| ------------------------------------------ | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Set `agent:ready` on a ticket              | Linear                                                       | The ticket enters the queue. A split's next part is labelled by the scheduler once it is unblocked |
+| Answer a gate or a question                | Linear comment                                               | The ticket resumes at the next run or session                                                      |
+| Approve and merge a held PR                | GitHub                                                       | Linear closes the ticket, and the merge notice lists the hand-offs                                 |
+| Drop a hand-off item                       | Drop on the desk, or a `drop:` reply to the PR-ready comment | The scheduler strikes it through; the desk and the merge notice stop counting it                   |
+| Accept or discard a daily suggestion       | Linear: `agent:ready`, or cancel with one word               | Queued, or recorded as taste for later runs                                                        |
+| Start attended work                        | `cdwr agent attend [COD-n]`                                  | `codeware-queue` to main, `/work-queue` in the terminal                                            |
+| Hold or release the schedule               | `cdwr agent pause` and `resume`, or the desk                 | Per host: the loop still ticks and checks in, starts nothing                                       |
+| Set the PR limit, the plan hold or a guard | The desk                                                     | Written through the `desk-command` function                                                        |
+| Update the NUC                             | Nothing: the self-deploy timer. By hand, `cdwr agent deploy` | A new image tag, a restart, and a rollback when the first run is unhealthy                         |
+| Mirror the Mac's sessions                  | `cdwr agent mirror set --host agent-host`, once              | The NUC sees attended sessions                                                                     |
+| See the state                              | `cdwr agent status [--host agent-host]`, the desk            | Queue view, attended line, suggestions, listener, watched PRs                                      |
+| Read a log                                 | `cdwr agent logs [--run] [--host …]`                         | Scheduler log or the latest run, local or over ssh                                                 |
+| Set what reaches Mac, phone and Slack      | The desk: Settings › Notifications                           | A switch per notice kind and channel, and the Slack mute                                           |
+| Rotate a secret                            | Infisical `/agent-queue`, then `docker compose restart`      | The container re-reads at start                                                                    |
+| Deploy a webhook function                  | `supabase functions deploy …`                                | Linear or GitHub events reach the tables again                                                     |
+| Install the desk app                       | `cdwr agent desk install`                                    | Newest CI build into `/Applications`                                                               |
 
 ## Where state lives
 
@@ -343,8 +343,8 @@ sequenceDiagram
 | What a ticket waits on, plan, claim | The Linear ticket: labels, description, comments                   | Every session and run                                    |
 | Whether a session is alive          | `~/.cdwr/agent-queue/sessions/*.json`, mirrored                    | The NUC's run loop, an attended session's `wait.sh`      |
 | What the PR watch last sent         | `watch.json` in the queue home                                     | `run.sh`, `cdwr agent status`                            |
-| Spend of launched sessions          | `implement-spend.jsonl` in the queue home                          | The caps in `run.sh`                                     |
-| Spend of the desk chat              | `chat-spend.jsonl` and `chat-cap` in the queue home                | `chat.sh`, `status`                                      |
+| Plan usage windows                  | `plan-windows.json` in the queue home, written each tick           | `plan_hold` in `watch.jq`, `usage_hold` in `lib.sh`      |
+| Plan hold thresholds                | `plan-hold.json` in the queue home                                 | `plan_hold`, set by the desk's `plan-hold`               |
 | Run history, queue view, attended   | Supabase `runs`, `queue_state`; `runs.jsonl` locally               | The desk, `status`, the suggestion run                   |
 | Tenant and site state               | Supabase `tenant_state`                                            | The desk's platform pages                                |
 | Desk commands                       | Supabase `desk_commands`, through the `desk-command` function      | The scheduler, at the start of each tick                 |

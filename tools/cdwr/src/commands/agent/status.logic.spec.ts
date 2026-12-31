@@ -42,7 +42,7 @@ const report = {
   lastScheduled: null,
   lockState: 'free',
   lock: '/l',
-  implement: { cap: 40, budget: 15 },
+  implement: {},
   next: null,
   attended: null,
   suggest: null,
@@ -103,40 +103,20 @@ describe('parseRemoteStatus', () => {
     });
   });
 
-  it('reads a report from an older image without the implement budget', () => {
+  it('reads a report from an older image that still carries the spend, cap and chat month', () => {
     const old = JSON.stringify({
       ok: true,
-      result: { ...report, implement: { cap: 40 } }
+      result: {
+        ...report,
+        implement: { spent: 3, cap: 40, capSource: 'file', budget: 15 },
+        chat: { spent: 2.5, cap: 20, capSource: 'file' }
+      }
     });
     expect(parseRemoteStatus(old)).toMatchObject({ kind: 'report' });
   });
 
-  it('reads the chat month, which an older image omits', () => {
-    const chat = { spent: 2.5, cap: 20, capSource: 'file' };
-    expect(
-      parseRemoteStatus(
-        JSON.stringify({ ok: true, result: { ...report, chat } })
-      )
-    ).toMatchObject({ kind: 'report', report: { chat } });
-    const withBudget = { ...chat, budget: 5 };
-    expect(
-      parseRemoteStatus(
-        JSON.stringify({
-          ok: true,
-          result: { ...report, chat: withBudget }
-        })
-      )
-    ).toMatchObject({ kind: 'report', report: { chat: withBudget } });
-    expect(
-      parseRemoteStatus(
-        JSON.stringify({ ok: true, result: { ...report, chat: { spent: 1 } } })
-      )
-    ).not.toMatchObject({ kind: 'report' });
-  });
-
   it('reads a limited outcome and the hold, which an older image omits', () => {
     const implement = {
-      cap: 40,
       limitedUntil: 1_800_000_000,
       last: { when: 'a', outcome: 'limited', ticket: 'COD-9' }
     };
@@ -147,21 +127,14 @@ describe('parseRemoteStatus', () => {
     ).toMatchObject({ kind: 'report', report: { implement } });
   });
 
-  it('reads the limit and the cap source, which an older image omits', () => {
+  it('reads the limit, which an older image omits', () => {
     const answer = JSON.stringify({
       ok: true,
-      result: {
-        ...report,
-        implement: { cap: 25, capSource: 'file' },
-        limit: { value: 3, source: 'file' }
-      }
+      result: { ...report, limit: { value: 3, source: 'file' } }
     });
     expect(parseRemoteStatus(answer)).toMatchObject({
       kind: 'report',
-      report: {
-        implement: { cap: 25, capSource: 'file' },
-        limit: { value: 3, source: 'file' }
-      }
+      report: { limit: { value: 3, source: 'file' } }
     });
   });
 

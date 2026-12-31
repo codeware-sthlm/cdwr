@@ -1198,42 +1198,12 @@ keep_state() {
   return 0
 }
 
-# The day's implement spend from the ledger, 0 without one. A negative day (a correction, or a
-# settle that once landed after midnight) counts as 0; an unreadable ledger prints null, which
-# launch() refuses with its own reason.
-spent_today() {
-  setopt local_options no_err_exit
-  local spent=0
-  # jq prints `0` and still fails on a missing file, so check for it first
-  if [[ -f "$HOME_DIR/implement-spend.jsonl" ]]; then
-    spent="$(jq -s --arg d "$(date +%F)" '[.[] | select(.day == $d) | .cost] | add // 0' \
-      "$HOME_DIR/implement-spend.jsonl" 2>/dev/null)" || spent=""
-    if [[ "$spent" == (|-)<->(|.<->) ]]; then
-      [[ "$spent" != -* ]] || spent=0
-    else
-      spent=null
-    fi
-  fi
-  print -r -- "$spent"
-}
-# The daily implement cap in dollars: the file the desk sets, then the env, then 40; null when the setting is not a number
-implement_cap() {
-  local cap
-  cap="$(tr -d '[:space:]' 2>/dev/null < "$HOME_DIR/implement-cap" || true)"
-  [[ "$cap" == <->(|.<->) ]] || cap="${AGENT_QUEUE_IMPLEMENT_CAP_USD:-40}"
-  [[ "$cap" == <->(|.<->) ]] || cap=null
-  print -r -- "$cap"
-}
-# The job line as queue_state carries it: the day's spend against the cap, the month's chat spend against its cap, and a pause, after the
-# line's own segments. The run row keeps the bare line, whose last segment is its version.
+# The job line as queue_state carries it: the line's own segments and a pause. The run row keeps the
+# bare line, whose last segment is its version.
 queue_job_line() {
   setopt local_options no_err_exit
-  local line="$job" spent cap chat
+  local line="$job"
   [[ -n "$line" ]] || return 0
-  spent="$(spent_today)" cap="$(implement_cap)"
-  [[ "$spent" != null && "$cap" != null ]] && line+=" · effort \$$(printf '%.2f' "$spent") of \$$cap"
-  chat="$(chat_spent 2>/dev/null)" || chat=""
-  [[ "$chat" == <->(|.<->) ]] && line+=" · chat \$$(printf '%.2f' "$chat") of \$$(chat_cap)"
   $paused && line+=" · paused"
   print -r -- "$line"
 }
@@ -3353,19 +3323,16 @@ attended() {
     rm -f "$ax.audit" "$ax.tree" "$ax.requests" "$ax.notready" "$ax.details" "$ax.view" "$ax.wide"
   fi
   # Should an implement-only session start? watch.jq `launch` decides from the pick and the
-  # guards; implement.sh holds implement.lock while its session runs and writes the spend ledger.
+  # guards; implement.sh holds implement.lock while its session runs.
   # The lock holds its owner's pid; it is cleared only when that process is gone (a kill skips the
   # EXIT trap). A lock without a pid older than a minute lost its owner between mkdir and write.
-  local lockdir="$HOME_DIR/implement.lock" locked=false spent cap last decision owner
+  local lockdir="$HOME_DIR/implement.lock" locked=false last decision owner
   if [[ -d "$lockdir" ]] && ! implement_live; then
     owner="$(cat "$lockdir/pid" 2>/dev/null)"
     # --check reads a dead lock as free and leaves it to the next run
     $check || { rm -rf "$lockdir" && note "warn: cleared implement.lock; its session ${owner:-?} is gone"; }
   fi
   [[ -d "$lockdir" ]] && implement_live && locked=true
-  spent="$(spent_today)"
-  [[ "$spent" == null ]] && note "warn: implement-spend.jsonl unreadable; no launch today"
-  cap="$(implement_cap)"
   last="$launch_state"
   local guards limited_until
   # When the plan's session limit lifts (`07:10 UTC`), or empty with no hold in force
@@ -3373,9 +3340,9 @@ attended() {
   # Why the usage hold waits (lib.sh usage_hold), or empty when this launch may go
   local usage_reason
   usage_reason="$(usage_hold implement || true)"
-  guards="$(jq -nc --argjson session "$session" --argjson locked "$locked" --argjson spent "$spent" \
-    --argjson cap "$cap" --argjson last "$last" --arg limited "$limited_until" --arg held "$usage_reason" \
-    '{session: $session, locked: $locked, spent: $spent, cap: $cap, last: $last,
+  guards="$(jq -nc --argjson session "$session" --argjson locked "$locked" \
+    --argjson last "$last" --arg limited "$limited_until" --arg held "$usage_reason" \
+    '{session: $session, locked: $locked, last: $last,
       limitedUntil: (if $limited == "" then null else $limited end),
       usageHold: (if $held == "" then null else $held end)}')"
   decision="$(watch -c --argjson g "$guards" 'include "watch"; include "guard"; launch($g)' <<<"$verdict" 2>/dev/null)" ||

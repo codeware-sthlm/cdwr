@@ -23,7 +23,6 @@ import {
 
 export const HOME_ENV = 'AGENT_QUEUE_HOME';
 export const SWEEP_FILE = 'sweep.json';
-export const LEDGER_FILE = 'implement-spend.jsonl';
 
 const PullSchema = z.object({ state: z.enum(['open', 'closed']) });
 const PreviousSchema = z.object({
@@ -55,11 +54,6 @@ export function sweepContext(env: NodeJS.ProcessEnv): SweepContext {
       }
       return states.get(prNumber) as Promise<'open' | 'closed' | null>;
     },
-    ledger: async () => {
-      const file = home && join(home, LEDGER_FILE);
-      if (!file || !existsSync(file)) return null;
-      return readFileSync(file, 'utf8').split('\n');
-    },
     previous: async () => readPrevious(home)
   };
 }
@@ -77,7 +71,7 @@ interface Data {
 
 export default defineCommand({
   summary: 'Check the platform for silent drift',
-  description: `Checks outcomes against rules: no preview app on Fly whose pull request is closed, no app pending in two sweeps in a row, and a readable implement spend ledger. The pg-preview rules (orphaned databases and roles, the volume) report unchecked until the sweep can reach pg-preview. A rule whose source can't be read is unchecked, never a finding. Each finding has a stable key <rule>:<subject> and names the command that fixes it. With ${HOME_ENV} set it reads the ledger and the previous ${SWEEP_FILE} there and writes ${SWEEP_FILE}, whose "new" lists the keys the previous run didn't have; the scheduler runs it once a day and sends those as a notice.`,
+  description: `Checks outcomes against rules: no preview app on Fly whose pull request is closed, no app pending in two sweeps in a row. The pg-preview rules (orphaned databases and roles, the volume) report unchecked until the sweep can reach pg-preview. A rule whose source can't be read is unchecked, never a finding. Each finding has a stable key <rule>:<subject> and names the command that fixes it. With ${HOME_ENV} set it reads the previous ${SWEEP_FILE} there and writes ${SWEEP_FILE}, whose "new" lists the keys the previous run didn't have; the scheduler runs it once a day and sends those as a notice.`,
   danger: 'mutate',
   // The scheduler runs it on a timer
   history: false,
@@ -88,7 +82,7 @@ export default defineCommand({
     return {
       steps: [
         'Read the Fly apps and the pull requests of preview apps',
-        ...(home ? [`Read ${LEDGER_FILE} and the previous ${SWEEP_FILE}`] : []),
+        ...(home ? [`Read the previous ${SWEEP_FILE}`] : []),
         'Check every rule',
         ...(home ? [`Write ${SWEEP_FILE}`] : [])
       ],

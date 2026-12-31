@@ -152,12 +152,6 @@ const reportShape = z.object({
   lockState: z.enum(['free', 'held', 'stale']),
   lock: z.string(),
   implement: z.object({
-    spent: z.number().optional(),
-    cap: z.number(),
-    // Absent from a container on an older image
-    capSource: z.enum(['file', 'env', 'default']).optional(),
-    // Absent from a container on an older image
-    budget: z.number().optional(),
     // Epoch seconds while a session limit holds claude runs; absent from an older image
     limitedUntil: z.number().optional(),
     last: z
@@ -168,16 +162,6 @@ const reportShape = z.object({
       })
       .optional()
   }),
-  // This month's chat spend against its cap; absent from a container on an older image
-  chat: z
-    .object({
-      spent: z.number(),
-      cap: z.number(),
-      capSource: z.enum(['file', 'default']),
-      // The per-turn budget a turn must still fit under the cap; absent from an older image
-      budget: z.number().optional()
-    })
-    .optional(),
   next: z
     .object({
       kind: z.enum(['idle', 'ready', 'busy', 'skip', 'unknown']),

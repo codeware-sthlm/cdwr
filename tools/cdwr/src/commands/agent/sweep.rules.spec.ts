@@ -7,13 +7,10 @@ import {
   runSweep
 } from './sweep.rules';
 
-const TODAY = '2026-11-26';
-
 function context(over: Partial<SweepContext> = {}): SweepContext {
   return {
     apps: async () => [],
     pullRequest: async () => null,
-    ledger: async () => null,
     previous: async () => null,
     ...over
   };
@@ -164,73 +161,13 @@ describe('sweep rules', () => {
     });
   });
 
-  describe('spend-ledger', () => {
-    const check = async (lines: string[] | null) =>
-      (
-        await runSweep(context({ ledger: async () => lines }), [
-          rule('spend-ledger')
-        ])
-      ).findings;
-
-    it('is no finding without a ledger', async () => {
-      expect(await check(null)).toEqual([]);
-    });
-
-    it('accepts valid lines, a negative cost and blank lines', async () => {
-      expect(
-        await check([
-          JSON.stringify({ day: TODAY, cost: 1.5 }),
-          '',
-          '   ',
-          JSON.stringify({ day: TODAY, cost: -2 }),
-          JSON.stringify({ day: '2026-11-25', cost: 3 })
-        ])
-      ).toEqual([]);
-    });
-
-    it('finds a line that is not JSON, numbered from 1', async () => {
-      const found = await check([
-        JSON.stringify({ day: TODAY, cost: 1 }),
-        'not json'
-      ]);
-      expect(found).toEqual([
-        expect.objectContaining({
-          key: 'spend-ledger:line-2',
-          subject: 'line-2'
-        })
-      ]);
-    });
-
-    it('finds JSON that is not an object, an array included', async () => {
-      const found = await check(['5', '[1,2]']);
-      expect(found.map(({ subject }) => subject)).toEqual(['line-1', 'line-2']);
-    });
-
-    it('finds a cost that is not a number on any day, a missing one included', async () => {
-      const found = await check([
-        JSON.stringify({ day: TODAY, cost: '1.5' }),
-        JSON.stringify({ day: '2026-11-25', cost: '1.5' }),
-        JSON.stringify({ day: TODAY, kind: 'reserve' }),
-        JSON.stringify({ day: TODAY, cost: null }),
-        JSON.stringify({ day: TODAY, cost: 2 })
-      ]);
-      expect(found.map(({ subject }) => subject)).toEqual([
-        'line-1',
-        'line-2',
-        'line-3',
-        'line-4'
-      ]);
-    });
-  });
-
   describe('runSweep', () => {
     it('makes the rules of a failing reader unchecked and runs the others', async () => {
       const result = await runSweep(
         context({
           apps: async () => {
             throw new Error('fly is down\nsecond line');
-          },
-          ledger: async () => ['nope']
+          }
         })
       );
       expect(result.unchecked).toEqual(
@@ -246,10 +183,7 @@ describe('sweep rules', () => {
         'preview-volume',
         'pending-app'
       ]);
-      // spend-ledger still ran
-      expect(result.findings.map(({ key }) => key)).toEqual([
-        'spend-ledger:line-1'
-      ]);
+      expect(result.findings).toEqual([]);
     });
   });
 });

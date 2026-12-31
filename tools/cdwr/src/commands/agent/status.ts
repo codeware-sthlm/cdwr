@@ -7,7 +7,6 @@ import { defineCommand, readOnly } from '../../cli/command';
 import type { Context } from '../../cli/context';
 import { CliError } from '../../cli/errors';
 import {
-  chatReport,
   checkRun,
   implementReport,
   jobState,
@@ -24,7 +23,6 @@ import { symbols, theme } from '../../ui/theme';
 
 import {
   DEFAULT_QUEUE_LIMIT,
-  IMPLEMENT_BUDGET_USD,
   KEYCHAIN_CLIENT_ID_SERVICE,
   KEYCHAIN_CLIENT_SECRET_SERVICE,
   LINEAR_CLIENT_ID_ENV,
@@ -32,11 +30,9 @@ import {
   RUN_FALLBACK_SECONDS,
   RUN_INTERVAL_SECONDS,
   byFile,
-  chatCapReached,
   dismissedGaps,
   filesDrift,
   formatBlocked,
-  formatChat,
   formatDeployHold,
   formatGaps,
   formatHeld,
@@ -239,42 +235,10 @@ export default defineCommand({
           ]
         : []),
       row(
-        report.implement.spent === undefined ||
-          report.implement.spent >= report.implement.cap ||
-          report.implement.limitedUntil !== undefined
-          ? 'warn'
-          : true,
+        report.implement.limitedUntil !== undefined ? 'warn' : true,
         'implement',
-        formatImplement(
-          report.implement.spent,
-          report.implement.cap,
-          report.implement.last,
-          report.implement.budget ?? IMPLEMENT_BUDGET_USD,
-          report.implement.capSource,
-          report.implement.limitedUntil
-        )
+        formatImplement(report.implement.last, report.implement.limitedUntil)
       ),
-      // Absent from a container on an older image
-      ...(report.chat
-        ? [
-            row(
-              chatCapReached(
-                report.chat.spent,
-                report.chat.cap,
-                report.chat.budget
-              )
-                ? 'warn'
-                : true,
-              'chat',
-              formatChat(
-                report.chat.spent,
-                report.chat.cap,
-                report.chat.capSource,
-                report.chat.budget
-              )
-            )
-          ]
-        : []),
       row(
         true,
         'limit',
@@ -499,8 +463,7 @@ async function localReport(ctx: Context): Promise<RemoteReport> {
           host === 'container' || (job.loaded && job.running)
         ),
         lock: queue.lock,
-        implement: implementReport(queue, ctx.env),
-        chat: chatReport(queue, ctx.env),
+        implement: implementReport(queue),
         limit: queueLimit(readText(queue.limit)),
         listener:
           host === 'container'

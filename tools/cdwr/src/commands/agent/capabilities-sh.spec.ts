@@ -1760,7 +1760,7 @@ describe('capabilities.sh', () => {
         'daily.sh $SUGGEST_BUDGET_USD: new invocation',
         'daily.sh $DEVLOG_BUDGET_USD: new invocation',
         'daily.sh $REVIEW_BUDGET_USD: new invocation',
-        'budget AGENT_QUEUE_IMPLEMENT_BUDGET_USD new (15)',
+        'budget AGENT_QUEUE_IMPLEMENT_BUDGET_USD new (20)',
         'mcp server linear added in .mcp.json'
       ]) {
         expect(widened).toContain(entry);

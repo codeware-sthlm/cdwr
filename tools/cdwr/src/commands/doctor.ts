@@ -124,7 +124,7 @@ async function agentQueue(ctx: Context): Promise<Report['agentQueue']> {
     worktree: existsSync(worktree),
     script,
     linearServer: linearServerState(readClaudeConfig(), queue.files['lib.sh']),
-    implement: implementReport(queue, ctx.env),
+    implement: implementReport(queue),
     envCopy: envCopyDrift(ctx.root, worktree),
     ...(jobPath === undefined ? {} : { jobPath }),
     ...(githubApp === undefined ? {} : { githubApp })
@@ -391,17 +391,11 @@ export default defineCommand({
           )
         ]);
       }
-      const implement = formatImplement(
-        queue.implement.spent,
-        queue.implement.cap,
-        queue.implement.last
-      );
-      if (queue.implement.spent === undefined) queueProblems += 1;
-      rows.push(
-        queue.implement.spent === undefined
-          ? [symbols.warn, 'implement', theme.warn(implement)]
-          : [symbols.ok, 'implement', theme.muted(implement)]
-      );
+      rows.push([
+        symbols.ok,
+        'implement',
+        theme.muted(formatImplement(queue.implement.last))
+      ]);
       const app = queue.githubApp;
       if (app) {
         const onlyCdwr =

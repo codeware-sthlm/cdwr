@@ -1127,7 +1127,7 @@ cdwr agent platform-record [--dry-run]   # upsert tenant and platform state (db,
 cdwr agent platform-machines [--app <a,b>] [--dry-run]   # refresh only the Fly machine states in the stored tenant_state apps (all stored apps without --app), stamped machinesAt; the scheduler runs it every 30 s while a site is in motion
 cdwr agent deployed [-t COD-n | --sha <sha> [--merged-at <iso>]]   # read-only: where a merged ticket's merge commit is live, one row per deploy target (each production Fly app, and the agent and desk image of each host) as live, deploying, failed, not affected or unknown; needs AGENT_SUPABASE_URL and AGENT_SUPABASE_ANON_KEY, reads GitHub through gh; the desk macOS build records its commit nowhere central and is not a target
 cdwr agent backup   # pg_dump the cms payload schema into the queue home's backups/, keep 7; the scheduler runs it nightly with PLATFORM_BACKUP_DATABASE_URL
-cdwr agent sweep   # check the platform for silent drift (orphan preview apps, apps pending two sweeps, the spend ledger) and write sweep.json in the queue home; the scheduler runs it daily from 03:00 with FLY_API_TOKEN
+cdwr agent sweep   # check the platform for silent drift (orphan preview apps, apps pending two sweeps) and write sweep.json in the queue home; the scheduler runs it daily from 03:00 with FLY_API_TOKEN
 … | cdwr agent activity [--runs <file>]   # activity rows and a table from a Linear history response on stdin
 cdwr agent notify [all|action]   # which notices are sent; no argument shows the level
 cdwr agent attend [COD-n] [--path <dir>] [--no-start]   # refresh codeware-queue to origin/main, then start /work-queue there

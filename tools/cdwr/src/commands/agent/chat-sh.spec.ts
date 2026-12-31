@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
@@ -224,8 +224,6 @@ describe('chat.sh', () => {
         .trim()
         .split('\n')
         .map((line) => JSON.parse(line) as Record<string, unknown>);
-    const month = (): string =>
-      spawnSync('date', ['+%Y-%m'], { encoding: 'utf8' }).stdout.trim();
     const schedulerLog = (): string =>
       readFileSync(join(queueHome, 'logs', 'scheduler.log'), 'utf8');
 
@@ -671,16 +669,6 @@ describe('chat.sh', () => {
         expect(perms).not.toContain('write');
       });
 
-      it('settles the reservation to the cost, in the ledger of the month', async () => {
-        fakeClaude(stream());
-        seed([user('hi')]);
-        await start();
-        expect(jsonl('chat-spend.jsonl')).toEqual([
-          { month: month(), thread: THREAD, cost: 3, kind: 'reserve' },
-          { month: month(), thread: THREAD, cost: -2.5, kind: 'settle' }
-        ]);
-      });
-
       it('records an answered run, and frees the lock', async () => {
         fakeClaude(stream());
         seed([user('hi')]);
@@ -733,7 +721,6 @@ describe('chat.sh', () => {
         expect(result.status).toBe(0);
         expect(claudeRan()).toBe(false);
         expect(stored()).toEqual([{ kind: 'turn-end', body: end }]);
-        expect(existsSync(join(queueHome, 'chat-spend.jsonl'))).toBe(false);
         expect(existsSync(join(queueHome, 'runs.jsonl'))).toBe(false);
       });
 
@@ -755,33 +742,6 @@ describe('chat.sh', () => {
           session_id: THREAD
         }
       ];
-      const capAt = (cap: number): void => {
-        mkdirSync(queueHome, { recursive: true });
-        writeFileSync(join(queueHome, 'chat-cap'), `${cap}\n`);
-      };
-      const post = (text: string): void => {
-        events.push({
-          id: events.length + 1,
-          thread: THREAD,
-          kind: 'user-text',
-          body: { text }
-        });
-      };
-
-      it('is not refused again by a start with no new message', async () => {
-        fakeClaude(ran);
-        capAt(1);
-        seed([user('hi')]);
-        await start();
-        expect(stored().map((r) => r.kind)).toEqual(['agent-text', 'turn-end']);
-        const count = events.length;
-        // What its own rows or a sweep of the thread would start
-        await start();
-        await start();
-        expect(events).toHaveLength(count);
-        expect(claudeRan()).toBe(false);
-        expect(jsonl('runs.jsonl')).toHaveLength(1);
-      });
 
       it('is not started by a sweep of a thread it ended', async () => {
         fakeClaude(ran);
@@ -789,21 +749,6 @@ describe('chat.sh', () => {
         await start();
         expect(claudeRan()).toBe(false);
         expect(events).toHaveLength(2);
-        expect(existsSync(join(queueHome, 'chat-spend.jsonl'))).toBe(false);
-      });
-
-      it('rides along with the next message once the cap is lifted', async () => {
-        fakeClaude(ran);
-        capAt(1);
-        seed([user('refused')]);
-        await start();
-        expect(claudeRan()).toBe(false);
-        capAt(30);
-        post('and now');
-        await start();
-        expect(readFileSync(calls, 'utf8')).toBe('called\n');
-        expect(after('-p')).toMatch(/^refused\n\nand now\n\n\(Chat host:/);
-        expect(stored().at(-1)?.body).toMatchObject({ upto: 4, cost: 0.2 });
       });
 
       it('does not count a turn end whose cost is null as run', async () => {
@@ -837,7 +782,6 @@ describe('chat.sh', () => {
       expect(result.status).toBe(0);
       expect(claudeRan()).toBe(false);
       expect(stored()).toEqual([]);
-      expect(existsSync(join(queueHome, 'chat-spend.jsonl'))).toBe(false);
     });
 
     it('does not answer a thread that does not exist', async () => {
@@ -885,108 +829,8 @@ describe('chat.sh', () => {
       });
     });
 
-    describe('the monthly cap', () => {
-      const seedLedger = (cost: number): void => {
-        mkdirSync(queueHome, { recursive: true });
-        writeFileSync(
-          join(queueHome, 'chat-spend.jsonl'),
-          JSON.stringify({
-            month: month(),
-            thread: 'other',
-            cost,
-            kind: 'settle'
-          }) + '\n'
-        );
-      };
-
-      it('says so and ends the turn, without a run', async () => {
-        fakeClaude([]);
-        seedLedger(0.5);
-        writeFileSync(join(queueHome, 'chat-cap'), '1\n');
-        seed([user('hi')]);
-        const result = await start();
-        expect(result.status).toBe(0);
-        expect(claudeRan()).toBe(false);
-        const rows = stored();
-        expect(rows).toHaveLength(2);
-        expect(rows[0]?.kind).toBe('agent-text');
-        expect(rows[0]?.body['text']).toEqual(
-          expect.stringContaining('monthly cap of $1 is reached')
-        );
-        expect(rows[1]).toEqual({
-          kind: 'turn-end',
-          body: { upto: 1, error: 'cap' }
-        });
-        // Nothing reserved on top of what was there
-        expect(jsonl('chat-spend.jsonl')).toHaveLength(1);
-        expect(jsonl('runs.jsonl')).toEqual([
-          expect.objectContaining({ outcome: 'cap' })
-        ]);
-      });
-
-      it('lets a turn run that fits under the cap', async () => {
-        fakeClaude([{ type: 'result', total_cost_usd: 0.2, num_turns: 1 }]);
-        seedLedger(0.5);
-        writeFileSync(join(queueHome, 'chat-cap'), '3.5');
-        seed([user('hi')]);
-        await start();
-        expect(claudeRan()).toBe(true);
-      });
-
-      it('takes 30 when the cap file is missing or not a number', async () => {
-        fakeClaude([]);
-        seedLedger(28);
-        writeFileSync(join(queueHome, 'chat-cap'), 'lots');
-        seed([user('hi')]);
-        await start();
-        expect(claudeRan()).toBe(false);
-        expect(stored()[0]?.body['text']).toEqual(
-          expect.stringContaining('monthly cap of $30 is reached')
-        );
-      });
-
-      it('counts the valid rows when a torn line sits among them', async () => {
-        fakeClaude([]);
-        mkdirSync(queueHome, { recursive: true });
-        const row = JSON.stringify({
-          month: month(),
-          thread: 'other',
-          cost: 28,
-          kind: 'settle'
-        });
-        writeFileSync(
-          join(queueHome, 'chat-spend.jsonl'),
-          `${row}\n{"month":"${month()}","th\n`
-        );
-        seed([user('hi')]);
-        await start();
-        // 28 + the $3 budget passes the default cap of $30
-        expect(claudeRan()).toBe(false);
-        expect(stored()[0]?.body['text']).toEqual(
-          expect.stringContaining('monthly cap of $30 is reached')
-        );
-      });
-
-      it('counts this month only', async () => {
-        fakeClaude([{ type: 'result', total_cost_usd: 0.2, num_turns: 1 }]);
-        mkdirSync(queueHome, { recursive: true });
-        writeFileSync(
-          join(queueHome, 'chat-spend.jsonl'),
-          JSON.stringify({
-            month: '2020-01',
-            thread: 'other',
-            cost: 500,
-            kind: 'settle'
-          }) + '\n'
-        );
-        seed([user('hi')]);
-        await start();
-        expect(claudeRan()).toBe(true);
-      });
-    });
-
     describe('claude exits non-zero', () => {
-      it('ends the turn with an error, charges the whole budget and records failed', async () => {
+      it('ends the turn with an error, books the whole budget and records failed', async () => {
         fakeClaude([], 1);
         seed([user('hi')]);
         const result = await start();
@@ -1002,10 +846,6 @@ describe('chat.sh', () => {
               error: 'claude exited 1'
             }
           }
-        ]);
-        // No result to settle by: the reservation stands
-        expect(jsonl('chat-spend.jsonl')).toEqual([
-          { month: month(), thread: THREAD, cost: 3, kind: 'reserve' }
         ]);
         expect(jsonl('runs.jsonl')).toEqual([
           expect.objectContaining({ outcome: 'failed' })
@@ -1129,7 +969,6 @@ describe('chat.sh', () => {
         expect(result.status).toBe(0);
         expect(claudeRan()).toBe(false);
         expect(requests).toEqual([]);
-        expect(existsSync(join(queueHome, 'chat-spend.jsonl'))).toBe(false);
         // The holder's file, not ours to write or remove
         expect(existsSync(pidFile())).toBe(false);
         expect(existsSync(lockFile())).toBe(true);

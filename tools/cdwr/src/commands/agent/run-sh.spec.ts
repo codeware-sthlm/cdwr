@@ -605,7 +605,6 @@ describe('run.sh', () => {
     expect(SCRIPT).toContain('nohup "$HOME_DIR/implement.sh"');
     expect(SCRIPT).toContain('print -r -- "launch: ');
     expect(SCRIPT).not.toContain('launch-pick:');
-    expect(SCRIPT).toContain('AGENT_QUEUE_IMPLEMENT_CAP_USD:-40');
   });
 
   it('keys attended.json by the launch candidate and keeps the pick in the fallback', () => {
@@ -2543,16 +2542,10 @@ describe('run.sh telemetry', () => {
     );
   });
 
-  // A day that sums below zero (a settle after midnight, a correction) is no unreadable ledger
-  it('clamps a negative spend day to 0 and passes an unreadable ledger as null', () => {
-    expect(SCRIPT).toContain('if [[ "$spent" == (|-)<->(|.<->) ]]; then');
-    expect(SCRIPT).toContain('[[ "$spent" != -* ]] || spent=0');
-    expect(SCRIPT).toMatch(/^ {6}spent=null$/m);
-    expect(SCRIPT).toContain('spent="$(spent_today)"');
-    expect(SCRIPT).toContain(
-      '[[ "$spent" == null ]] && note "warn: implement-spend.jsonl unreadable; no launch today"'
-    );
-    expect(SCRIPT).not.toContain('spent=1000000');
+  it('has no daily spend ledger or cap left', () => {
+    expect(SCRIPT).not.toContain('spent_today');
+    expect(SCRIPT).not.toContain('implement_cap');
+    expect(SCRIPT).not.toContain('implement-spend.jsonl');
   });
 
   it('records the outcome apart from its ticket and detail', () => {
@@ -6237,137 +6230,29 @@ describe('run.sh job.json', () => {
       env: { ...process.env, ...env }
     }).stdout.trim();
 
-  describe('spent_today', () => {
-    const today = () => new Date().toLocaleDateString('sv-SE').slice(0, 10);
-    const spent = (rows?: string) => {
-      if (rows !== undefined)
-        writeFileSync(join(home, 'implement-spend.jsonl'), rows);
-      return zsh(
-        [`HOME_DIR="${home}"`, fn('spent_today'), 'spent_today'].join('\n')
-      );
-    };
-    const row = (day: string, cost: number) =>
-      `${JSON.stringify({ day, cost })}\n`;
-
-    it('is 0 without a ledger', () => {
-      expect(spent()).toBe('0');
-    });
-
-    it("sums today's rows only", () => {
-      expect(
-        spent(row(today(), 1.5) + row(today(), 2) + row('2000-01-01', 99))
-      ).toBe('3.5');
-    });
-
-    it('reads a negative day as 0', () => {
-      expect(spent(row(today(), -3) + row(today(), 1))).toBe('0');
-    });
-
-    it('is null for an unreadable ledger', () => {
-      expect(spent('not json\n')).toBe('null');
-    });
-  });
-
   describe('queue_job_line', () => {
-    const line = (opts: {
-      job?: string;
-      spent?: string;
-      cap?: string;
-      chat?: string;
-      chatCap?: string;
-      paused?: boolean;
-    }) =>
+    const line = (opts: { job?: string; paused?: boolean }) =>
       zsh(
         [
           `job='${opts.job ?? 'Job: every 10 min · image sha-0123456'}'`,
           `paused=${opts.paused ?? false}`,
-          `spent_today() { print -r -- ${opts.spent ?? '0'}; }`,
-          `implement_cap() { print -r -- ${opts.cap ?? '40'}; }`,
-          // Unreadable unless a case says otherwise, so the other cases keep the effort alone
-          `chat_spent() { ${opts.chat === undefined ? 'return 1' : `print -r -- ${opts.chat}`}; }`,
-          `chat_cap() { print -r -- ${opts.chatCap ?? '30'}; }`,
           fn('queue_job_line'),
           'queue_job_line'
         ].join('\n')
       );
 
-    it('appends the effort with two decimals', () => {
-      expect(line({ spent: '12.3' })).toBe(
-        'Job: every 10 min · image sha-0123456 · effort $12.30 of $40'
-      );
-      expect(line({ spent: '0' })).toBe(
-        'Job: every 10 min · image sha-0123456 · effort $0.00 of $40'
-      );
-    });
-
-    it('omits the effort when the spend or the cap is unknown', () => {
-      const bare = 'Job: every 10 min · image sha-0123456';
-      expect(line({ spent: 'null' })).toBe(bare);
-      expect(line({ cap: 'null' })).toBe(bare);
-    });
-
-    it('appends the month of chat spend against its cap after the effort', () => {
-      expect(line({ chat: '4.5', chatCap: '25' })).toBe(
-        'Job: every 10 min · image sha-0123456 · effort $0.00 of $40 · chat $4.50 of $25'
-      );
-      expect(line({ chat: '0' })).toBe(
-        'Job: every 10 min · image sha-0123456 · effort $0.00 of $40 · chat $0.00 of $30'
-      );
-      expect(line({ spent: 'null', chat: '1' })).toBe(
-        'Job: every 10 min · image sha-0123456 · chat $1.00 of $30'
-      );
-    });
-
-    it('omits the chat spend when the ledger is unreadable', () => {
-      expect(line({ spent: '1' })).not.toContain('chat');
+    it('leaves the job line bare', () => {
+      expect(line({})).toBe('Job: every 10 min · image sha-0123456');
     });
 
     it('appends the pause last', () => {
-      expect(line({ spent: '1', paused: true })).toBe(
-        'Job: every 10 min · image sha-0123456 · effort $1.00 of $40 · paused'
-      );
-      expect(line({ spent: '1', chat: '2', paused: true })).toBe(
-        'Job: every 10 min · image sha-0123456 · effort $1.00 of $40 · chat $2.00 of $30 · paused'
-      );
-      expect(line({ cap: 'null', paused: true })).toBe(
+      expect(line({ paused: true })).toBe(
         'Job: every 10 min · image sha-0123456 · paused'
       );
     });
 
     it('prints nothing for an empty job line', () => {
       expect(line({ job: '', paused: true })).toBe('');
-    });
-  });
-
-  describe('implement_cap', () => {
-    const cap = (value?: string, file?: string) => {
-      rmSync(join(home, 'implement-cap'), { force: true });
-      if (file !== undefined) writeFileSync(join(home, 'implement-cap'), file);
-      return zsh(
-        [`HOME_DIR="${home}"`, fn('implement_cap'), 'implement_cap'].join('\n'),
-        value === undefined ? {} : { AGENT_QUEUE_IMPLEMENT_CAP_USD: value }
-      );
-    };
-
-    it('defaults to 40 and reads a number', () => {
-      expect(cap('')).toBe('40');
-      expect(cap('12.5')).toBe('12.5');
-    });
-
-    it('is null for a non-number', () => {
-      expect(cap('lots')).toBe('null');
-    });
-
-    it('prefers the file the desk sets, 0 included', () => {
-      expect(cap('12.5', '0\n')).toBe('0');
-      expect(cap('12.5', '25\n')).toBe('25');
-      expect(cap(undefined, ' 7.5 ')).toBe('7.5');
-    });
-
-    it('falls back to the env, then 40, when the file is not a number', () => {
-      expect(cap('12.5', 'x')).toBe('12.5');
-      expect(cap(undefined, 'x')).toBe('40');
-      expect(cap(undefined)).toBe('40');
     });
   });
 
