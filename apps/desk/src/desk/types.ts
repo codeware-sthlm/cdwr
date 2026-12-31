@@ -182,6 +182,8 @@ export type QueueParked = {
   since?: string;
   resolved?: boolean | null;
   outcome?: string | null;
+  /** When the wait resolved; absent while pending or when GitHub gave no time */
+  resolvedAt?: string;
   /** Of a wait on Copilot: the PR's copilot state in the watch; null without a watch entry, and absent on older views */
   copilot?: 'none' | 'requested' | 'reviewed' | null;
   /** Of a wait on Copilot: the scheduler's one automatic request for the PR; null when it made none, absent on older views */

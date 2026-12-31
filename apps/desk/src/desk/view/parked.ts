@@ -6,10 +6,14 @@ import type { QueueParked } from '../types';
 // What a parked ticket waits on, as plain text
 
 /** What a parked ticket waits on, or what it waited on and how that went, as plain text */
-export const parkedPlain = (p: QueueParked): string =>
+export const waitPlain = (p: QueueParked): string =>
   p.resolved
     ? `${waitName(p.wait) || p.wait} ${p.outcome || 'done'}, resumes next`
     : `waits on ${waitName(p.wait) || p.wait}`;
+
+/** The wait of a ticket that is not in review, as plain text; its open PR is not handed over yet */
+export const parkedPlain = (p: QueueParked): string =>
+  `${waitPlain(p)}${p.pr && p.outcome !== 'merged' && p.outcome !== 'closed' ? ', not handed to you yet' : ''}`;
 
 /** How long a wait on Copilot may go without the scheduler's request before it counts as stalled */
 export const COPILOT_STALL_MIN = 5;
@@ -34,5 +38,5 @@ export const copilotStall = (p: QueueParked, now: Date): string | null => {
 export const prWaitPlain = (m: Pick<Model, 'prWaits'>, id: string): string => {
   const p = m.prWaits.get(id);
   if (!p) return '';
-  return `Review fixes: ${parkedPlain(p)}${p.since && !p.resolved ? ' since ' + hhmm(Date.parse(p.since)) : ''}`;
+  return `Review fixes: ${waitPlain(p)}${p.since && !p.resolved ? ' since ' + hhmm(Date.parse(p.since)) : ''}`;
 };
