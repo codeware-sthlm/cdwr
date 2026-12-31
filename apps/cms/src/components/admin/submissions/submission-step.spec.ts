@@ -29,13 +29,15 @@ describe('stepSubmission', () => {
 });
 
 describe('stepKeyDirection', () => {
-  const key = (value: string, modifiers: Partial<KeyboardEvent> = {}) => ({
+  type Modifiers = Partial<
+    Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>
+  >;
+  const key = (value: string, modifiers: Modifiers = {}) => ({
     key: value,
-    altKey: false,
-    ctrlKey: false,
-    metaKey: false,
-    shiftKey: false,
-    ...modifiers
+    altKey: modifiers.altKey ?? false,
+    ctrlKey: modifiers.ctrlKey ?? false,
+    metaKey: modifiers.metaKey ?? false,
+    shiftKey: modifiers.shiftKey ?? false
   });
 
   it.each([
