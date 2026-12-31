@@ -176,11 +176,13 @@ The function checks the token's SHA-256 against `DESK_CONTROL_TOKENS`, a JSON ob
    supabase functions deploy desk-chat --use-api --no-verify-jwt --project-ref xwmrptothspulojaxrvf --workdir tools/cdwr/agent-queue
    ```
 
+The deploy of a merged PR's function goes through the apply list (`supabase-function <name>`, [Guard](GUARD.md#kinds)); the commands above are the fallback by hand. They are the Mac's own `supabase` CLI; the agent image runs v3, where the flag is `--remote=<ref>` instead of `--project-ref`.
+
 ### Host commands
 
 The function stores a host's command `pending` in `desk_commands` for the scheduler on that host to apply. A command for a host whose `queue_state` row is missing or more than 2 hours old, `abandon` included, is stored `refused` with the reason.
 
-`run.sh` applies a host's pending commands at the start of every tick, before it reads `paused`, so a `resume` lifts the pause in the same tick. The exceptions are `drop`, `done`, `idea-accept`, `idea-decline`, `chat-file` and `chat-edit`, which `apply_commands` leaves pending: `drop_pass` (for `drop` and `done`), `idea_pass` and `chat_pass` apply them after the watch, where Linear is reachable. `idea_pass` decides only an open `agent-idea` ticket with no agent label, so a second press is refused. The word of `idea-decline` is one of not worth it, wrong direction, later and already decided. In the container the listener wakes on each new row (an update is the scheduler's own ack, so it doesn't wake); the Mac picks them up on its next tick.
+`run.sh` applies a host's pending commands at the start of every tick, before it reads `paused`, so a `resume` lifts the pause in the same tick. The exceptions are `drop`, `done`, `idea-accept`, `idea-decline`, `chat-file` and `chat-edit`, which `apply_commands` leaves pending: `drop_pass` (for `drop` and `done`), `idea_pass` and `chat_pass` apply them after the watch, where Linear is reachable. `idea_pass` decides only an open `agent-idea` ticket with no agent label, so a second press is refused. The word of `idea-decline` is one of not worth it, wrong direction, later and already decided. In the container the listener wakes on each new row (an update is the scheduler's own ack, so it doesn't wake); the Mac picks them up on its next tick. A command of a kind the scheduler doesn't know yet is left pending instead of refused, and noted once per command id in `desk-unknown-noted` in the queue home; the 2 hour expiry still ends it. That covers the time between a merge that adds a kind and the apply list deploying its function, where the desk shows the old function's 400 `Bad kind` as "Not live yet: the desk-command function doesn't know this button. It deploys after the merge, so try again in a few minutes; if it lasts, its deploy is missing."
 
 - Commands are applied in `id` order, so the last one wins.
 - A command older than 2 hours is refused `expired` and never replayed.

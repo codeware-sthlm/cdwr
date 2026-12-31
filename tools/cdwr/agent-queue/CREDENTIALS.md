@@ -16,6 +16,7 @@ Unless the table says otherwise, a credential lives in the production `/agent-qu
 | `DESK_INFISICAL_CLIENT_ID`, `_CLIENT_SECRET`, `_PROJECT_ID`                     | an identity with write on production secrets of the project, for the desk's commands                           | [Rotate an Infisical identity](#rotate-an-infisical-identity)            |
 | `INFISICAL_READ_CLIENT_ID`, `INFISICAL_READ_CLIENT_SECRET`                      | the read-everything identity the deploy workflow logs in with; repo Actions secrets                            | [Rotate the deploy identity](#rotate-the-deploy-identity)                |
 | `PLATFORM_DATABASE_URL`, `PLATFORM_BACKUP_DATABASE_URL`, `DESK_SUPABASE_DB_URL` | database urls; the desk's one runs the apply list's migrations                                                 | [Rotate a database role](#rotate-a-database-role)                        |
+| `DESK_SUPABASE_ACCESS_TOKEN`                                                    | a scoped Supabase access token, for the apply list's function deploys                                          | [Rotate the Supabase access token](#rotate-the-supabase-access-token)    |
 | `AGENT_SUPABASE_SERVICE_KEY`                                                    | the NUC's own Supabase secret key for the [telemetry](TELEMETRY.md)                                            | [Rotate the Supabase key](#rotate-the-supabase-key)                      |
 | `AGENT_QUEUE_LINEAR_CLIENT_ID`, `_CLIENT_SECRET`                                | the queue's Linear app; on the Mac, Keychain items (`tools/cdwr/README.md`, "The agent queue")                 | in Linear                                                                |
 | `AGENT_QUEUE_LINEAR_KEY`                                                        | the personal Linear key, the fallback until it is revoked                                                      | revoke it                                                                |
@@ -33,6 +34,7 @@ The desk's `restart`, `rollback` and `gate` commands ([Production commands](DESK
 - `DESK_FLY_TOKEN`, an org deploy token, with an expiry.
 - `DESK_INFISICAL_CLIENT_ID`, `_CLIENT_SECRET` and `_PROJECT_ID`, an identity with write on production secrets of the project.
 - `DESK_SUPABASE_DB_URL`, for the apply list's migrations; a desk command doesn't need it.
+- `DESK_SUPABASE_ACCESS_TOKEN`, for the apply list's function deploys; a desk command doesn't need it. Without it an item is refused `no DESK_SUPABASE_ACCESS_TOKEN on <host>`.
 
 `run.sh` unexports them too, and names them only on the command line of the `cdwr` call that applies a command, never on the platform step's. The Fly token goes as both `FLY_API_TOKEN` and `FLY_ACCESS_TOKEN` (flyctl reads the second first and takes an empty one as set), and the identity as `INFISICAL_*`, with `INFISICAL_SERVICE_TOKEN` emptied so `tools/cdwr/.env` fills in no other credential. Without all four of the Fly token and the identity, the command is refused (`no write credentials on <host>`).
 
@@ -131,6 +133,14 @@ Postgres keeps one password per role, so the old url stops working at the alter.
 4. It restarts the container, logs in with the new url and checks its `/run/agent/vault.env` by sha256.
 
 A run that stops after the alter leaves the container on a dead url; run it again, it sets a fresh password.
+
+## Rotate the Supabase access token
+
+`DESK_SUPABASE_ACCESS_TOKEN` is a scoped access token with `edge_functions_write` and `edge_functions_read` (and `projects_read` if the deploy asks for it). It lives in Infisical, project agent-host, environment production, folder `/agent-queue`, beside the other `DESK_*` keys.
+
+1. Create a new scoped token with the same scopes in the Supabase dashboard (Account, Access Tokens).
+2. Set it as `DESK_SUPABASE_ACCESS_TOKEN` in Infisical.
+3. Revoke the old token in the dashboard.
 
 ## Rotate the Supabase key
 
