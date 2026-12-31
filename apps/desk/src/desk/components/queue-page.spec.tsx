@@ -402,10 +402,14 @@ describe('QueuePage Loops', () => {
     expect(onSites).not.toHaveBeenCalled();
   });
 
-  it('gives a ticket row the menu of its Needs you row', () => {
-    mount(desk('loops'));
+  it('gives a ticket row the menu and the primary of its Needs you row', () => {
+    const { container } = mount(desk('loops'));
     expect(
       screen.getByRole('button', { name: 'More actions for COD-3' })
+    ).not.toBeNull();
+    // A label loop's action is no merge, rerun, approve or answer, yet keeps its button
+    expect(
+      container.querySelector('tr[data-loop="label:COD-6"] [data-press]')
     ).not.toBeNull();
   });
 
