@@ -27,9 +27,16 @@ import {
 } from '@codeware/shared/ui/shadcn/components/sheet';
 import { Textarea } from '@codeware/shared/ui/shadcn/components/textarea';
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger
+} from '@codeware/shared/ui/shadcn/components/tooltip';
+import {
   ArrowDownTrayIcon,
   ArrowUturnLeftIcon,
   Bars2Icon,
+  ClipboardDocumentIcon,
   TrashIcon,
   XMarkIcon
 } from '@heroicons/react/24/outline';
@@ -44,6 +51,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 
 import { usePayloadSdk } from '../utils/use-payload-sdk';
 
+import { bookedEmails, bookedWithoutEmail } from './booked-emails';
 import { reorderQueue } from './reorder-queue';
 import type { TourSignupItem, TourSignupsSummary } from './types';
 
@@ -131,7 +139,10 @@ export const TourSignupsPanel: React.FC<Props> = ({
     [dateTimeFormat]
   );
 
-  const booked = signups.filter((row) => row.status === 'booked');
+  const booked = useMemo(
+    () => signups.filter((row) => row.status === 'booked'),
+    [signups]
+  );
   const waiting = [...signups.filter((row) => row.status === 'waiting')].sort(
     // Positions are sparse after promotions, and a legacy row may have none —
     // fall back to arrival so the queue never renders in an arbitrary order
@@ -141,6 +152,31 @@ export const TourSignupsPanel: React.FC<Props> = ({
       a.signedUpAt.localeCompare(b.signedUpAt)
   );
   const cancelled = signups.filter((row) => row.status === 'cancelled');
+
+  const emails = useMemo(() => bookedEmails(booked), [booked]);
+  const missing = useMemo(() => bookedWithoutEmail(booked), [booked]);
+
+  const copyEmails = useCallback(async () => {
+    try {
+      // Classic Outlook splits on ';' only; Gmail and Apple Mail take it too
+      await navigator.clipboard.writeText(emails.join('; '));
+      toast.success(
+        emails.length === 1
+          ? t('tourSignups:emailsCopiedOne')
+          : t('tourSignups:emailsCopied', { count: emails.length }),
+        missing
+          ? {
+              description:
+                missing === 1
+                  ? t('tourSignups:emailsMissingOne')
+                  : t('tourSignups:emailsMissing', { count: missing })
+            }
+          : undefined
+      );
+    } catch {
+      toast.error(t('tourSignups:copyFailed'));
+    }
+  }, [emails, missing, t]);
 
   const seatsFree = summary.maxCustomers
     ? Math.max(summary.maxCustomers - summary.booked, 0)
@@ -320,6 +356,38 @@ export const TourSignupsPanel: React.FC<Props> = ({
           }}
         />
         <div className="flex items-center gap-2">
+          <TooltipProvider>
+            <Tooltip>
+              {/* A disabled button swallows hover, so the span carries it */}
+              <TooltipTrigger asChild>
+                <span
+                  // Only the disabled state needs the span in the tab order
+                  tabIndex={emails.length ? undefined : 0}
+                  role={emails.length ? undefined : 'button'}
+                  aria-disabled={emails.length ? undefined : true}
+                  aria-label={
+                    emails.length ? undefined : t('tourSignups:copyEmails')
+                  }
+                >
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!emails.length}
+                    onClick={() => void copyEmails()}
+                  >
+                    <ClipboardDocumentIcon className="size-4" />
+                    {t('tourSignups:copyEmails')}
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent className="codeware-admin twp">
+                {emails.length
+                  ? t('tourSignups:copyEmailsHint')
+                  : t('tourSignups:copyEmailsNone')}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
           <Button type="button" variant="outline" size="sm" asChild>
             <a
               href={`${apiRoute}/tour-signups-export?tour=${summary.tourId}`}
