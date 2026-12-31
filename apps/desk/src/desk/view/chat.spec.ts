@@ -669,7 +669,7 @@ describe('chatSource', () => {
   it('opens a ticket of the Not ready deck there on the phone', () => {
     expect(chatSource('Question about cod-7', reel, deck, 'phone')).toEqual({
       label: 'Open in Not ready',
-      href: '#/not-ready/COD-7'
+      href: '#/decide/COD-7'
     });
   });
 

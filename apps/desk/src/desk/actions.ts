@@ -55,24 +55,22 @@ import {
   cinemaOf,
   counterpartOf,
   createState,
+  decideOf,
   emptyControls,
   guardOf,
   hashForDevice,
   hashOfActivity,
   hashOfAgent,
   hashOfCinema,
+  hashOfDecide,
   hashOfGuard,
-  hashOfNotReady,
   hashOfQueue,
   hashOfRefinement,
   hashOfSentry,
   hashOfSites,
   hashOfTickets,
   hashOfView,
-  hashOfWaiting,
-  homeItemOf,
   landingOf,
-  notReadyOf,
   progressItemOf,
   queueOf,
   redirectOf,
@@ -83,8 +81,7 @@ import {
   ticketsOf,
   treeFilterOf,
   viewOf,
-  viewOfQueue,
-  waitingItemOf
+  viewOfQueue
 } from './state';
 import { createStore } from './store';
 import { STEP_RANGE, type StepControl, muteUntil } from './view/controls';
@@ -155,10 +152,6 @@ export const frame = {
   settingsTab: 'connection' as SettingsTab,
   /** Refresh was pressed and nothing has changed since */
   refreshing: false,
-  /** The ticket a link (`#/home?item=COD-12`) asked the Home screen to show; `seq` counts the asks, so the same ticket twice shows twice */
-  homeItem: null as { id: string; seq: number } | null,
-  /** The ticket Waiting on me opened at (`#/waiting?item=COD-12`), from a Home row or a link; the same `seq` count */
-  waitingItem: null as { id: string; seq: number } | null,
   /** The ticket a link (`#/progress?item=COD-12`) asked the In progress page to show; the same `seq` count */
   progressItem: null as { id: string; seq: number } | null,
   /** The text a card's Ask or Sharpen asked the chat's message box to start with */
@@ -202,11 +195,9 @@ function setHash(): void {
                           tab: activityTab,
                           ticket: activityTicket
                         })
-                      : surface === 'waiting'
-                        ? hashOfWaiting(frame.waitingItem?.id ?? null)
-                        : surface === 'not-ready'
-                          ? hashOfNotReady(state.ui.notReadyTicket)
-                          : hashOfView(view);
+                      : surface === 'decide'
+                        ? hashOfDecide(state.ui.notReadyTicket)
+                        : hashOfView(view);
   try {
     window.history.replaceState(
       null,
@@ -246,8 +237,8 @@ export function showPage(
   panes: Panes = {}
 ): void {
   const device = deviceNow();
-  // The Not ready deck: the phone's page and the desktop's Queue tab stand in for each other
-  if (view === 'not-ready' && !showsPage(view, device)) {
+  // The Not ready deck: the phone's Decide page and the desktop's Queue tab stand in for each other
+  if (view === 'decide' && !showsPage(view, device)) {
     if (showsPage('queue', device)) {
       showQueue('not-ready', panes.notReady ?? null, focus);
       return;
@@ -255,7 +246,7 @@ export function showPage(
   } else if (
     queue?.tab === 'not-ready' &&
     !showsPage(view, device) &&
-    showsPage('not-ready', device)
+    showsPage('decide', device)
   ) {
     showNotReady(queue.ticket, focus);
     return;
@@ -280,14 +271,7 @@ export function showPage(
     frame.chatPrefill = null;
     state.chat.pending = null;
   }
-  // Leaving Home ends its asked highlight, so coming back doesn't replay it
-  if (page !== 'home') frame.homeItem = null;
   if (page !== 'progress') frame.progressItem = null;
-  // Only a visit that names an item opens at it, so a tile or the bottom bar opens the page's top
-  frame.waitingItem =
-    page === 'waiting' && panes.waiting
-      ? { id: panes.waiting, seq: (itemSeq += 1) }
-      : null;
   if (page === 'sentry') {
     state.ui.sentryTicket = panes.sentry ?? null;
     if (panes.sentry) loadNote(panes.sentry);
@@ -296,7 +280,7 @@ export function showPage(
   if (page === 'refinement') state.ui.refineTicket = panes.refinement ?? null;
   if (page === 'cinema') state.ui.cinemaTicket = panes.cinema ?? null;
   // A visit without a ticket keeps the card on show, so the hash names it
-  if (page === 'not-ready' && panes.notReady)
+  if (page === 'decide' && panes.notReady)
     state.ui.notReadyTicket = panes.notReady;
   if (page === 'tickets') {
     state.ui.ticketsTicket = panes.tickets ?? null;
@@ -387,34 +371,25 @@ type Panes = {
   refinement?: string;
   activity?: ActivityTarget;
   cinema?: string;
-  waiting?: string;
   notReady?: string;
 };
 
-/** Shows the Not ready page, opening on the card of `ticket` when given, else on the card last shown */
+/** Shows the Not ready deck (the phone's Decide page, the desktop's Queue tab), opening on the card of `ticket` when given, else on the card last shown */
 export function showNotReady(
   ticket: string | null = null,
   focus: boolean | 'keep' = true
 ): void {
-  showPage('not-ready', focus, undefined, undefined, undefined, {
+  showPage('decide', focus, undefined, undefined, undefined, {
     notReady: ticket ?? undefined
   });
 }
 
 /** Puts a card on show on the Not ready page, or none for an empty deck, and replaces the hash so a reload stays on it */
 export function selectNotReadyCard(ticket: string | null): void {
-  if (state.ui.view !== 'not-ready') return;
+  if (state.ui.view !== 'decide') return;
   state.ui.notReadyTicket = ticket;
   setHash();
   render();
-}
-
-/** Opens Waiting on me scrolled to the item of `ticket`, lit for a moment: a tap on a Home row */
-export function showWaitingItem(ticket: string): void {
-  // No focus on the title: focusing it would scroll back to the top, away from the item
-  showPage('waiting', false, undefined, undefined, undefined, {
-    waiting: ticket
-  });
 }
 
 /** Shows the Tickets page, with the pane of `ticket` beside the tree when given */
@@ -750,13 +725,9 @@ export function openStartHash(): void {
   const sentry = sentryOf(startHash);
   const guard = guardOf(startHash);
   const refinement = refinementOf(startHash);
-  const notReady = notReadyOf(startHash);
+  const notReady = decideOf(startHash);
   const activity = activityOf(startHash);
   const view = viewOf(startHash);
-  const homeItem = homeItemOf(startHash);
-  const waitingItem = waitingItemOf(startHash);
-  // Cleared when the hash names no item, so going back to Home doesn't replay an old highlight
-  frame.homeItem = homeItem ? { id: homeItem, seq: (itemSeq += 1) } : null;
   const progressItem = progressItemOf(startHash);
   frame.progressItem = progressItem
     ? { id: progressItem, seq: (itemSeq += 1) }
@@ -771,15 +742,7 @@ export function openStartHash(): void {
   else if (refinement !== undefined) showRefinement(refinement, false);
   else if (notReady !== undefined) showNotReady(notReady, false);
   else if (activity) showActivity(activity.tab, activity.ticket, false);
-  else if (view)
-    showPage(
-      view,
-      false,
-      undefined,
-      undefined,
-      undefined,
-      waitingItem ? { waiting: waitingItem } : {}
-    );
+  else if (view) showPage(view, false);
   else {
     // The old Ticket sheet's `ticket/<COD-n>` opens the ticket's pane
     const id = startHash.startsWith('ticket/') ? startHash.slice(7) : '';
@@ -806,12 +769,11 @@ export function deviceChanged(): void {
   else if (surface === 'refinement')
     showRefinement(state.ui.refineTicket, false);
   else if (surface === 'cinema') showCinema(state.ui.cinemaTicket, false);
-  else if (surface === 'not-ready')
-    showNotReady(state.ui.notReadyTicket, false);
+  else if (surface === 'decide') showNotReady(state.ui.notReadyTicket, false);
   else showPage(view, false);
 }
 
-/** Opens a desk url, `#/home?item=COD-12` or the hash alone: a push's click, from the service worker or a hash change */
+/** Opens a desk url, `#/progress?item=COD-12` or the hash alone: a push's click, from the service worker or a hash change */
 export function openDeskUrl(url: string): void {
   const hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
   if (hash.length < 2) return;

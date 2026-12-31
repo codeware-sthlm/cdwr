@@ -10,8 +10,7 @@ import { BottomBar } from './bottom-bar';
 import { stubDom } from './dom-stubs';
 
 const COUNTS: Partial<Record<Page, NavCount>> = {
-  waiting: { text: '3', tone: 'warn' },
-  'not-ready': { text: '5', tone: 'muted' },
+  decide: { text: '5', tone: 'muted' },
   tickets: { text: '7', tone: 'muted' },
   overview: { text: '2', tone: 'warn' },
   queue: { text: '11', tone: 'muted' },
@@ -19,7 +18,7 @@ const COUNTS: Partial<Record<Page, NavCount>> = {
   agent: { text: '1', tone: 'bad' }
 };
 
-const mount = (view: View = 'home') =>
+const mount = (view: View = 'overview') =>
   render(
     <SidebarProvider>
       <BottomBar view={view} counts={COUNTS} onPage={vi.fn()} />
@@ -46,14 +45,25 @@ afterEach(() => {
 });
 
 describe('BottomBar', () => {
-  it('counts the phone tabs, Not ready and Tickets among them', () => {
+  it('counts the phone tabs, Overview, Decide and Tickets among them', () => {
     stubDom(true);
     mount();
-    expect(countOf('waiting')).toBe('3');
-    expect(countOf('not-ready')).toBe('5');
+    expect(countOf('overview')).toBe('2');
+    expect(countOf('decide')).toBe('5');
     expect(countOf('tickets')).toBe('7');
-    expect(document.querySelector('[data-count="home"]')).toBeNull();
+    expect(document.querySelector('[data-count="waiting"]')).toBeNull();
     expect(document.querySelector('[data-count="queue"]')).toBeNull();
+  });
+
+  it('has the phone tabs Overview, Decide and Tickets, in that order', () => {
+    expect(BARS.phone.tabs).toEqual(['overview', 'decide', 'tickets']);
+    stubDom(true);
+    mount();
+    expect(
+      [...document.querySelectorAll('[data-tab]')].map(
+        (t) => (t as HTMLElement).dataset.tab
+      )
+    ).toEqual(['overview', 'decide', 'tickets', 'more']);
   });
 
   it('counts the tablet tabs, Overview, Queue, Tickets and Sites among them', () => {
@@ -75,21 +85,21 @@ describe('BottomBar', () => {
     ).toBe(true);
     expect(
       document
-        .querySelector('[data-count="not-ready"]')
+        .querySelector('[data-count="decide"]')
         ?.className.includes('bg-muted')
     ).toBe(true);
   });
 
   it('marks the tab of the page, with the active look', () => {
     stubDom(true);
-    mount('waiting');
-    expect(current()).toEqual(['waiting']);
+    mount('overview');
+    expect(current()).toEqual(['overview']);
     expect(marked()).toEqual([]);
-    const active = document.querySelector('[data-tab="waiting"]');
+    const active = document.querySelector('[data-tab="overview"]');
     expect(active?.className).toContain('text-primary');
     expect(active?.className).toContain('after:bg-primary');
     expect(
-      document.querySelector('[data-tab="home"]')?.className
+      document.querySelector('[data-tab="decide"]')?.className
     ).not.toContain('text-primary');
   });
 
@@ -103,10 +113,10 @@ describe('BottomBar', () => {
     );
   });
 
-  it('marks Not ready on the Dismiss pile page', () => {
+  it('marks Decide on the Dismiss pile page', () => {
     stubDom(true);
     mount('pile');
-    expect(current()).toEqual(['not-ready']);
+    expect(current()).toEqual(['decide']);
   });
 
   it('marks More on a tablet for a page its bar leaves out', () => {

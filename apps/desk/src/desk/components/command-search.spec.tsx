@@ -134,9 +134,8 @@ describe('CommandSearch', () => {
     stubDom(true);
     mount();
     expect(options()).toEqual([
-      'Home',
-      'Waiting on me',
-      'Not ready',
+      'Overview',
+      'Decide',
       'Dismiss pile',
       'Platform',
       'In progress',

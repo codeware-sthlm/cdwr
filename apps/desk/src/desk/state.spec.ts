@@ -15,24 +15,22 @@ import {
   cardHashOf,
   cinemaOf,
   counterpartOf,
+  decideOf,
   guardOf,
   hashForDevice,
   hashOfActivity,
   hashOfAgent,
   hashOfCard,
   hashOfCinema,
+  hashOfDecide,
   hashOfGuard,
-  hashOfNotReady,
   hashOfQueue,
   hashOfRefinement,
   hashOfSentry,
   hashOfSites,
   hashOfTickets,
   hashOfView,
-  hashOfWaiting,
-  homeItemOf,
   landingOf,
-  notReadyOf,
   pagesOn,
   progressItemOf,
   queueOf,
@@ -44,8 +42,7 @@ import {
   ticketsOf,
   treeFilterOf,
   viewOf,
-  viewOfQueue,
-  waitingItemOf
+  viewOfQueue
 } from './state';
 
 describe('progressItemOf', () => {
@@ -61,54 +58,47 @@ describe('progressItemOf', () => {
       expect(progressItemOf(hash)).toBeNull();
     }
   );
-});
-
-describe('homeItemOf', () => {
-  it.each([
-    ['/home?item=COD-123', 'COD-123'],
-    ['/home?item=cod-7', 'COD-7'],
-    ['/home?item=42', 'COD-42'],
-    ['/home?x=1&item=COD-5', 'COD-5']
-  ])('reads the ticket of %s', (hash, id) => {
-    expect(homeItemOf(hash)).toBe(id);
-  });
-
-  it.each([
-    '/home',
-    '/home?item=',
-    '/home?item=nope',
-    '/waiting?item=COD-1',
-    '',
-    undefined
-  ])('reads nothing from %s', (hash) => {
-    expect(homeItemOf(hash)).toBeNull();
-  });
-
-  it.each([
-    ['/waiting?item=COD-9', 'COD-9'],
-    ['/waiting?item=cod-9', 'COD-9'],
-    ['/waiting?item=9', 'COD-9']
-  ])('reads the Waiting on me ticket of %s', (hash, id) => {
-    expect(waitingItemOf(hash)).toBe(id);
-  });
-
-  it.each(['/waiting', '/waiting?item=nope', '/home?item=COD-1', undefined])(
-    'reads no Waiting on me ticket from %s',
-    (hash) => {
-      expect(waitingItemOf(hash)).toBeNull();
-    }
-  );
-
-  it('round-trips the Waiting on me hash', () => {
-    expect(hashOfWaiting(null)).toBe('/waiting');
-    expect(waitingItemOf(hashOfWaiting('COD-12'))).toBe('COD-12');
-    expect(viewOf(hashOfWaiting('COD-12'))).toBe('waiting');
-  });
 
   it('keeps the page the hash names when it has a query', () => {
-    expect(viewOf('/home?item=COD-123')).toBe('home');
-    expect(viewOf('/home')).toBe('home');
+    expect(viewOf('/progress?item=COD-123')).toBe('progress');
     expect(viewOf('/nope?item=COD-1')).toBeNull();
+  });
+
+  it.each(['/home', '/waiting', '/home?item=COD-1'])(
+    'names no page for the removed %s',
+    (hash) => {
+      expect(viewOf(hash)).toBeNull();
+    }
+  );
+});
+
+describe('redirectOf: the phone pages that went', () => {
+  it.each([
+    '/home',
+    '/home?item=COD-12',
+    '/waiting',
+    '/waiting?item=COD-6',
+    '/waiting/COD-6'
+  ])('sends %s to the Overview', (hash) => {
+    expect(redirectOf(hash)).toBe('');
+    expect(hashForDevice(redirectOf(hash), 'phone')).toBe('');
+    expect(hashForDevice(redirectOf(hash), 'desktop')).toBe('');
+  });
+
+  it('sends the older Not ready page to Decide, with its card', () => {
+    expect(redirectOf('/not-ready')).toBe('/decide');
+    expect(redirectOf('/not-ready/COD-5')).toBe('/decide/COD-5');
+    expect(redirectOf('/not-ready/cod-5')).toBe('/decide/cod-5');
+  });
+
+  it.each([
+    '/homes',
+    '/waitings',
+    '/home-page',
+    '/not-readys',
+    '/queue/not-ready'
+  ])('leaves %s alone', (hash) => {
+    expect(redirectOf(hash)).toBe(hash);
   });
 });
 
@@ -169,8 +159,7 @@ describe('hashOfView', () => {
     expect(hashOfView('overview')).toBe('');
     expect(hashOfView('tickets')).toBe('/tickets');
     expect(hashOfView('sites')).toBe('/sites');
-    expect(hashOfView('home')).toBe('/home');
-    expect(hashOfView('waiting')).toBe('/waiting');
+    expect(hashOfView('decide')).toBe('/decide');
   });
 });
 
@@ -344,8 +333,8 @@ describe('PAGE_TARGET', () => {
     expect(PAGE_TARGET.sites.surface).toBe('sites');
     expect(PAGE_TARGET.database.surface).toBe('database');
     expect(PAGE_TARGET.agent.surface).toBe('agent');
-    expect(PAGE_TARGET.home.surface).toBe('home');
-    expect(PAGE_TARGET.waiting.surface).toBe('waiting');
+    expect(PAGE_TARGET.decide.surface).toBe('decide');
+    expect(PAGE_TARGET.overview.surface).toBe('overview');
   });
 });
 
@@ -633,9 +622,8 @@ describe('treeFilterOf', () => {
 describe('pages per device', () => {
   it('shows the phone pages and the shared ones on the phone', () => {
     expect(pagesOn('phone')).toEqual([
-      'home',
-      'waiting',
-      'not-ready',
+      'overview',
+      'decide',
       'pile',
       'platform',
       'progress',
@@ -668,27 +656,30 @@ describe('pages per device', () => {
     }
   });
 
-  it('lands on Home on the phone and the Overview on the desktop', () => {
-    expect(landingOf('phone')).toBe('home');
+  it('lands on the Overview on both devices', () => {
+    expect(landingOf('phone')).toBe('overview');
     expect(landingOf('desktop')).toBe('overview');
   });
 
+  it('shows the Overview on both devices and Decide on the phone only', () => {
+    expect(PAGE_DEVICE.overview).toBe('both');
+    expect(PAGE_DEVICE.decide).toBe('phone');
+  });
+
   it.each([
-    ['home', 'desktop', 'overview'],
-    ['overview', 'phone', 'home'],
-    ['waiting', 'desktop', 'overview'],
-    ['not-ready', 'desktop', 'overview'],
+    ['decide', 'desktop', 'overview'],
+    ['overview', 'phone', 'overview'],
     ['pile', 'desktop', 'overview'],
-    ['queue', 'phone', 'home'],
-    ['agent', 'phone', 'home'],
-    ['guard', 'phone', 'home'],
+    ['queue', 'phone', 'overview'],
+    ['agent', 'phone', 'overview'],
+    ['guard', 'phone', 'overview'],
     ['chat', 'phone', 'chat'],
     ['tickets', 'desktop', 'tickets'],
     ['sites', 'phone', 'platform'],
     ['platform', 'desktop', 'sites'],
     ['progress', 'desktop', 'overview'],
     ['platform', 'phone', 'platform'],
-    ['home', 'phone', 'home'],
+    ['decide', 'phone', 'decide'],
     ['queue', 'desktop', 'queue']
   ] as const)('stands %s in for the %s as %s', (view, device, expected) => {
     expect(counterpartOf(view, device)).toBe(expected);
@@ -703,17 +694,9 @@ describe('hashForDevice', () => {
     }
   );
 
-  it.each(['/home', '/home?item=COD-1'])(
-    'sends %s to the landing page on the desktop, and keeps it on the phone',
-    (hash) => {
-      expect(hashForDevice(hash, 'desktop')).toBe('');
-      expect(hashForDevice(hash, 'phone')).toBe(hash);
-    }
-  );
-
-  it('swaps Waiting and the Overview between the devices', () => {
-    expect(hashForDevice('/waiting', 'desktop')).toBe('');
-    expect(hashForDevice('/waiting', 'phone')).toBe('/waiting');
+  it('keeps the Overview on both devices', () => {
+    expect(hashForDevice('/overview', 'desktop')).toBe('/overview');
+    expect(hashForDevice('/overview', 'phone')).toBe('/overview');
   });
 
   it.each(['/pile', '/progress', '/progress?item=COD-1'])(
@@ -724,17 +707,28 @@ describe('hashForDevice', () => {
     }
   );
 
-  it('swaps Not ready and the Queue tab of it between the devices', () => {
-    expect(hashForDevice('/not-ready', 'desktop')).toBe('/queue/not-ready');
-    expect(hashForDevice('/not-ready', 'phone')).toBe('/not-ready');
-    expect(hashForDevice('/queue/not-ready', 'phone')).toBe('/not-ready');
+  it('swaps Decide and the Queue tab of Not ready between the devices', () => {
+    expect(hashForDevice('/decide', 'desktop')).toBe('/queue/not-ready');
+    expect(hashForDevice('/decide', 'phone')).toBe('/decide');
+    expect(hashForDevice('/queue/not-ready', 'phone')).toBe('/decide');
     expect(hashForDevice('/queue/not-ready', 'desktop')).toBe(
       '/queue/not-ready'
     );
     expect(hashForDevice('/queue/not-ready/COD-5', 'phone')).toBe(
-      '/not-ready/COD-5'
+      '/decide/COD-5'
     );
   });
+
+  it.each([
+    ['/not-ready', '/queue/not-ready', '/decide'],
+    ['/not-ready/COD-5', '/queue/not-ready/COD-5', '/decide/COD-5']
+  ])(
+    'sends the older %s to Decide on the phone and to the Queue tab on the desktop',
+    (old, desktop, phone) => {
+      expect(hashForDevice(redirectOf(old), 'desktop')).toBe(desktop);
+      expect(hashForDevice(redirectOf(old), 'phone')).toBe(phone);
+    }
+  );
 
   it('swaps Platform and Sites between the devices', () => {
     expect(hashForDevice('/sites', 'phone')).toBe('/platform');
@@ -745,9 +739,9 @@ describe('hashForDevice', () => {
   });
 
   it.each(['/queue', '/agent/runs', '/guard'])(
-    'sends the desktop page %s to Home on the phone',
+    'sends the desktop page %s to the Overview on the phone',
     (hash) => {
-      expect(hashForDevice(hash, 'phone')).toBe('/home');
+      expect(hashForDevice(hash, 'phone')).toBe('');
       expect(hashForDevice(hash, 'desktop')).toBe(hash);
     }
   );
@@ -773,29 +767,30 @@ describe('hashForDevice', () => {
   );
 });
 
-describe('notReadyOf and hashOfNotReady', () => {
+describe('decideOf and hashOfDecide', () => {
   it('round-trips the page and a ticket', () => {
-    expect(hashOfNotReady(null)).toBe('/not-ready');
-    expect(hashOfNotReady('COD-5')).toBe('/not-ready/COD-5');
-    expect(notReadyOf('/not-ready/COD-5')).toBe('COD-5');
-    expect(notReadyOf('/not-ready/cod-5')).toBe('COD-5');
-    expect(notReadyOf('/not-ready')).toBeNull();
+    expect(hashOfDecide(null)).toBe('/decide');
+    expect(hashOfDecide('COD-5')).toBe('/decide/COD-5');
+    expect(decideOf('/decide/COD-5')).toBe('COD-5');
+    expect(decideOf('/decide/cod-5')).toBe('COD-5');
+    expect(decideOf('/decide')).toBeNull();
   });
 
   it.each([
-    '/not-ready/',
-    '/not-ready/x',
-    '/not-ready/COD-5/more',
-    '/not-readys',
-    'not-ready',
+    '/decide/',
+    '/decide/x',
+    '/decide/COD-5/more',
+    '/decides',
+    'decide',
+    '/not-ready/COD-5',
     null
-  ])('is no Not ready hash for %j', (value) => {
-    expect(notReadyOf(value)).toBeUndefined();
+  ])('is no Decide hash for %j', (value) => {
+    expect(decideOf(value)).toBeUndefined();
   });
 
   it('opens the ticket on the Queue Not ready tab on the desktop, and stays on the phone', () => {
-    expect(hashForDevice('/not-ready/COD-5', 'phone')).toBe('/not-ready/COD-5');
-    expect(hashForDevice('/not-ready/COD-5', 'desktop')).toBe(
+    expect(hashForDevice('/decide/COD-5', 'phone')).toBe('/decide/COD-5');
+    expect(hashForDevice('/decide/COD-5', 'desktop')).toBe(
       '/queue/not-ready/COD-5'
     );
   });
@@ -804,7 +799,7 @@ describe('notReadyOf and hashOfNotReady', () => {
 describe('cardHashOf and hashOfCard', () => {
   it.each([
     ['cinema', cinemaOf, hashOfCinema],
-    ['not-ready', notReadyOf, hashOfNotReady]
+    ['decide', decideOf, hashOfDecide]
   ])(
     'parses and writes the %s hash through one factory',
     (root, read, hash) => {
@@ -821,8 +816,8 @@ describe('cardHashOf and hashOfCard', () => {
   );
 
   it('reads no hash of another root', () => {
-    expect(cardHashOf('cinema')('/not-ready/COD-5')).toBeUndefined();
-    expect(cardHashOf('not-ready')('/cinema/COD-5')).toBeUndefined();
+    expect(cardHashOf('cinema')('/decide/COD-5')).toBeUndefined();
+    expect(cardHashOf('decide')('/cinema/COD-5')).toBeUndefined();
     expect(cardHashOf('cinema')(null)).toBeUndefined();
   });
 });

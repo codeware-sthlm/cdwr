@@ -165,12 +165,20 @@ const OLD_HANDOFFS_HASH = /^\/queue\/handoffs(?=\/|$)/;
 /** The older Needs you tab's hash with a ticket, `/queue/needs/<COD-n>`, whose pane Loops carries now */
 const OLD_NEEDS_TICKET_HASH = /^\/queue\/needs(?=\/)/;
 
-/** A start hash with an older one replaced by the route that took its place: a sheet id, the Suggestions tab, the Tree tab, Hand-offs, or Needs you (the Overview, or Loops with a ticket) */
+/** The phone's older Home and Waiting on me hashes, `/home` and `/waiting[/<anything>]` with or without a query, which the Overview took over */
+const OLD_PHONE_HASH = /^\/(?:home|waiting)(?:[/?]|$)/;
+
+/** The phone's older Not ready page, `/not-ready[/<COD-n>]`, which became Decide */
+const OLD_NOT_READY_HASH = /^\/not-ready(?=\/|$)/;
+
+/** A start hash with an older one replaced by the route that took its place: a sheet id, the Suggestions tab, the Tree tab, Hand-offs, Needs you (the Overview, or Loops with a ticket), the phone's Home and Waiting on me (the Overview) or its Not ready page (Decide) */
 export const redirectOf = (hash: string): string => {
   const sheet = OLD_SHEET_IDS.get(hash);
   if (sheet !== undefined) return sheet;
-  if (hash === '/needs' || hash === '/queue/needs') return '';
+  if (hash === '/needs' || hash === '/queue/needs' || OLD_PHONE_HASH.test(hash))
+    return '';
   return hash
+    .replace(OLD_NOT_READY_HASH, '/decide')
     .replace(OLD_IDEAS_HASH, '/cinema')
     .replace(OLD_TREE_HASH, '/tickets')
     .replace(OLD_HANDOFFS_HASH, '/queue/loops')
@@ -180,9 +188,7 @@ export const redirectOf = (hash: string): string => {
 /** The sidebar's pages, in its order */
 export const PAGES = [
   'overview',
-  'home',
-  'waiting',
-  'not-ready',
+  'decide',
   'pile',
   'platform',
   'progress',
@@ -205,9 +211,7 @@ export type View = (typeof PAGES)[number];
 /** What draws a page */
 export type Surface =
   | 'overview'
-  | 'home'
-  | 'waiting'
-  | 'not-ready'
+  | 'decide'
   | 'pile'
   | 'platform'
   | 'progress'
@@ -228,9 +232,7 @@ export type PageTarget = { surface: Surface };
 
 export const PAGE_TARGET: Record<View, PageTarget> = {
   overview: { surface: 'overview' },
-  home: { surface: 'home' },
-  waiting: { surface: 'waiting' },
-  'not-ready': { surface: 'not-ready' },
+  decide: { surface: 'decide' },
   pile: { surface: 'pile' },
   platform: { surface: 'platform' },
   progress: { surface: 'progress' },
@@ -258,7 +260,7 @@ export const hashOfView = (view: View): string =>
 export const viewOf = (value: unknown): View | null => {
   if (typeof value !== 'string') return null;
   if (value.startsWith('/')) {
-    // A query (`/home?item=COD-12`) names no other page
+    // A query (`/progress?item=COD-12`) names no other page
     const id = value.slice(1).split('?')[0];
     return isView(id) ? id : null;
   }
@@ -270,10 +272,7 @@ export const viewOf = (value: unknown): View | null => {
 };
 
 /** The ticket a hash of `page` names, `/<page>?item=COD-12`, as the canonical id; null for none or any other hash */
-const pageItemOf = (
-  value: unknown,
-  page: 'home' | 'waiting' | 'progress'
-): string | null => {
+const pageItemOf = (value: unknown, page: 'progress'): string | null => {
   if (typeof value !== 'string') return null;
   const [path, query] = value.split('?');
   if (path !== `/${page}` || query === undefined) return null;
@@ -282,21 +281,9 @@ const pageItemOf = (
   return isTicketId(raw) ? raw : canonicalId(raw);
 };
 
-/** The ticket a Home hash names, `/home?item=COD-12`, as the canonical id; null for none or any other hash */
-export const homeItemOf = (value: unknown): string | null =>
-  pageItemOf(value, 'home');
-
-/** The ticket a Waiting on me hash names, `/waiting?item=COD-12`, as the canonical id; null for none or any other hash */
-export const waitingItemOf = (value: unknown): string | null =>
-  pageItemOf(value, 'waiting');
-
 /** The ticket an In progress hash names, `/progress?item=COD-12`, as the canonical id; null for none or any other hash */
 export const progressItemOf = (value: unknown): string | null =>
   pageItemOf(value, 'progress');
-
-/** The URL hash of Waiting on me, without the `#`, naming the item it opens at when given */
-export const hashOfWaiting = (item: string | null): string =>
-  item ? `/waiting?item=${item}` : '/waiting';
 
 /** The Queue page's tabs, in order */
 export const QUEUE_TABS = [
@@ -478,12 +465,12 @@ export const cardHashOf =
     return raw === undefined ? null : (ticketOf(raw) ?? undefined);
   };
 
-/** The URL hash of the Not ready page, without the `#`: `/not-ready`, and `/not-ready/<COD-n>` with a card on show */
-export const hashOfNotReady = (ticket: string | null): string =>
-  hashOfCard('not-ready', ticket);
+/** The URL hash of the phone's Decide page, without the `#`: `/decide`, and `/decide/<COD-n>` with a card on show */
+export const hashOfDecide = (ticket: string | null): string =>
+  hashOfCard('decide', ticket);
 
-/** The card a Not ready hash names, null for none; undefined when the hash is no Not ready hash */
-export const notReadyOf = cardHashOf('not-ready');
+/** The card a Decide hash names, null for none; undefined when the hash is no Decide hash */
+export const decideOf = cardHashOf('decide');
 
 /** The URL hash of the Sentry page, without the `#`: `/sentry`, and `/sentry/<COD-n>` with a pane */
 export const hashOfSentry = (ticket: string | null): string =>
@@ -600,18 +587,17 @@ export const activityOf = (value: unknown): ActivityTarget | null => {
 
 /** Which device shows a page: the phone, the desktop or both; a new page fails to compile until it is assigned */
 export const PAGE_DEVICE = {
-  overview: 'desktop',
-  home: 'phone',
-  waiting: 'phone',
-  'not-ready': 'phone',
+  // The phone draws it compactly
+  overview: 'both',
+  decide: 'phone',
   pile: 'phone',
   platform: 'phone',
   progress: 'phone',
   queue: 'desktop',
   cinema: 'desktop',
-  // Waiting's Ask button opens it
+  // A card's Ask button opens it
   chat: 'both',
-  // Home's progress rows open it, and it carries the ticket pane
+  // The ticket pane lives on it
   tickets: 'both',
   refinement: 'desktop',
   // The phone has the Platform page instead
@@ -631,15 +617,11 @@ export const showsPage = (view: View, device: Device): boolean =>
 export const pagesOn = (device: Device): View[] =>
   PAGES.filter((page) => showsPage(page, device));
 
-/** The page the device opens on: Home on the phone, the Overview on the desktop */
-export const landingOf = (device: Device): View =>
-  device === 'phone' ? 'home' : 'overview';
+/** The page the device opens on: the Overview, on both */
+export const landingOf = (_device: Device): View => 'overview';
 
 /** The pages that stand in for each other across the devices */
 const COUNTERPART: Partial<Record<View, View>> = {
-  home: 'overview',
-  overview: 'home',
-  waiting: 'overview',
   sites: 'platform',
   platform: 'sites'
 };
@@ -661,7 +643,7 @@ const targetOfHash = (
   if (activity) return { page: 'activity', ticket: activity.ticket };
   const panes: [View, (value: unknown) => string | null | undefined][] = [
     ['cinema', cinemaOf],
-    ['not-ready', notReadyOf],
+    ['decide', decideOf],
     ['tickets', ticketsOf],
     ['sentry', sentryOf],
     ['refinement', refinementOf]
@@ -681,18 +663,18 @@ const targetOfHash = (
 };
 
 /**
- * The Not ready deck on the device that shows it the other way: the phone's Not ready page and
+ * The Not ready deck on the device that shows it the other way: the phone's Decide page and
  * the desktop's Queue › Not ready tab stand in for each other, the card or pane they name kept
  */
 const notReadyFor = (hash: string, device: Device): string | null => {
-  const card = notReadyOf(hash);
-  if (card !== undefined && !showsPage('not-ready', device))
+  const card = decideOf(hash);
+  if (card !== undefined && !showsPage('decide', device))
     return showsPage('queue', device)
       ? hashOfQueue({ tab: 'not-ready', ticket: card })
       : null;
   const queue = queueOf(hash);
   if (queue?.tab === 'not-ready' && !showsPage('queue', device))
-    return showsPage('not-ready', device) ? hashOfNotReady(queue.ticket) : null;
+    return showsPage('decide', device) ? hashOfDecide(queue.ticket) : null;
   return null;
 };
 

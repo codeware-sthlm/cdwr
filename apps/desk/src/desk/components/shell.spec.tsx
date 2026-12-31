@@ -348,21 +348,21 @@ describe('Shell search', () => {
 describe('Shell on a phone', () => {
   beforeEach(() => stubDom(true));
 
-  it('has the bottom bar with the four phone pages and More, and Waiting on me carries its count', () => {
-    const { container, a } = mount(filled(), 'home');
+  it('has the bottom bar with the Overview, Decide, Tickets and More, and the Overview carries the count of loops waiting on you', () => {
+    const { container, a } = mount(filled(), 'overview');
     const bar = screen.getByRole('navigation', { name: 'Sections' });
     expect(
       [...bar.querySelectorAll('button')].map((b) => b.dataset.tab)
-    ).toEqual(['home', 'waiting', 'not-ready', 'tickets', 'more']);
-    expect(bar.querySelector('[data-count="waiting"]')).not.toBeNull();
-    expect(bar.querySelector('[data-count="overview"]')).toBeNull();
+    ).toEqual(['overview', 'decide', 'tickets', 'more']);
+    expect(bar.querySelector('[data-count="overview"]')).not.toBeNull();
+    expect(bar.querySelector('[data-count="waiting"]')).toBeNull();
     fireEvent.click(bar.querySelector('[data-tab="tickets"]') as HTMLElement);
     expect(a.onPage).toHaveBeenCalledWith('tickets', 'keep');
     expect(container.querySelector('[data-mobile="true"]')).toBeNull();
   });
 
   it('opens the sidebar from More, which lists the phone pages the bar leaves out', () => {
-    const { a } = mount(filled(), 'home');
+    const { a } = mount(filled(), 'overview');
     const more = screen.getByRole('button', { name: 'More' });
     fireEvent.click(more);
     const side = document.querySelector(
@@ -381,14 +381,14 @@ describe('Shell on a phone', () => {
       'In progress',
       'Chat'
     ]);
-    expect(side?.querySelector('[data-view="home"]')).toBeNull();
+    expect(side?.querySelector('[data-view="overview"]')).toBeNull();
     expect(side?.querySelector('[data-view="database"]')).toBeNull();
     fireEvent.click(side?.querySelector('[data-view="pile"]') as HTMLElement);
     expect(a.onPage).toHaveBeenCalledWith('pile', 'keep');
   });
 
   it('searches only the phone pages', () => {
-    mount(filled(), 'home');
+    mount(filled(), 'overview');
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
     fireEvent.change(screen.getByPlaceholderText('Search tickets, sites…'), {
       target: { value: 'guard' }

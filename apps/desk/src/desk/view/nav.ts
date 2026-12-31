@@ -6,7 +6,7 @@ import { PAGES, PAGE_DEVICE, type View, pagesOn } from '../state';
 
 import { health } from './header';
 import type { Loop } from './loops';
-import { phoneItems, phonePlatform, phoneWaiting } from './phone';
+import { phonePlatform } from './phone';
 import { unseenAgentRows } from './seen';
 import { filterTree, treeContext } from './tree';
 import { type WaitRow } from './waiting';
@@ -17,9 +17,7 @@ export type Page = (typeof PAGES)[number];
 
 export const PAGE_TITLE: Record<Page, string> = {
   overview: 'Overview',
-  home: 'Home',
-  waiting: 'Waiting on me',
-  'not-ready': 'Not ready',
+  decide: 'Decide',
   pile: 'Dismiss pile',
   platform: 'Platform',
   progress: 'In progress',
@@ -50,8 +48,8 @@ type BarDef<P extends Page> = { tabs: readonly P[]; needs: P };
 /** The bottom bars: their tabs, each a page its device shows; More opens the sidebar with the rest */
 export const BARS = {
   phone: {
-    tabs: ['home', 'waiting', 'not-ready', 'tickets'],
-    needs: 'waiting'
+    tabs: ['overview', 'decide', 'tickets'],
+    needs: 'overview'
   },
   tablet: {
     tabs: ['overview', 'queue', 'tickets', 'sites'],
@@ -73,7 +71,7 @@ type BarTab<B extends Bar> = (typeof BARS)[B]['tabs'][number] | 'more';
 
 /** A view a bar has no tab of, but whose page belongs to one of its tabs; every other view the bar leaves out lights More */
 const PARENT_TAB: { [B in Bar]: Partial<Record<View, BarTab<B>>> } = {
-  phone: { pile: 'not-ready' },
+  phone: { pile: 'decide' },
   tablet: {}
 };
 
@@ -104,7 +102,8 @@ const UNSEEN_MAX = 99;
 /** The badges the rows carry, only for what is known */
 export const navCounts = (
   m: Model,
-  waits: readonly WaitRow[],
+  /** Kept for the callers; the Waiting on me count went with its page */
+  _waits: readonly WaitRow[],
   tenants: TenantsView,
   seen: ActivitySeen = { activity: null, mark: null },
   deck: { notReady: number; pile: number } = { notReady: 0, pile: 0 },
@@ -114,15 +113,12 @@ export const navCounts = (
   const counts: Partial<Record<Page, NavCount>> = {};
   // The cards of the Not ready deck, and the tickets in the Dismiss pile
   if (deck.notReady)
-    counts['not-ready'] = { text: String(deck.notReady), tone: 'muted' };
+    counts.decide = { text: String(deck.notReady), tone: 'muted' };
   if (deck.pile) counts.pile = { text: String(deck.pile), tone: 'muted' };
   if (m.runs) {
     // The loops that wait on you, which the Overview lists
     const needs = loops.filter((l) => l.group === 'waiting').length;
     if (needs) counts.overview = { text: String(needs), tone: 'warn' };
-    // Only what you must act on; what the agent handles itself is no count
-    const waiting = phoneWaiting(phoneItems(m, waits, tenants)).count;
-    if (waiting) counts.waiting = { text: String(waiting), tone: 'warn' };
     counts.queue = { text: String(m.all.length), tone: 'muted' };
     counts.sentry = { text: String(m.sentry.length), tone: 'muted' };
     // The roots the tree's Gaps show lists; none at zero

@@ -27,15 +27,20 @@ describe('tabOf', () => {
     }
   );
 
-  it('lights a tab for the view of the same name, and Not ready for the pile', () => {
+  it('lights a tab for the view of the same name, and Decide for the pile', () => {
     for (const bar of ['phone', 'tablet'] as const)
       for (const tab of BARS[bar].tabs) expect(tabOf(bar, tab)).toBe(tab);
-    expect(tabOf('phone', 'pile')).toBe('not-ready');
+    expect(tabOf('phone', 'pile')).toBe('decide');
+  });
+
+  it('has the Overview, Decide and Tickets on the phone bar, the Overview carrying what waits', () => {
+    expect(BARS.phone.tabs).toEqual(['overview', 'decide', 'tickets']);
+    expect(BARS.phone.needs).toBe('overview');
   });
 
   it('lights More for the views a bar leaves out', () => {
     expect(tabOf('phone', 'platform')).toBe('more');
-    expect(tabOf('phone', 'overview')).toBe('more');
+    expect(tabOf('phone', 'progress')).toBe('more');
     expect(tabOf('tablet', 'cinema')).toBe('more');
     expect(tabOf('tablet', 'pile')).toBe('more');
   });
@@ -116,16 +121,22 @@ describe('navCounts: Tickets', () => {
   });
 });
 
-describe('navCounts: Waiting on me', () => {
+describe('navCounts: Decide', () => {
   const tenants = { kind: 'loading' } as const;
 
-  it('counts what you must act on, and shows none at zero', () => {
+  it('counts the cards of the Not ready deck, and shows none at zero', () => {
+    const m = model(filled(), NOW);
+    expect(
+      navCounts(m, [], tenants, undefined, { notReady: 4, pile: 0 }).decide
+    ).toEqual({ text: '4', tone: 'muted' });
+    expect(navCounts(m, [], tenants).decide).toBeUndefined();
+  });
+
+  it('has no Waiting on me count any more', () => {
     const s = filled();
     const m = model(s, NOW);
     const counts = navCounts(m, waitRows(m, s.details, NOW), tenants);
-    expect(counts.waiting?.tone).toBe('warn');
-    expect(Number(counts.waiting?.text)).toBeGreaterThan(0);
-    expect(navCounts(m, [], tenants).waiting).toBeUndefined();
+    expect(Object.keys(counts)).not.toContain('waiting');
   });
 });
 

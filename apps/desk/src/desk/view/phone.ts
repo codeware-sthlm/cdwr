@@ -12,12 +12,24 @@ import type { PrCommandState } from '../commands';
 import { CONFIRM_MS, GH_PR } from '../constants';
 import { NONE, plural } from '../format';
 import { type Model, type SentryRow, agentState } from '../model';
-import type { Detail } from '../state';
+import { type Detail, type SitesTab, showsPage } from '../state';
 import type { CardDetails, PrRef, WatchEntry } from '../types';
 
+import type { Loop, LoopGroup } from './loops';
 import type { Page } from './nav';
 import { watchedPr } from './needs-buttons';
-import type { Motion, StateWidget, Tone } from './overview';
+import {
+  type Motion,
+  type StateWidget,
+  type Tone,
+  WIDGET_PART
+} from './overview';
+import {
+  type DecideRow,
+  type Digest,
+  type FlightStage,
+  sinceLabel
+} from './overview-flow';
 import type { StatusTone } from './queue';
 import { motionsOn, moves, siteName } from './sites';
 import {
@@ -32,8 +44,8 @@ import {
   reviewPathsText
 } from './waiting';
 
-// The phone desk's data: the Home screen and the full Waiting on me page, read from the same
-// wait rows the desktop cards use. The desk commands sent from these pages are Ready on a Ready
+// The phone desk's data: the compact Overview, the wait items other pages read, and the Platform
+// page, read from the same rows the desktop cards use. The desk commands sent from these pages are Ready on a Ready
 // to label item, the deck's `ready` command, a stuck PR's Rerun or Merge, and Merge on a review
 // the desk offers Merge for (`mergesNow`) unless a review is still wanted; the rest are links.
 // Pure.
@@ -605,45 +617,6 @@ export const phoneItems = (
   );
 };
 
-export type PhoneGroupView = {
-  id: PhoneGroup;
-  title: string;
-  items: PhoneItem[];
-};
-
-/** The Waiting on me page: the groups with something in them, and the self-resolving rest for its foot */
-export type PhoneWaiting = {
-  groups: PhoneGroupView[];
-  /** The items Håkan must act on; the Waiting badge counts these */
-  count: number;
-  /** What resolves itself, for the "Agent will handle" line */
-  agent: PhoneItem[];
-};
-
-/** The items split into what you must act on and what the agent handles itself */
-export const phoneWaiting = (items: readonly PhoneItem[]): PhoneWaiting => {
-  const mine = items.filter((i) => !i.selfResolving);
-  return {
-    groups: PHONE_GROUPS.map((g) => ({
-      ...g,
-      items: mine.filter((i) => i.group === g.id)
-    })).filter((g) => g.items.length > 0),
-    count: mine.length,
-    agent: items.filter((i) => i.selfResolving)
-  };
-};
-
-/** The "Agent will handle N" line: the count and the kinds it names */
-export const agentLine = (agent: readonly PhoneItem[]): string =>
-  `Agent will handle ${agent.length}: ${[...new Set(agent.map((i) => i.state))].join(', ')}`;
-
-export type PhoneTile = {
-  id: 'waiting' | 'not-ready' | 'failing' | 'progress';
-  label: string;
-  count: number;
-  tone: 'warn' | 'bad' | 'plain';
-};
-
 /** One ticket the agent works on: its steps, the next one and its PR's checks */
 export type PhoneProgress = {
   ticket: string;
@@ -671,26 +644,6 @@ export type PhoneProgressPr = {
 
 /** Steps shown under "Up next" */
 const UP_NEXT = 3;
-
-export type PhonePlatform = {
-  tone: StatusTone;
-  text: string;
-  detail: string | null;
-};
-
-export type PhoneHome = {
-  tiles: PhoneTile[];
-  /** The top waiting items, one line each */
-  rows: PhoneItem[];
-  /** How many waiting items the page lists beyond `rows` */
-  more: number;
-  agent: PhoneItem[];
-  progress: PhoneProgress[];
-  platform: PhonePlatform;
-};
-
-/** Rows of waiting items the Home screen shows before the Waiting tile */
-export const HOME_ROWS = 5;
 
 const TONE: Record<Tone, StatusTone> = {
   ok: 'ok',
@@ -1012,50 +965,96 @@ export const phoneTenantSheet = (
   };
 };
 
-/** The Home screen: four tiles, the top waiting rows, ticket progress and one platform row */
-export const phoneHome = (
-  m: Model,
-  details: ReadonlyMap<string, Detail>,
-  items: readonly PhoneItem[],
-  sites: StateWidget,
-  deckCount?: number
-): PhoneHome => {
-  const waiting = phoneWaiting(items);
-  const progress = phoneProgress(m, details);
-  const failing = items.filter((i) => i.group === 'production').length;
-  // What the Not ready deck shows; without the deck's own count, every ticket the queue view lists
-  const notReady = deckCount ?? m.notReady.length;
-  const rows = waiting.groups.flatMap((g) => g.items).slice(0, HOME_ROWS);
-  return {
-    tiles: [
-      {
-        id: 'waiting',
-        label: 'Waiting',
-        count: waiting.count,
-        tone: waiting.count ? 'warn' : 'plain'
-      },
-      { id: 'not-ready', label: 'Not ready', count: notReady, tone: 'plain' },
-      {
-        id: 'failing',
-        label: 'App failing',
-        count: failing,
-        tone: failing ? 'bad' : 'plain'
-      },
-      {
-        id: 'progress',
-        label: 'In progress',
-        count: progress.length,
-        tone: 'plain'
-      }
-    ],
-    rows,
-    more: waiting.count - rows.length,
-    agent: waiting.agent,
-    progress,
-    platform: {
-      tone: TONE[sites.tone],
-      text: sites.headline,
-      detail: sites.detail
-    }
-  };
+// ---------- The Overview, on the phone ----------
+
+/** One state widget as a pill: its part's name, the tone and the headline, opening the page it belongs to */
+export type PhonePill = {
+  part: StateWidget['part'];
+  title: string;
+  tone: StatusTone;
+  headline: string;
+  page: Page;
+  tab?: SitesTab;
 };
+
+/** The loops of one group, in the order the desktop lists them */
+export type PhoneLoopGroup = {
+  group: LoopGroup;
+  title: string;
+  loops: Loop[];
+};
+
+/** The phone's Overview: pills, loops by group, In flight as one line, the Decide rows and the digest to fold */
+export type PhoneOverview = {
+  pills: PhonePill[];
+  /** The groups with a loop in them, broken first */
+  loops: PhoneLoopGroup[];
+  /** Every loop still open */
+  loopCount: number;
+  /** The stages that hold tickets as one line; null while the queue is not loaded */
+  flight: string | null;
+  decide: DecideRow[];
+  digest: Digest;
+  /** What the digest counts from: `last 24 h`, `yesterday 09:00`, … */
+  since: string;
+};
+
+const PHONE_LOOP_GROUPS: readonly { id: LoopGroup; title: string }[] = [
+  { id: 'broken', title: 'Broken' },
+  { id: 'waiting', title: 'Waiting on you' },
+  { id: 'watching', title: 'Watching' }
+];
+
+/** In flight as one line: `Ready 2 · Working 1`, or that nothing is in flight; null while the stages are not loaded */
+export const flightLine = (
+  stages: readonly FlightStage[] | null
+): string | null => {
+  if (stages === null) return null;
+  const held = stages.filter((s) => s.count !== null && s.count > 0);
+  return held.length === 0
+    ? 'Nothing in flight'
+    : held.map((s) => `${s.title} ${s.count}`).join(' · ');
+};
+
+/** The Decide rows the phone can open: the Not ready deck (its Decide page), and any page the phone shows; Cinema and Refinement are desktop pages */
+export const phoneDecides = (rows: readonly DecideRow[]): DecideRow[] =>
+  rows.filter((r) =>
+    r.link.page === 'queue'
+      ? r.link.tab === 'not-ready'
+      : showsPage(r.link.page, 'phone')
+  );
+
+/**
+ * The Overview as the phone shows it, from what the desktop's Overview works out: the state
+ * widgets, the open loops, the stages in flight, the Decide rows and the digest
+ */
+export const phoneOverview = (
+  widgets: readonly StateWidget[],
+  loops: readonly Loop[],
+  stages: readonly FlightStage[] | null,
+  decide: readonly DecideRow[],
+  digest: Digest,
+  now: Date
+): PhoneOverview => ({
+  pills: widgets.map((w) => {
+    const part = WIDGET_PART[w.part];
+    return {
+      part: w.part,
+      title: part.title,
+      tone: TONE[w.tone],
+      headline: w.headline,
+      page: part.page,
+      ...('tab' in part ? { tab: part.tab } : {})
+    };
+  }),
+  loops: PHONE_LOOP_GROUPS.map((g) => ({
+    group: g.id,
+    title: g.title,
+    loops: loops.filter((l) => l.group === g.id)
+  })).filter((g) => g.loops.length > 0),
+  loopCount: loops.length,
+  flight: flightLine(stages),
+  decide: phoneDecides(decide),
+  digest,
+  since: sinceLabel(digest, now)
+});

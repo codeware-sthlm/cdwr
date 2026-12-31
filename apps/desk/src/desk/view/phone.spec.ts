@@ -26,18 +26,28 @@ import {
   runs,
   view
 } from './fixtures';
+import { loopsOf } from './loops';
 import { phonePrButton } from './needs-buttons';
-import { type Motion, needsRowsOf, sitesWidget } from './overview';
+import {
+  type Motion,
+  agentWidget,
+  databaseWidget,
+  deploysWidget,
+  needsRowsOf,
+  sentryWidget,
+  sitesWidget
+} from './overview';
+import { decideCounts, digestOf, inFlight } from './overview-flow';
 import {
   type PhoneItem,
   type PhoneReady,
-  agentLine,
-  phoneHome,
+  flightLine,
+  phoneDecides,
   phoneItems,
+  phoneOverview,
   phonePlatform,
   phoneProgress,
-  phoneTenantSheet,
-  phoneWaiting
+  phoneTenantSheet
 } from './phone';
 import { waitRows } from './waiting';
 
@@ -581,8 +591,9 @@ describe('phoneItems: a deploy problem with a run', () => {
     );
     return {
       items: items.filter((i) => i.key.startsWith('problem:')),
-      home: phoneHome(m, state.details, items, sitesWidget(LOADING, [], NOW)),
-      waiting: phoneWaiting(items).count
+      // What you must act on, and the items that mean production fails
+      waiting: items.filter((i) => !i.selfResolving).length,
+      failing: items.filter((i) => i.group === 'production').length
     };
   };
   const behind = problem({
@@ -615,16 +626,13 @@ describe('phoneItems: a deploy problem with a run', () => {
 
   it('counts a behind deploy as waiting, not as App failing', () => {
     const none = itemsFor([]);
-    const { home, waiting } = itemsFor([behind]);
-    const count = (h: typeof home, id: string) =>
-      h.tiles.find((t) => t.id === id)?.count;
-    expect(count(home, 'failing')).toBe(0);
-    expect(count(home, 'waiting')).toBe((count(none.home, 'waiting') ?? 0) + 1);
+    const { waiting, failing } = itemsFor([behind]);
+    expect(failing).toBe(0);
     expect(waiting).toBe(none.waiting + 1);
   });
 
   it('links a failed deploy that does not serve to its run', () => {
-    const { items, home } = itemsFor([problem({ run: RUN })]);
+    const { items, failing } = itemsFor([problem({ run: RUN })]);
     expect(items).toMatchObject([
       {
         group: 'production',
@@ -633,7 +641,7 @@ describe('phoneItems: a deploy problem with a run', () => {
         action: { kind: 'open', label: 'Open run', href: RUN.url }
       }
     ]);
-    expect(home.tiles.find((t) => t.id === 'failing')?.count).toBe(1);
+    expect(failing).toBe(1);
   });
 
   it('sends a failed deploy without a run to the Platform page', () => {
@@ -967,96 +975,125 @@ describe('phoneItems: a question or request with a gate:rerun', () => {
   });
 });
 
-describe('phoneWaiting', () => {
-  const item = (over: Partial<PhoneItem>): PhoneItem => ({
-    key: 'k',
-    id: 'COD-1',
-    title: 't',
-    url: '',
-    pr: null,
-    group: 'other',
-    state: 'Hand-off',
-    tone: 'warn',
-    kind: 'Hand-off',
-    why: 'w',
-    age: null,
-    action: { kind: 'mac' },
-    fix: null,
-    command: null,
-    selfResolving: false,
-    details: null,
-    prDetails: null,
-    ...over
+describe('flightLine', () => {
+  const stage = (title: string, count: number | null) =>
+    ({ stage: 'ready', title, count }) as never;
+
+  it('is null while the stages are not loaded', () => {
+    expect(flightLine(null)).toBeNull();
   });
 
-  it('counts only what you must act on and keeps the self-resolving apart', () => {
-    const w = phoneWaiting([
-      item({ key: 'a' }),
-      item({ key: 'b', group: 'stuck' }),
-      item({ key: 'c', selfResolving: true, state: 'Behind main' }),
-      item({ key: 'd', selfResolving: true, state: 'Holder ended' })
-    ]);
-    expect(w.count).toBe(2);
-    expect(w.groups.map((g) => g.id)).toEqual(['other', 'stuck']);
-    expect(w.agent.map((i) => i.key)).toEqual(['c', 'd']);
-    expect(agentLine(w.agent)).toBe(
-      'Agent will handle 2: Behind main, Holder ended'
-    );
+  it('names the stages that hold tickets, and none that do not', () => {
+    expect(
+      flightLine([
+        stage('Ready', 2),
+        stage('Planned', 0),
+        stage('Working', 1),
+        stage('Done today', null)
+      ])
+    ).toBe('Ready 2 · Working 1');
   });
 
-  it('drops a group with nothing in it', () => {
-    expect(phoneWaiting([]).groups).toEqual([]);
+  it('says so when nothing is in flight', () => {
+    expect(flightLine([stage('Ready', 0)])).toBe('Nothing in flight');
   });
 });
 
-describe('phoneHome', () => {
-  it('has the four tiles, the top rows, progress and the platform row', () => {
-    const state = desk({ anyApprover: true });
-    state.data.buckets.set('started', [
-      {
-        ...state.data.buckets.get('unstarted')?.[0],
-        id: 'COD-20',
-        title: 'Working one',
-        labels: ['agent:working']
-      } as never
+describe('phoneDecides', () => {
+  it('keeps the Not ready deck, which the phone opens as Decide, and drops the desktop pages', () => {
+    const state = filled();
+    const rows = decideCounts(model(state, NOW), state.data, NOW);
+    expect(rows.map((r) => r.key)).toEqual([
+      'not-ready',
+      'cinema',
+      'refinement'
     ]);
-    state.details.set('COD-20', {
-      steps: 5,
-      done: 2,
-      next: 'Step 3',
-      idea: null,
-      sentry: null,
-      blockedBy: [],
-      pr: null,
-      prAt: null
-    });
-    const m = model(state, NOW);
-    const items = phoneItems(m, waitRows(m, state.details, NOW), LOADING);
-    const home = phoneHome(
-      m,
-      state.details,
-      items,
-      sitesWidget(LOADING, [], NOW)
+    expect(phoneDecides(rows).map((r) => r.key)).toEqual(['not-ready']);
+  });
+});
+
+describe('phoneOverview', () => {
+  const state = () => desk({ anyApprover: true });
+  const build = (s: DeskState, tenants = LOADING) => {
+    const m = model(s, NOW);
+    const waits = waitRows(m, s.details, NOW);
+    const loops = loopsOf(m, s.details, NOW, [], waits);
+    const digest = digestOf(null, m, tenants, s.data, true, NOW);
+    const motions: Motion[] = [];
+    const widgets = [
+      sitesWidget(tenants, motions, NOW),
+      deploysWidget(loops, motions, m, tenants, NOW),
+      databaseWidget(tenants, NOW),
+      sentryWidget(m, tenants, NOW),
+      agentWidget(m, s.details, NOW)
+    ];
+    return {
+      loops,
+      digest,
+      view: phoneOverview(
+        widgets,
+        loops,
+        inFlight(m, null, NOW),
+        decideCounts(m, s.data, NOW),
+        digest,
+        NOW
+      )
+    };
+  };
+
+  it('has a pill for each state widget, opening the page of its part', () => {
+    const { view } = build(state());
+    expect(view.pills.map((p) => [p.part, p.title, p.page, p.tab])).toEqual([
+      ['sites', 'Sites', 'sites', undefined],
+      ['deploys', 'Deploys', 'sites', 'deploys'],
+      ['database', 'Database', 'database', undefined],
+      ['sentry', 'Sentry', 'sentry', undefined],
+      ['agent', 'Agent', 'agent', undefined]
+    ]);
+    // Tenants not loaded: nothing is known about the sites
+    expect(view.pills[0].tone).toBe('muted');
+  });
+
+  it('groups the open loops, broken first, and leaves an empty group out', () => {
+    const { view, loops } = build(state());
+    expect(view.loopCount).toBe(loops.length);
+    expect(view.loops.map((g) => g.group)).toEqual(
+      (['broken', 'waiting', 'watching'] as const).filter((g) =>
+        loops.some((l) => l.group === g)
+      )
     );
-    expect(home.tiles.map((t) => [t.id, t.label])).toEqual([
-      ['waiting', 'Waiting'],
-      ['not-ready', 'Not ready'],
-      ['failing', 'App failing'],
-      ['progress', 'In progress']
-    ]);
-    const count = (id: string) => home.tiles.find((t) => t.id === id)?.count;
-    expect(count('waiting')).toBe(phoneWaiting(items).count);
-    expect(count('progress')).toBe(1);
-    expect(count('failing')).toBe(0);
-    expect(home.rows.length).toBeLessThanOrEqual(5);
-    expect(home.more).toBe(phoneWaiting(items).count - home.rows.length);
-    expect(home.progress[0]).toMatchObject({
-      ticket: 'COD-20',
-      done: 2,
-      steps: 5,
-      next: 'Step 3'
-    });
-    expect(home.platform.tone).toBe('muted');
+    for (const g of view.loops) {
+      expect(g.loops.length).toBeGreaterThan(0);
+      expect(g.loops.every((l) => l.group === g.group)).toBe(true);
+    }
+    expect(view.loops.flatMap((g) => g.loops)).toHaveLength(loops.length);
+  });
+
+  it('has no groups without loops', () => {
+    const s = state();
+    s.data.runs = null;
+    const m = model(s, NOW);
+    const view = phoneOverview(
+      [],
+      [],
+      inFlight(m, null, NOW),
+      [],
+      build(s).digest,
+      NOW
+    );
+    expect(view.loops).toEqual([]);
+    expect(view.loopCount).toBe(0);
+    // The queue is not read: In flight has nothing to say yet
+    expect(view.flight).toBeNull();
+  });
+
+  it('shows In flight as one line, the Decide rows the phone opens and the digest with what it counts from', () => {
+    const { view, digest } = build(state());
+    expect(view.flight).toMatch(/\d/);
+    expect(view.flight).not.toContain('\n');
+    expect(view.decide.map((r) => r.key)).toEqual(['not-ready']);
+    expect(view.digest).toBe(digest);
+    expect(view.since).toBe('last 24 h');
   });
 });
 
