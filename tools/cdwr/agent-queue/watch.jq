@@ -674,8 +674,9 @@ def claim:
   | first
   | if . == null then null else { id, at: (.at | epoch) } end;
 
-# { resolved, outcome } for a parked issue. $waits maps identifier to { state, reviewed, rollup, oid };
-# a missing entry is pending. A PR that merged or closed ends the wait whatever it waited for.
+# { resolved, outcome, at } for a parked issue. $waits maps identifier to { state, reviewed, rollup, oid,
+# mergedAt, closedAt, reviewedAt, checkedAt }; a missing entry is pending. `at` is when the wait
+# resolved, in epoch seconds, or null when the time can't be read. A PR that merged or closed ends the wait whatever it waited for.
 # Copilot answers within 20 minutes or not at all, counted from the scheduler's request when the
 # watch entry ($watch) holds one that GitHub took for this PR, else from `since`; CI checks that
 # haven't finished on the named commit within an hour resolve as a timeout, so no ticket stays
@@ -685,26 +686,30 @@ def copilot_asked($watch):
   | ($watch[.identifier] // {}) as $e
   | if $p != null and $e.pr == $p.pr then $e.copilotAsked // null else null end;
 
+def wait_at: if . == null then null else try epoch catch null end;
+
+# A time before the park (an earlier round's review or checks) is the park's own time
 def wait_state($now; $waits; $watch):
   parked as $p
   | ($waits[.identifier] // {}) as $w
   | copilot_asked($watch) as $asked
-  | if $w.state == "MERGED" then { resolved: true, outcome: "merged" }
-    elif $w.state == "CLOSED" then { resolved: true, outcome: "closed" }
+  | if $w.state == "MERGED" then { resolved: true, outcome: "merged", at: ($w.mergedAt | wait_at) }
+    elif $w.state == "CLOSED" then { resolved: true, outcome: "closed", at: ($w.closedAt | wait_at) }
     elif $p.wait == "copilot" then
       (if $asked.ok == true then ($asked.at | epoch) else $p.since end) as $from
-      | if $w.reviewed == true then { resolved: true, outcome: "reviewed" }
-        elif ($now - $from) >= 1200 then { resolved: true, outcome: "no review" }
-        else { resolved: false, outcome: null }
+      | if $w.reviewed == true then { resolved: true, outcome: "reviewed", at: ($w.reviewedAt | wait_at) }
+        elif ($now - $from) >= 1200 then { resolved: true, outcome: "no review", at: ($from + 1200) }
+        else { resolved: false, outcome: null, at: null }
         end
     else
       ($p.sha != null and (($w.oid // "") | startswith($p.sha))) as $head
-      | if $head and $w.rollup == "SUCCESS" then { resolved: true, outcome: "success" }
-        elif $head and ($w.rollup == "FAILURE" or $w.rollup == "ERROR") then { resolved: true, outcome: "failure" }
-        elif ($now - $p.since) >= 3600 then { resolved: true, outcome: "timeout" }
-        else { resolved: false, outcome: null }
+      | if $head and $w.rollup == "SUCCESS" then { resolved: true, outcome: "success", at: ($w.checkedAt | wait_at) }
+        elif $head and ($w.rollup == "FAILURE" or $w.rollup == "ERROR") then { resolved: true, outcome: "failure", at: ($w.checkedAt | wait_at) }
+        elif ($now - $p.since) >= 3600 then { resolved: true, outcome: "timeout", at: ($p.since + 3600) }
+        else { resolved: false, outcome: null, at: null }
         end
-    end;
+    end
+  | if .at != null and $p.since != null then .at = ([.at, $p.since] | max) else . end;
 def wait_state($now; $waits): wait_state($now; $waits; {});
 
 # True when the ticket belongs to another repo
@@ -1656,6 +1661,7 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
   | ([ $park[] | select(.ws.resolved and (.identifier | IN($staleIds[]) | not)
                         and (held_elsewhere($now; $session) | not))
        | { ticket: .identifier, reason: "parked wait resolved", detail: .ws.outcome }
+         + (if .ws.at != null then { since: (.ws.at | todate) } else {} end)
          + (if claim | holder_here($session) then { here: true } else {} end) ]) as $resolved
   # An answer on a plan not yet started waits for an open blocker to close
   | ([ $all[] | select(agent_label == "agent:needs-input" and is_open and answered) ] | sort_by(queue_order)
@@ -1765,6 +1771,7 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
       parked: ($park | map({ ticket: .identifier, wait: .park.wait, pr: .park.pr,
                              since: (.park.since | todateiso8601),
                              resolved: .ws.resolved, outcome: .ws.outcome }
+                           + (if .ws.at != null then { resolvedAt: (.ws.at | todate) } else {} end)
                            # The desk reads a Copilot wait nobody asked for, or whose request failed, as stalled.
                            # A PR the watch has not read yet reads as none, so a wait the scheduler never
                            # reached stalls too; an entry for another PR says nothing about this one.
@@ -1958,7 +1965,7 @@ def launch($guards):
   | (if $st == "none" or $st == "stopped" then $runnable
      elif $st == "alive" and $guards.session.detail == "polling"
        then [ $runnable[] | select(if .here == true then $guards.session.pollingHere != true
-                                   else del(.stamp, .heldBy) != $top end) ]
+                                   else del(.stamp, .heldBy, .since) != $top end) ]
      elif $st == "alive" or $st == "waiting" then [ $runnable[] | select(.reason == "merged comment") ]
      else [] end) as $cands
   # Another live session's fresh claim holds its item: a launch would only end `not tried`
@@ -2243,6 +2250,30 @@ def candidate_gaps($now; $by; $tables):
                "Check the decision and ask it: label \($t) agent:needs-input, or answer in the ticket")
       else empty end ];
 
+# The step an untaken item leaves: its reason and detail, and the ticket's agent label for what a
+# green CI hands on to
+def untaken_step($item; $agent):
+  if $item.reason == "parked wait resolved" then
+    (if $item.detail == "success" then
+       (if $agent == "agent:review" then "CI green after review fixes, review addressed not posted"
+        else "CI green after the Copilot round, PR ready not posted" end)
+     elif $item.detail == "reviewed" then "Copilot reviewed, Copilot round not started"
+     elif $item.detail == "no review" then "no Copilot review, Copilot round not started"
+     elif $item.detail == "failure" then "CI failed, fix not started"
+     elif $item.detail == "timeout" then "CI timed out, not read yet"
+     elif $item.detail == "merged" then "PR merged, not wrapped up"
+     elif $item.detail == "closed" then "PR closed, not wrapped up"
+     else "\($item.reason), not taken" end)
+  elif $item.reason == "plan approved" then "plan approved, implementation not started"
+  elif $item.reason == "answered" then "answered, not resumed"
+  elif $item.reason == "take over" then "claim stale, not taken over"
+  elif $item.reason == "review feedback" then "review feedback, not addressed"
+  elif $item.reason == "conflicts with main" then "conflicts with main, not rebased"
+  elif $item.reason == "merge queue failed" then "merge queue refused, not fixed"
+  elif $item.reason == "merged comment" then "comment on a merged ticket, not answered"
+  elif $item.reason == "merge checks" then "merge checks, not run"
+  else "\($item.reason), not taken" end;
+
 # $runnable is the pick's `runnable` list, so the launch guard reads what a launch would take.
 # $wide is the wider set of open tickets the candidate rules read besides the agent ones.
 # $session is session_state's output: a live session naming a ticket takes it.
@@ -2288,11 +2319,15 @@ def audit($now; $watch; $launch; $runnable; $wide; $session):
         or any($guard[]; .ticket == $top.ticket)
         # A live session's fresh claim holds it: that session takes it
         or $top.heldBy != null then []
-     else [ $issues[] | select(.identifier == $top.ticket and .updatedAt != null and ($now - (.updatedAt | epoch)) >= 900) ] as $idle
+     # The clock starts when the item became runnable (`since`), or at the ticket's last update when later
+     else [ $issues[] | select(.identifier == $top.ticket and .updatedAt != null)
+            | . + { from: ([(.updatedAt | epoch), ($top.since // null | if . == null then empty else epoch end)] | max) }
+            | select(($now - .from) >= 900) ] as $idle
        | ((($top | launch_same($launch // {}))
            and ((($launch // {}).stamp // null) == null or $launch.stamp == $idle[0].updatedAt))) as $launched
        | if ($idle | length) > 0 and ($launched | not) and (($taken | index($top.ticket)) == null)
-         then [ gap($top.ticket; "untaken"; "first in line for 15 min, but no session takes it";
+         then [ gap($top.ticket; "untaken";
+                    "\($top.ticket): \(untaken_step($top; $idle[0] | agent_label)), the agent's step, untaken for \((($now - $idle[0].from) / 60 | floor)) min";
                     "Start `cdwr agent attend \($top.ticket)`, or end the session that polls without taking it")
                 | .title = ($idle[0].title // null) ]
          else [] end
