@@ -1218,13 +1218,23 @@ stamp_age() {
   print $(( ( $(date +%s) - $(date -j -f %F "$ran" +%s 2>/dev/null || date -d "$ran" +%s 2>/dev/null || echo 0) ) / 86400 ))
 }
 
+# plan_hold_view: the queue view's `planHold` field: plan-hold.json as the gate reads it, plus whether
+# the file gave the values (a missing or bad file reads as the defaults, read false). Above the
+# paused block, since record_queue_state merges it on a paused tick too
+plan_hold_view() {
+  setopt local_options no_err_exit
+  local s
+  s="$(jq -c . "$HOME_DIR/plan-hold.json" 2>/dev/null)"; [[ -n "$s" ]] || s=null
+  watch -nc --argjson s "$s" 'include "watch"; $s | plan_hold_view' 2>/dev/null
+}
+
 # This host's queue state as one row: the last run, the Attended and Suggested lines, the job
 # line and the queue view. Detached like record_run.
 record_queue_state() {
   $check && return 0
   telemetry_on || return 0
   setopt local_options no_err_exit
-  local last attended suggested jl view watch renovate devlog review deploy nuc_base notify devlog_next suggest_next
+  local last attended suggested jl view watch renovate devlog review deploy nuc_base notify devlog_next suggest_next ph merged
   notify="$("$HOME_DIR/notify.sh" --dial 2>/dev/null)"
   last="$(date '+%F %H:%M') · $last_outcome${launch_note:+ · no launch: $launch_note}"
   # attended-published is the cache before attended-line, until a verdict replaces it
@@ -1232,6 +1242,15 @@ record_queue_state() {
   suggested="$(cat "$HOME_DIR/suggested-line" 2>/dev/null)"
   jl="$(queue_job_line)"
   view="${queue_view:-$(cat "$HOME_DIR/queue-view.json" 2>/dev/null)}"
+  # The thresholds are read fresh, so a paused tick shows a plan-hold just applied; a failure
+  # leaves the view without them
+  if [[ -n "$view" ]]; then
+    if ph="$(plan_hold_view)" && [[ -n "$ph" ]] && merged="$(jq -c --argjson p "$ph" '. + { planHold: $p }' <<<"$view" 2>/dev/null)" && [[ -n "$merged" ]]; then
+      view="$merged"
+    else
+      note "warn: plan hold: the view's thresholds were not built$(watch_err)"
+    fi
+  fi
   watch="$(cat "$HOME_DIR/watch.json" 2>/dev/null)"
   renovate="$(cat "$HOME_DIR/renovate.json" 2>/dev/null)"
   devlog="$(cat "$HOME_DIR/devlog-line" 2>/dev/null)"
@@ -3233,7 +3252,7 @@ attended() {
   # large for an argument.
   [[ -f "$HOME_DIR/launch.json" ]] && launch_state="$(jq -ce 'objects' "$HOME_DIR/launch.json" 2>/dev/null || print null)"
   if [[ -n "$queue_view" ]]; then
-    local ax="$SCRATCH/audit-view.tmp.$$" wide order guard keep_dismissals=$check wide_read=false
+    local ax="$SCRATCH/audit-view.tmp.$$" wide order guard keep_dismissals=$check wide_read=false ph
     # The wider ticket read, kept for a while; without it the audit and the tree keep to the agent
     # tickets. The nodes go through a file: they outgrow an argument. Without all of it, no gap
     # dismissal ends.

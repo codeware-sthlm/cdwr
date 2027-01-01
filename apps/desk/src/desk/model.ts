@@ -38,6 +38,7 @@ import {
   LIMIT,
   LINEAR_ISSUE,
   OTHER_REPOS,
+  PLAN_HOLD_DEFAULTS,
   PLAN_PROJECT_AFTER,
   PLAN_RESET_DRIFT_MS,
   PLAN_STALE_MIN,
@@ -100,6 +101,7 @@ import type {
   Job,
   NotReadyRow,
   NotifyDial,
+  PlanHold,
   PrRef,
   QueueAfter,
   QueueBefore,
@@ -343,6 +345,10 @@ export type Model = {
   plan: PlanUsage;
   /** What the hours cost, by hour and by role */
   burn: UsageBurn;
+  /** What the hours cost, by what the work was for */
+  usageKinds: UsageKinds;
+  /** The usage hold's thresholds; the defaults, read false, when the view has none */
+  planHold: PlanHold;
   /** The scheduler's runs since local midnight */
   runsToday: RunsToday;
   /** The last 24 hours of activity by who acted */
@@ -1063,6 +1069,105 @@ const totalsSince = (
   return totals;
 };
 
+/** Where the plan's windows start: the five-hour window's own start, or 5 hours back without one; the seven-day span is 7 days back */
+const burnWindows = (
+  now: Date,
+  fiveHour: PlanWindow | null
+): { fiveHour: number; sevenDay: number } => {
+  const nowMs = now.getTime();
+  return {
+    fiveHour:
+      fiveHour && !fiveHour.reset
+        ? fiveHour.start.getTime()
+        : nowMs - 5 * HOUR_MS,
+    sevenDay: nowMs - 7 * 24 * HOUR_MS
+  };
+};
+
+export const USAGE_KINDS = [
+  'implement',
+  'attended',
+  'chat',
+  'background',
+  'other'
+] as const;
+export type UsageKind = (typeof USAGE_KINDS)[number];
+
+export type KindTotals = Record<UsageKind, number> & { total: number };
+
+export type UsageKinds = {
+  /** Dollars per kind since the five-hour window started, as `UsageBurn.fiveHour` */
+  fiveHour: KindTotals;
+  /** Dollars per kind over the last 7 days */
+  sevenDay: KindTotals;
+  /** False without a known NUC host: orchestrating and implementing spend then counts as `other` */
+  nucKnown: boolean;
+};
+
+/** Orchestrating and implementing is `implement` on the NUC and `attended` anywhere else */
+const usageKind = (
+  role: BurnRole,
+  host: string,
+  nucHost: string | null
+): UsageKind => {
+  switch (role) {
+    case 'planning':
+      return 'background';
+    case 'chat':
+      return 'chat';
+    case 'orchestrating':
+    case 'implementing':
+      return nucHost === null
+        ? 'other'
+        : host === nucHost
+          ? 'implement'
+          : 'attended';
+    case 'other':
+      return 'other';
+  }
+};
+
+const kindTotalsSince = (
+  rows: readonly UsageHourRow[],
+  since: number,
+  nucHost: string | null
+): KindTotals => {
+  const totals: KindTotals = {
+    implement: 0,
+    attended: 0,
+    chat: 0,
+    background: 0,
+    other: 0,
+    total: 0
+  };
+  for (const r of rows) {
+    if (Date.parse(r.hour) + HOUR_MS <= since) continue;
+    const role = BURN_ROLES.find((x) => x === r.role) ?? 'other';
+    totals[usageKind(role, r.host, nucHost)] += r.cost_usd;
+    totals.total += r.cost_usd;
+  }
+  return totals;
+};
+
+/**
+ * Dollars by what the work was for, over the windows `usageBurn` uses. The NUC host is the sampled
+ * one, else the one that launches implementing sessions; hour rows carry the same host id.
+ */
+export const usageKinds = (
+  rows: readonly UsageHourRow[] | null,
+  nucHost: string | null,
+  now: Date,
+  fiveHour: PlanWindow | null = null
+): UsageKinds => {
+  const all = rows ?? [];
+  const since = burnWindows(now, fiveHour);
+  return {
+    fiveHour: kindTotalsSince(all, since.fiveHour, nucHost),
+    sevenDay: kindTotalsSince(all, since.sevenDay, nucHost),
+    nucKnown: nucHost !== null
+  };
+};
+
 /** API-equivalent dollars from the hourly rows: a bucket per hour for the last 24, role totals for the plan's windows */
 export const usageBurn = (
   rows: readonly UsageHourRow[] | null,
@@ -1080,14 +1185,11 @@ export const usageBurn = (
     const bucket = hourly.find((b) => b.hour === Date.parse(r.hour));
     if (bucket) bucket.cost += r.cost_usd;
   }
-  const windowStart =
-    fiveHour && !fiveHour.reset
-      ? fiveHour.start.getTime()
-      : nowMs - 5 * HOUR_MS;
+  const since = burnWindows(now, fiveHour);
   return {
     hourly,
-    fiveHour: totalsSince(all, windowStart),
-    sevenDay: totalsSince(all, nowMs - 7 * 24 * HOUR_MS)
+    fiveHour: totalsSince(all, since.fiveHour),
+    sevenDay: totalsSince(all, since.sevenDay)
   };
 };
 
@@ -1714,6 +1816,15 @@ export const model = (
     web,
     plan,
     burn: usageBurn(data.usageHours, now, plan.five_hour),
+    usageKinds: usageKinds(
+      data.usageHours,
+      host?.host ??
+        (data.sessions ?? []).find((s) => s.kind === 'implement')?.host ??
+        null,
+      now,
+      plan.five_hour
+    ),
+    planHold: v?.planHold ?? { ...PLAN_HOLD_DEFAULTS, read: false },
     runsToday: runsToday(rows, now),
     activityBy: activityBy(activity, now),
     waitAge: waitAges(waiting, activity, now),

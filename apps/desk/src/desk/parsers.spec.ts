@@ -1088,6 +1088,18 @@ describe('validateQueueView: card details', () => {
 describe('validateQueueView', () => {
   const limit = { used: 1, max: 3 };
 
+  it('keeps the plan hold thresholds, and reads a missing or bad one as absent', () => {
+    const planHold = { background: 60, work: 90, read: true };
+    expect(validateQueueView({ limit, table: {}, planHold })?.planHold).toEqual(
+      planHold
+    );
+    for (const bad of [undefined, null, 'x', { background: 60 }]) {
+      const v = validateQueueView({ limit, table: {}, planHold: bad });
+      expect(v).not.toBeNull();
+      expect(v).not.toHaveProperty('planHold');
+    }
+  });
+
   it('gives a partial view the defaults', () => {
     expect(validateQueueView({ limit, table: {} })).toEqual({
       at: undefined,

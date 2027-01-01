@@ -2642,10 +2642,17 @@ def plan_hold_label: { five_hour: "5-hour", seven_day: "7-day" };
 
 # plan-hold.json as the gate reads it: both values whole numbers 10–100, background at most work,
 # else the defaults whole, never one value alone
-def plan_hold_settings:
+def plan_hold_valid:
   def pct: type == "number" and . == floor and . >= 10 and . <= 100;
-  if type == "object" and (.background | pct) and (.work | pct) and .background <= .work
-  then { background, work } else plan_hold_defaults end;
+  type == "object" and (.background | pct) and (.work | pct) and .background <= .work;
+
+def plan_hold_settings:
+  if plan_hold_valid then { background, work } else plan_hold_defaults end;
+
+# What the queue view shows of plan-hold.json: the thresholds the gate uses, and whether the file
+# itself gave them (read) or the defaults stand in
+def plan_hold_view:
+  plan_hold_settings + { read: plan_hold_valid };
 
 # Whether a launch of $kind waits, from plan-windows.json, plan-hold.json and $now in epoch seconds:
 # { held, group, reason }. Either window used up holds everything. A window missing or sampled over
