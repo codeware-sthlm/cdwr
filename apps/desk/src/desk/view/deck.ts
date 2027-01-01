@@ -1,5 +1,5 @@
 import type { DeckLaterRow, DismissPileRow } from '../../supabase';
-import type { Model, SentryRow } from '../model';
+import { type Model, type SentryRow, issueIndex } from '../model';
 import type { DeskData, RefineFilter } from '../state';
 import type { CardDetails, NotReadyRow } from '../types';
 
@@ -316,28 +316,41 @@ export const pileNote = (
 /** The most a Dismiss batch takes */
 export const BATCH_MAX = 25;
 
-let lastRefined: {
-  refinement: DeskData['refinement'];
-  dismissals: DeskData['dismissals'];
-  rows: readonly RefineRow[];
-} | null = null;
+type RefinedData = Pick<
+  DeskData,
+  'refinement' | 'dismissals' | 'buckets' | 'closed' | 'done'
+>;
 
-/** The refinement's rows; the index is parsed once for as long as the data is the same */
+let lastRefined: (RefinedData & { rows: readonly RefineRow[] }) | null = null;
+
+/** The refinement's open rows; the index is parsed once for as long as the data and the ticket lists are the same */
 const refinedRows = (
-  data: Pick<DeskData, 'refinement' | 'dismissals'>,
+  data: RefinedData,
   filter: RefineFilter,
   now: Date
 ): readonly RefineRow[] => {
   if (
     lastRefined?.refinement === data.refinement &&
-    lastRefined.dismissals === data.dismissals
+    lastRefined.dismissals === data.dismissals &&
+    lastRefined.buckets === data.buckets &&
+    lastRefined.closed === data.closed &&
+    lastRefined.done === data.done
   )
     return lastRefined.rows;
   const rows =
-    refinementView(data.refinement, data.dismissals, filter, now)?.all ?? [];
+    refinementView(
+      data.refinement,
+      data.dismissals,
+      filter,
+      now,
+      issueIndex(data)
+    )?.all ?? [];
   lastRefined = {
     refinement: data.refinement,
     dismissals: data.dismissals,
+    buckets: data.buckets,
+    closed: data.closed,
+    done: data.done,
     rows
   };
   return rows;
@@ -346,7 +359,7 @@ const refinedRows = (
 /** The Not ready deck as the desk's data gives it */
 export const deckFromData = (
   m: Pick<Model, 'notReady' | 'watch' | 'sentry'>,
-  data: Pick<DeskData, 'reviews' | 'refinement' | 'dismissals' | 'deck'>,
+  data: Pick<DeskData, 'reviews' | 'deck'> & RefinedData,
   filter: RefineFilter,
   now: Date
 ): NotReadyOrder =>

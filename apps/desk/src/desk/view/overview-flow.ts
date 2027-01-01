@@ -9,7 +9,7 @@ import {
 } from '../../supabase';
 import type { TenantsView } from '../../tenants/status';
 import { DAY_MS, HOUR_MS, STOCKHOLM, dayKey, dayTime, hhmm } from '../format';
-import { type Model, type PlanKind, agentState } from '../model';
+import { type Model, type PlanKind, agentState, issueIndex } from '../model';
 import { openApply } from '../parsers';
 import type { DeskData, QueueTab, RefineFilter } from '../state';
 
@@ -243,7 +243,14 @@ export const decideCounts = (
   m: Pick<Model, 'v' | 'notReady' | 'watch' | 'sentry' | 'ideasPending'>,
   data: Pick<
     DeskData,
-    'deck' | 'ideas' | 'refinement' | 'reviews' | 'dismissals'
+    | 'deck'
+    | 'ideas'
+    | 'refinement'
+    | 'reviews'
+    | 'dismissals'
+    | 'buckets'
+    | 'closed'
+    | 'done'
   >,
   now: Date
 ): DecideRow[] => {
@@ -274,7 +281,8 @@ export const decideCounts = (
               data.refinement,
               data.dismissals,
               ALL_PROPOSALS,
-              now
+              now,
+              issueIndex(data)
             )?.run?.open ?? 0),
       changed: null
     }

@@ -88,12 +88,12 @@ describe('request', () => {
     });
   });
 
-  it('listClosed filters on completed and a 30 day updatedAt window', async () => {
+  it('listClosed filters on every closed state type and a 30 day updatedAt window', async () => {
     const { linear, sent } = setup(json(page([])));
     await linear.listClosed();
     expect(sent[0].body.variables.filter).toEqual({
       team: { name: { eq: 'Codeware' } },
-      state: { type: { eq: 'completed' } },
+      state: { type: { in: ['completed', 'canceled', 'duplicate'] } },
       updatedAt: { gt: '2026-09-28T12:00:00.000Z' }
     });
   });

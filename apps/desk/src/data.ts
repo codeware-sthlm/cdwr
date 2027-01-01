@@ -1,5 +1,6 @@
 import { DAY_MS } from './desk/format';
 import {
+  CLOSED_STATES,
   type Comment,
   IDEA_LABEL,
   type Issue,
@@ -585,20 +586,25 @@ export const createAdapter = ({
     // A list fetch that started after this lookup began already holds the change
     if (listFetches !== listsAtStart) return;
     const without = (list: Issue[]): Issue[] => list.filter((i) => i.id !== id);
-    const place = (list: Issue[], type: Issue['statusType']): Issue[] =>
-      found?.statusType === type ? [...without(list), found] : without(list);
+    const place = (
+      list: Issue[],
+      types: readonly Issue['statusType'][]
+    ): Issue[] =>
+      found && types.includes(found.statusType)
+        ? [...without(list), found]
+        : without(list);
     open.patch((b) => ({
-      triage: place(b.triage, 'triage'),
-      backlog: place(b.backlog, 'backlog'),
-      unstarted: place(b.unstarted, 'unstarted'),
-      started: place(b.started, 'started')
+      triage: place(b.triage, ['triage']),
+      backlog: place(b.backlog, ['backlog']),
+      unstarted: place(b.unstarted, ['unstarted']),
+      started: place(b.started, ['started'])
     }));
     ideas.patch((list) =>
       found?.labels.includes(IDEA_LABEL)
         ? [...without(list), found]
         : without(list)
     );
-    closed.patch((list) => place(list, 'completed'));
+    closed.patch((list) => place(list, CLOSED_STATES));
     // The summary of an archived ticket is null, and the list includes archived ones: only a removal drops it
     closedSentry.patch((list) =>
       found === null && !removed

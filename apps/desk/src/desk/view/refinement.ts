@@ -15,6 +15,7 @@ import {
   validityMultiplier
 } from '@codeware/shared/util/agent-review';
 
+import { type Issue, type StatusType, isClosed } from '../../linear';
 import type {
   DismissalRow,
   RefinementAcceptRow,
@@ -23,7 +24,7 @@ import type {
 import { DISMISS_DAYS, LINEAR_ISSUE } from '../constants';
 import type { RefineFilter, RefineProject } from '../state';
 
-import type { StatusTone } from './queue';
+import { type StatusTone, statusTone } from './queue';
 
 // What the Refinement page shares between its renderer and its actions: the ranked index of the
 // open tickets, the newest run's proposals and where each stands. Nothing here touches the DOM.
@@ -77,15 +78,28 @@ export type ProposalView = RefineProposal & {
   state: ProposalState;
   /** Why refine_pass refused it; null in any other state */
   note: string | null;
-  /** Accept is on offer: open, or an accept the SQL would take again (see `acceptsAgain`) */
+  /** Accept is on offer: the proposal waits (see `dismissable`) and its ticket is not closed */
   acceptable: boolean;
+  /** Dismiss is on offer: open, or an accept the SQL would take again (see `acceptsAgain`), closed ticket or not */
+  dismissable: boolean;
+  /** The ticket was closed in Linear since the run, so nothing on it can be accepted */
+  ticketClosed: boolean;
 };
+
+/** A ticket's live Linear status */
+export type RefineStatus = { name: string; type: StatusType };
+
+/** The tickets by id with their status, as `issueIndex` gives them; a ticket the lists do not hold has none */
+export type RefineStatuses = ReadonlyMap<
+  string,
+  Pick<Issue, 'status' | 'statusType'>
+>;
 
 export type RefineRow = {
   ticket: string;
   title: string;
-  /** Place in the whole index, by score; a filter never renumbers it */
-  rank: number;
+  /** Place among the open tickets, by score; a filter never renumbers it. Null for a closed ticket */
+  rank: number | null;
   score: number;
   change: Change;
   parts: readonly PartBar[];
@@ -94,6 +108,10 @@ export type RefineRow = {
   project: Exclude<RefineProject, 'all'>;
   /** False until a run read the ticket in depth: its judged parts are defaults */
   judged: boolean;
+  /** The ticket's Linear status now; null when neither list the desk reads holds it */
+  status: (RefineStatus & { tone: StatusTone }) | null;
+  /** Linear closed the ticket: done, canceled or a duplicate */
+  closed: boolean;
   /** The newest run's proposals on the ticket, whatever became of them */
   proposals: readonly ProposalView[];
   /** How many of them wait for an answer from him: open, and the accepts he can accept again */
@@ -109,15 +127,19 @@ export type RefineRun = {
   proposals: number;
   /** How many of them wait for an answer from him, counted as a row's `open` */
   open: number;
+  /** How many more wait only for a dismissal, their ticket being closed */
+  closedOpen: number;
 };
 
 export type RefineView = {
   /** The newest run; null before the first */
   run: RefineRun | null;
-  /** The index ranked by score, whatever the filters say */
+  /** The open tickets of the index ranked by score, whatever the filters say */
   all: readonly RefineRow[];
   /** What the filters leave of it, ranked */
   rows: readonly RefineRow[];
+  /** The tickets Linear closed since the run, by score; the filters leave them alone */
+  closed: readonly RefineRow[];
 };
 
 /** A project's state read from the points its part carries; a score that fits none reads as none */
@@ -236,12 +258,16 @@ const acceptState = (state: string | null): ProposalState =>
     ? state
     : 'accepted';
 
+/** A proposal that waits only for a dismissal: its ticket is closed, so it cannot be accepted */
+const toDismiss = (p: ProposalView): boolean => p.dismissable && !p.acceptable;
+
 /** The ranked index with the newest run's proposals on it and the filters applied; null before the data loads */
 export const refinementView = (
   data: RefinementPayload | null,
   dismissals: readonly DismissalRow[] | null,
   filter: RefineFilter,
-  now: Date
+  now: Date,
+  statuses: RefineStatuses
 ): RefineView | null => {
   if (data === null) return null;
   const accepted = new Map<string, Accept>(
@@ -261,57 +287,101 @@ export const refinementView = (
   const dismissed = times(
     (dismissals ?? []).map((r) => ({ id: r.finding_id, at: r.at }))
   );
-  const proposals = proposalsOf(data.latest).map((p): ProposalView => ({
-    ...p,
-    ...stateOf(p.id, accepted, dismissed)
-  }));
+  const proposals = proposalsOf(data.latest).map((p): ProposalView => {
+    const { acceptable, ...rest } = stateOf(p.id, accepted, dismissed);
+    const ticketClosed = isClosed(statuses.get(p.ticket)?.statusType);
+    return {
+      ...p,
+      ...rest,
+      acceptable: acceptable && !ticketClosed,
+      dismissable: acceptable,
+      ticketClosed
+    };
+  });
   const parsed = data.index.flatMap((row) => {
     const result = indexRowSchema.safeParse(row);
     return result.success ? [result.data] : [];
   });
-  const all = parsed
+  const ranked = parsed
     .sort(
       (a, b) => b.score - a.score || numberOf(a.ticket) - numberOf(b.ticket)
     )
-    .map((row, i): RefineRow => {
-      const own = proposals.filter((p) => p.ticket === row.ticket);
-      return {
-        ticket: row.ticket,
-        title: row.title,
-        rank: i + 1,
-        score: row.score,
-        change: changeOf(row.score, row.previous_score),
-        parts: PART_KEYS.map((key) => bar(key, row.parts)),
-        validity: row.parts.validity,
-        project: projectOf(row.parts.project.points),
-        judged: row.judged,
-        proposals: own,
-        open: own.filter((p) => p.acceptable).length,
-        url: LINEAR_ISSUE + row.ticket
-      };
-    });
+    .map((row) => ({
+      row,
+      status: statuses.get(row.ticket) ?? null
+    }));
+  // Only the open tickets, and those no list knows, take a rank
+  const openRanked = ranked.filter((r) => !isClosed(r.status?.statusType));
+  const toRow = (
+    { row, status }: (typeof ranked)[number],
+    rank: number | null
+  ): RefineRow => {
+    const own = proposals.filter((p) => p.ticket === row.ticket);
+    return {
+      ticket: row.ticket,
+      title: row.title,
+      rank,
+      score: row.score,
+      change: changeOf(row.score, row.previous_score),
+      parts: PART_KEYS.map((key) => bar(key, row.parts)),
+      validity: row.parts.validity,
+      project: projectOf(row.parts.project.points),
+      judged: row.judged,
+      status: status && {
+        name: status.status,
+        type: status.statusType,
+        tone: statusTone(status.status)
+      },
+      closed: isClosed(status?.statusType),
+      proposals: own,
+      open: own.filter((p) => p.acceptable).length,
+      url: LINEAR_ISSUE + row.ticket
+    };
+  };
+  const all = openRanked.map((r, i) => toRow(r, i + 1));
+  const closed = ranked
+    .filter((r) => isClosed(r.status?.statusType))
+    .map((r) => toRow(r, null));
   const read = data.latest?.read;
   return {
     run: data.latest && {
       at: data.latest.at,
       read: Array.isArray(read) ? read.length : 0,
       proposals: proposals.length,
-      open: proposals.filter((p) => p.acceptable).length
+      open: proposals.filter((p) => p.acceptable).length,
+      closedOpen: proposals.filter(toDismiss).length
     },
     all,
     rows: all.filter(
       (r) =>
         (!filter.proposalsOnly || r.open > 0) &&
         (filter.project === 'all' || r.project === filter.project)
-    )
+    ),
+    closed
   };
 };
 
-/** The row of a ticket in the whole index, so a pane stays open under a filter that hides its row; null for one not indexed */
+/** The row of a ticket in the whole index, closed or not, so a pane stays open under a filter that hides its row and after Linear closes its ticket; null for one not indexed */
 export const refineRow = (
   view: RefineView | null,
   ticket: string | null
-): RefineRow | null => view?.all.find((r) => r.ticket === ticket) ?? null;
+): RefineRow | null =>
+  [...(view?.all ?? []), ...(view?.closed ?? [])].find(
+    (r) => r.ticket === ticket
+  ) ?? null;
+
+/** The text the pane's Ask starts from: the ticket, where it stands and what the run proposes on it */
+export const refineAskText = (row: RefineRow): string => {
+  const where = row.closed
+    ? `closed, ${row.status?.name ?? 'no status'}`
+    : `rank ${row.rank}`;
+  const proposals = row.proposals.length
+    ? row.proposals
+        .map((p) => `${p.kind} → ${p.action}: ${p.summary.replace(/\.$/, '')}`)
+        .join('; ')
+    : 'no proposals';
+  return `About ${row.ticket} (${where}, score ${row.score}): ${proposals}. `;
+};
 
 /** Which state a row with nothing open shows, the first one its proposals hold: a draft waiting for his yes, then what is in progress, then what is settled */
 export const SUMMARY_ORDER = [
@@ -326,13 +396,16 @@ export const SUMMARY_ORDER = [
 
 export type RowSummary =
   | { kind: 'open'; count: number }
+  | { kind: 'dismiss'; count: number }
   | { kind: 'state'; state: (typeof SUMMARY_ORDER)[number] };
 
-/** Where a row's proposals stand, for its Proposals cell: the open count while any waits for him, else the first state of `SUMMARY_ORDER`; null without proposals */
+/** Where a row's proposals stand, for its Proposals cell: the open count while any waits for him, then those to dismiss, else the first state of `SUMMARY_ORDER`; null without proposals */
 export const rowSummary = (
   row: Pick<RefineRow, 'open' | 'proposals'>
 ): RowSummary | null => {
   if (row.open > 0) return { kind: 'open', count: row.open };
+  const dismiss = row.proposals.filter(toDismiss).length;
+  if (dismiss > 0) return { kind: 'dismiss', count: dismiss };
   const state = SUMMARY_ORDER.find((s) =>
     row.proposals.some((p) => p.state === s)
   );
