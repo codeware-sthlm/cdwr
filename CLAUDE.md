@@ -177,8 +177,6 @@ Tenants are configured in Infisical. Deploys are switched on per environment by 
 
 ### Test Runners
 
-- **Jest** — used for Node.js libraries and `apps/` server-side tests
-- **Vitest** — used for React/browser libraries and pure utility libs
-- Both are inferred automatically by Nx plugins; no manual target configuration needed
+Vitest only. The `@nx/vitest` plugin infers each project's `test` target from its `vite.config.mts` or `vitest.config.mts`; no manual target configuration needed. Apps that build with Next or tsc use `vitest.config.mts`, so the Vite plugin infers no build or serve targets. The `nx-payload-e2e` suite runs on Vitest too, from `vitest.e2e.config.mts` (not inferred, so `nx affected -t test` skips it).
 
 CI/CD, preview deploys and the release model: [ARCHITECTURE.md](ARCHITECTURE.md).
