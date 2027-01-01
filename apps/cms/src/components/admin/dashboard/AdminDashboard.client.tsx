@@ -46,6 +46,7 @@ export const AdminDashboard: React.FC<
 > = ({
   userName,
   counts,
+  activity,
   taskCounts,
   recentDocs,
   drafts,
@@ -115,7 +116,11 @@ export const AdminDashboard: React.FC<
           value="content"
           className="mt-0 flex-1 overflow-y-auto px-7.5 pt-7 pb-10"
         >
-          <AllContentTab counts={counts} initialStarred={initialStarred} />
+          <AllContentTab
+            counts={counts}
+            activity={activity}
+            initialStarred={initialStarred}
+          />
         </TabsContent>
         {platform && (
           <TabsContent

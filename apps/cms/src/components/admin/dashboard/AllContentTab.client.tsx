@@ -33,8 +33,9 @@ import { hasCreatePermission } from './has-create-permission';
  */
 export function AllContentTab({
   counts,
+  activity,
   initialStarred
-}: Pick<DashboardData, 'counts'> & {
+}: Pick<DashboardData, 'counts' | 'activity'> & {
   /** Server-resolved starred collections and their owner. */
   initialStarred?: StarredEntry;
 }) {
@@ -81,6 +82,10 @@ export function AllContentTab({
             {collections.map((col) => {
               const href = `/admin/collections/${col.slug}`;
               const count = counts[col.slug];
+              const days = activity[col.slug];
+              const thisWeek = days
+                ?.slice(-7)
+                .reduce((sum, edits) => sum + edits, 0);
               // Hide "New" for globals (single-doc, no create page) and where
               // the user lacks create permission.
               const canCreate =
@@ -100,6 +105,17 @@ export function AllContentTab({
                       ? t('dashboard:items', { count })
                       : t('dashboard:openToEdit')
                   }
+                  activity={days}
+                  activityLabel={
+                    thisWeek === undefined
+                      ? undefined
+                      : thisWeek === 0
+                        ? t('dashboard:noEditsThisWeek')
+                        : thisWeek === 1
+                          ? t('dashboard:editsThisWeekOne')
+                          : t('dashboard:editsThisWeek', { count: thisWeek })
+                  }
+                  activityAriaLabel={t('dashboard:activityAria')}
                   newLabel={canCreate ? t('dashboard:newButton') : undefined}
                   starred={effective.includes(col.slug)}
                   onStarredChange={() =>

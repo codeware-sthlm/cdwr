@@ -1,6 +1,7 @@
 import {
   QueryMultipleOptions,
   countUnreadSubmissions,
+  getCollectionActivity,
   getCollectionCounts,
   getCountableSlugs,
   getPages,
@@ -232,6 +233,7 @@ const AdminDashboardView: React.FC<
 
   const [
     counts,
+    activity,
     unreadSubmissions,
     recentPosts,
     recentPages,
@@ -242,6 +244,8 @@ const AdminDashboardView: React.FC<
     platform
   ] = await Promise.all([
     getCollectionCounts(runtime, slugsToCount, { tenantWhere }),
+    // The same slugs and scope, as 14 daily edit counts for the cards' sparklines
+    getCollectionActivity(runtime, slugsToCount, { tenantWhere }),
     countUnreadSubmissions(runtime, { tenantWhere }),
     getPosts(runtime, listOptions),
     getPages(runtime, listOptions),
@@ -312,6 +316,7 @@ const AdminDashboardView: React.FC<
     <AdminDashboard
       userName={userName}
       counts={counts}
+      activity={activity}
       taskCounts={taskCounts}
       recentDocs={recentDocs}
       drafts={drafts}

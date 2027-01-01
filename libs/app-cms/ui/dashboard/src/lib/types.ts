@@ -56,6 +56,11 @@ export type DashboardData = {
   userName: string;
   counts: Record<string, number>;
   /**
+   * Per-slug daily edit counts for the last 14 UTC days, oldest first. A slug
+   * left out (a global, a failed read) shows its card without the sparkline.
+   */
+  activity: Record<string, readonly number[]>;
+  /**
    * Per-slug counts that override `counts` on the task cards only, where the
    * useful number differs from the collection total (unread messages, say).
    */
