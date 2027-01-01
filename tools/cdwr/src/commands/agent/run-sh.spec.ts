@@ -3080,10 +3080,12 @@ describe('run.sh implement_drift', () => {
     existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '';
   const stamp = (name: string) => join(lockDir(), name);
 
-  // A session that started `started` minutes ago, holding the lock with this process's pid
+  // A session that started `started` minutes ago, holding the lock with this process's pid; its key
+  // was taken `taken` minutes ago (when it started, unless a loop took the key later)
   const session = (opts: {
     key?: string;
     started?: number;
+    taken?: number;
     entry?: Record<string, unknown> | null;
     files?: Record<string, string>;
   }) => {
@@ -3095,6 +3097,11 @@ describe('run.sh implement_drift', () => {
       minutesAgo(opts.started ?? 60)
     );
     writeFileSync(stamp('key'), `${opts.key ?? 'COD-7 plan approved'}\n`);
+    utimesSync(
+      stamp('key'),
+      minutesAgo(opts.taken ?? opts.started ?? 60),
+      minutesAgo(opts.taken ?? opts.started ?? 60)
+    );
     for (const [name, text] of Object.entries(opts.files ?? {}))
       writeFileSync(stamp(name), text);
     if (opts.entry !== null)
@@ -3111,7 +3118,8 @@ describe('run.sh implement_drift', () => {
     grace?: string,
     pr?: Record<string, unknown> | null,
     open: Record<string, unknown>[] | null = [],
-    psCommand = 'zsh /home/agent/.cdwr/agent-queue/implement.sh COD-7 plan approved'
+    psCommand = 'zsh /home/agent/.cdwr/agent-queue/implement.sh COD-7 plan approved',
+    extraEnv: Record<string, string> = {}
   ) =>
     spawnSync(
       'zsh',
@@ -3124,7 +3132,7 @@ describe('run.sh implement_drift', () => {
           'record() { print -r -- "$*" >> "$HOME_DIR/records"; }',
           'kill() { if [[ "$1" == -0 ]]; then builtin kill "$@"; else print -r -- "$*" >> "$HOME_DIR/kills"; fi; }',
           'gh_read() { "$@"; }',
-          'ps() { print -r -- "$PS_COMMAND"; }',
+          'ps() { [[ "$2" == 2147483647 ]] && return 1; print -r -- "$PS_COMMAND"; }',
           pr
             ? 'gh() { print -r -- "$*" >> "$HOME_DIR/gh"; if [[ "$2" == list ]]; then [[ -n "$GH_LIST" ]] && print -r -- "$GH_LIST"; else print -r -- "$GH_ANSWER"; fi; }'
             : 'gh() { return 1; }',
@@ -3138,7 +3146,8 @@ describe('run.sh implement_drift', () => {
           ...process.env,
           GH_ANSWER: JSON.stringify(pr ?? {}),
           GH_LIST: open ? JSON.stringify(open) : '',
-          PS_COMMAND: psCommand
+          PS_COMMAND: psCommand,
+          ...extraEnv
         }
       }
     ).status;
@@ -3286,6 +3295,58 @@ describe('run.sh implement_drift', () => {
     drift(undefined, merged(30));
     expect(existsSync(stamp('stop'))).toBe(false);
     expect(read('kills')).toBe('');
+  });
+
+  it('counts from when the ticket in hand was taken, not from the launch', () => {
+    // The PR ended 30 minutes ago: after the launch, before this key was taken
+    session({ entry: {}, started: 60, taken: 10 });
+    drift(undefined, merged(30));
+    expect(existsSync(stamp('stop'))).toBe(false);
+    expect(read('kills')).toBe('');
+  });
+
+  it('stops a PR that ended after the current key was taken', () => {
+    session({ entry: {}, started: 60, taken: 40 });
+    drift(undefined, merged(30));
+    expect(read('implement.lock/stop')).toBe('PR 12 merged 30 min ago\n');
+    expect(read('kills')).toBe(`-TERM ${process.pid}\n`);
+  });
+
+  describe('a loop waiting in wait.sh', () => {
+    // A fake /proc: one dir per pid, its cmdline NUL separated as the kernel gives it
+    const proc = (pid: string, cmdline?: string) => {
+      mkdirSync(join(root, 'proc', pid), { recursive: true });
+      if (cmdline !== undefined)
+        writeFileSync(join(root, 'proc', pid, 'cmdline'), cmdline);
+    };
+    const asProc = () => ({ AGENT_QUEUE_PROC: join(root, 'proc') });
+    const stops = (waiting: string) => {
+      session({ entry: {}, files: { waiting } });
+      drift(undefined, merged(20), [], undefined, asProc());
+      return existsSync(stamp('stop'));
+    };
+
+    it('is left alone, its PR ending being no work cut short', () => {
+      proc('4242', 'zsh\0/opt/agent-queue/wait.sh\0--loop\0');
+      expect(stops('4242\n')).toBe(false);
+      expect(read('kills')).toBe('');
+      expect(read('gh')).toBe('');
+    });
+
+    it('is stopped when the waiting pid is not wait.sh', () => {
+      proc('4242', 'node\0vitest\0');
+      expect(stops('4242\n')).toBe(true);
+    });
+
+    it('is stopped when the waiting pid is gone', () => {
+      mkdirSync(join(root, 'proc'));
+      expect(stops('4242\n')).toBe(true);
+    });
+
+    it('is stopped when the marker is not a pid', () => {
+      proc('4242', 'zsh\0/opt/agent-queue/wait.sh\0');
+      expect(stops('soon\n')).toBe(true);
+    });
   });
 
   it('leaves the session alone when GitHub cannot be read', () => {
