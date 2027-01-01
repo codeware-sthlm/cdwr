@@ -650,6 +650,20 @@ describe('rate limit reset', () => {
     });
   });
 
+  it('keeps Retry-After for the reset and names the spent limit beside it', async () => {
+    const error = await reject(
+      limited({
+        'Retry-After': '30',
+        'X-RateLimit-Requests-Remaining': '0',
+        'X-RateLimit-Requests-Reset': String(NOW.getTime() + 600_000)
+      })
+    );
+    expect(error).toMatchObject({
+      resetAt: NOW.getTime() + 30_000,
+      message: expect.stringMatching(/\(requests\)$/)
+    });
+  });
+
   it('takes the earliest reset when both limits are spent', async () => {
     const error = await reject(
       limited({

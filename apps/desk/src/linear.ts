@@ -52,14 +52,6 @@ type RateLimit = { resetAt: number | null; limit: string | null };
  * HTTP date) first, else the earliest `X-RateLimit-*-Reset` (epoch ms) of a limit at 0.
  */
 export const readRateLimit = (headers: Headers, now: number): RateLimit => {
-  const retryAfter = headers.get('Retry-After');
-  if (retryAfter) {
-    const seconds = Number(retryAfter);
-    const at = Number.isFinite(seconds)
-      ? now + seconds * 1000
-      : Date.parse(retryAfter);
-    if (Number.isFinite(at)) return { resetAt: at, limit: null };
-  }
   const spent = (['requests', 'complexity'] as const).flatMap((limit) => {
     const name = limit === 'requests' ? 'Requests' : 'Complexity';
     const remaining = headers.get(`X-RateLimit-${name}-Remaining`);
@@ -68,8 +60,19 @@ export const readRateLimit = (headers: Headers, now: number): RateLimit => {
       ? [{ limit, resetAt: reset }]
       : [];
   });
-  if (spent.length === 0) return { resetAt: null, limit: null };
-  return spent.reduce((a, b) => (b.resetAt < a.resetAt ? b : a));
+  const earliest =
+    spent.length === 0
+      ? { resetAt: null, limit: null }
+      : spent.reduce((a, b) => (b.resetAt < a.resetAt ? b : a));
+  const retryAfter = headers.get('Retry-After');
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    const at = Number.isFinite(seconds)
+      ? now + seconds * 1000
+      : Date.parse(retryAfter);
+    if (Number.isFinite(at)) return { resetAt: at, limit: earliest.limit };
+  }
+  return earliest;
 };
 
 const rateLimited = (headers: Headers, now: number, message: string) => {
