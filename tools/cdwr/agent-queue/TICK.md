@@ -265,8 +265,11 @@ Launches are also held on the plan's 5-hour and 7-day usage windows. Each tick w
 - Work (implement, plan-only, chat) is held at a projection of `work` or more. Background (suggest, review, refine, refine-draft, devlog, triage) is held at `background` or more.
 - Early in a window, before 10% of it has passed, the used share counts instead of the projection.
 - A window with a reset counts as 0.
-- Windows missing or sampled over 30 minutes ago hold background only. Work goes on, and `limited-until.json` still stops it.
+- A window sampled over 30 minutes ago still holds at its last share, used up or at a threshold. A missing window holds nothing by itself: the plan may not report its 5-hour window for hours, and the other window decides alone.
+- With no fresh window, background is held, with the reason in plain words: `background held: the plan hasn't reported its 5-hour or 7-day window`, `background held: the 5-hour and 7-day samples are 42 and 31 minutes old`, `background held: the plan hasn't reported its 5-hour window and the 7-day sample is 40 minutes old`, or `background held: the plan windows couldn't be read` when `plan-windows.json` is missing or carries a read `error`. Work goes on, and `limited-until.json` still stops it.
 - An unknown kind is held.
+
+The container's probe notes a window the plan left out of its `rate_limit_event`, or that `plan-limits.jq` dropped, with its raw entry (`absent` when the event has none), once per change of anything but its figures: `warn: plan probe: windows left out: {"five_hour":"absent"}`. The last one noted is in `plan-probe-left-out` in the queue home.
 
 `usage_hold <kind>` in `lib.sh` asks it, and each launcher asks before it starts claude: `run.sh` `launch` (guard `usageHold`, refused like `limitedUntil`), the plan-only path, `chat.sh`, the `daily.sh` runners (suggest, devlog, review, refine, draft) and `triage.sh`. A held background run takes nothing and runs on a later tick. A held chat turn answers once that the plan's window is at its threshold, and the message is answered with the next one (turn end `error`, `held`). An attended launch notice reads `Not launched: work held: 7-day projected 96%`, once per change. The launch gate and `chat.sh` ask with `usage_hold -q`, which records nothing; the plan-only path and the background runners record, so each notes a change once. A change is the group, window or measure, never a figure.
 

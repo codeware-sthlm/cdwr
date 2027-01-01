@@ -2690,10 +2690,12 @@ def plan_hold_view:
   plan_hold_settings + { read: plan_hold_valid };
 
 # Whether a launch of $kind waits, from plan-windows.json, plan-hold.json and $now in epoch seconds:
-# { held, group, reason }. Either window used up holds everything. A window missing or sampled over
-# 30 minutes ago holds background only: work goes on, and limited-until.json still stops it. Otherwise
-# the larger share of the fresh windows, the projection or the used share while a window is early, is
-# held against the kind's threshold. A window reset by $now counts as unused.
+# { held, group, reason }. Either window used up holds everything. The larger share of the windows,
+# the projection or the used share while a window is early, is held against the kind's threshold, a
+# stale window's last share included. A window missing holds nothing by itself: the plan may leave one
+# out for hours. With no fresh window (each missing or sampled over 30 minutes ago) background is held:
+# work goes on, and limited-until.json still stops it. A window reset by $now counts as unused. The
+# reason is plain words without a `·`, which splits the job line.
 def plan_hold($windows; $settings; $kind; $now):
   ($settings | plan_hold_settings) as $s
   | plan_hold_groups[$kind] as $group
@@ -2719,16 +2721,26 @@ def plan_hold($windows; $settings; $kind; $now):
         end ] as $ws
   | ([ $ws[] | select(.missing != true and .used >= 100) ] | first) as $full
   | [ $ws[] | select(.missing == true or .stale == true) ] as $old
-  | ([ $ws[] | select(.missing != true and .stale != true) ] | max_by(.share)) as $top
+  | ([ $ws[] | select(.missing != true and .stale != true) ] | max_by(.share)) as $fresh
+  # A stale window still holds at its last share: nothing newer says it went down
+  | ([ $ws[] | select(.missing != true) ] | max_by(.share)) as $top
+  # No file, or one plan_windows_write wrote with its read error: our read failed, not the plan
+  | (($windows | type) != "object" or ($w.error | type) == "string") as $unread
   | if $group == null then { held: true, group: "all", reason: "held: unknown launch kind \($kind)" }
     elif $full != null then
       { held: true, group: "all", reason: "held: \(plan_hold_label[$full.k]) used \($full.used | floor)%" }
-    elif $group == "background" and ($old | length) > 0 then
-      { held: true, group: "background",
-        reason: ("background held: plan windows "
-                 + (if any($old[]; .missing == true) then "missing"
-                    else "\([$old[].age] | max | floor) min old" end)) }
     elif $top != null and $top.share >= $s[$group] then
       { held: true, group: $group,
         reason: "\($group) held: \(plan_hold_label[$top.k]) \($top.measure) \($top.share | floor)%" }
+    elif $group == "background" and $fresh == null then
+      ([ $old[] | select(.missing == true) | plan_hold_label[.k] ]) as $gone
+      | ([ $old[] | select(.missing != true) ]) as $aged
+      | ($aged | map(.age | ceil | tostring) | join(" and ")) as $ages
+      | ($aged | map(plan_hold_label[.k])) as $aged_k
+      | { held: true, group: "background",
+          reason: ("background held: "
+                   + (if ($aged | length) == 0 and $unread then "the plan windows couldn't be read"
+                      elif ($aged | length) == 0 then "the plan hasn't reported its \($gone | join(" or ")) window"
+                      elif ($gone | length) == 0 then "the \($aged_k | join(" and ")) samples are \($ages) minutes old"
+                      else "the plan hasn't reported its \($gone[0]) window and the \($aged_k[0]) sample is \($ages) minutes old" end)) }
     else { held: false, group: $group, reason: null } end;
