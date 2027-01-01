@@ -1376,7 +1376,7 @@ describe('App Queue page', () => {
       store.notify();
     });
     expect(container.querySelector('#notice')?.textContent).toContain(
-      "Linear didn't answer. Showing the last data."
+      'Linear is rate-limiting the desk. Showing the last data; it retries shortly.'
     );
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(note.refresh).toHaveBeenCalledTimes(1);

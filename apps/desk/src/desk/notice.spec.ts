@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { DataFailure } from '../data';
 
+import { hhmm } from './format';
 import { errorCopy, notice } from './notice';
 
 const fail = (code: string, message = ''): DataFailure => ({ code, message });
@@ -184,6 +185,13 @@ describe('errorCopy', () => {
       "Linear isn't connected for you. Add the key in Settings."
     );
     expect(errorCopy(fail('rate_limited'), 'ideas')).toBe(
+      'Linear is rate-limiting the desk. Showing the last data; it retries shortly.'
+    );
+    const resetAt = new Date(2027, 0, 1, 14, 35).getTime();
+    expect(errorCopy({ ...fail('rate_limited'), resetAt }, 'ideas')).toBe(
+      `Linear is rate-limiting the desk. Showing the last data; it retries at ${hhmm(resetAt)}.`
+    );
+    expect(errorCopy(fail('server_unavailable'), 'ideas')).toBe(
       "Linear didn't answer. Showing the last data."
     );
   });
