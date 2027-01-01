@@ -1,7 +1,7 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { shortAge } from '@codeware/shared/util/platform-problems';
 
-import { NONE, dayTime, elapsed, usd } from '../format';
+import { NONE, dayTime, elapsed, plural, usd } from '../format';
 import type { Model } from '../model';
 import {
   type HostPane as HostPaneView,
@@ -120,13 +120,29 @@ export const RunPane = ({
       </Section>
       <Section title="Cost">
         <p className="text-xs" data-section="cost">
+          {r.costUsd === null
+            ? 'This run records no cost.'
+            : r.turns === null
+              ? usd(r.costUsd, 2)
+              : `${usd(r.costUsd, 2)} in ${plural(r.turns, 'turn', 'turns')}`}
+        </p>
+        {pane.ticketCost ? (
+          <p className="text-xs" data-section="ticket-cost">
+            {r.costUsd !== null && pane.ticketCost.runs > 1
+              ? `${usd(r.costUsd, 2)} of ${usd(pane.ticketCost.total, 2)}`
+              : usd(pane.ticketCost.total, 2)}{' '}
+            for {r.ticket} over {plural(pane.ticketCost.runs, 'run', 'runs')} in
+            the last {pane.ticketCost.days} days
+          </p>
+        ) : null}
+        <p className="text-xs" data-section="usage">
           {pane.spend === null
             ? 'No usage is recorded for this run’s ticket.'
             : `${usd(pane.spend)} for ${r.ticket} over the last ${pane.spendDays} days`}
         </p>
         <p className="text-xs text-muted-foreground">
-          The ticket&apos;s spend, simulated on Max: the runs table records no
-          cost per run.
+          The usage figure is simulated on Max. The run figures are what the
+          runs recorded.
         </p>
       </Section>
     </DetailPane>
