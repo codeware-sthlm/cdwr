@@ -208,11 +208,15 @@ implement_near() {
 # decides. Only a PR on the ticket's own branch counts, and a closed one with an open replacement on
 # that branch prefix is left alone. A session started for an already ended PR never matches, and
 # neither does a pid that is no longer implement.sh.
+# A loop (COD-1338) works several tickets: its wait.sh writes each key it takes to implement.lock/key
+# and drops the cached PR, so the ticket in hand is the one read, from when it was taken. A loop
+# waiting in wait.sh between tickets is left alone: a PR that ends then is no work cut short
+# (AGENT_QUEUE_PROC replaces /proc in the specs).
 # implement.sh sees the stop file, records stopped and sends the notice. A stop that has not taken
 # gets TERM again after 5 min and one warn after 15; never KILL.
 implement_drift() {
   setopt local_options no_err_exit
-  local lock="$HOME_DIR/implement.lock" key ticket pr cached out row state end head prefix open wstate now since stopat age grace kind=merged owner reason
+  local lock="$HOME_DIR/implement.lock" key ticket pr cached out row state end head prefix open wstate now since stopat age grace kind=merged owner reason waiting
   implement_live || return 0
   zmodload -F zsh/stat b:zstat 2>/dev/null || return 0
   owner="$(cat "$lock/pid" 2>/dev/null)"
@@ -234,6 +238,9 @@ implement_drift() {
     fi
     return 0
   fi
+  waiting="$(cat "$lock/waiting" 2>/dev/null)"
+  [[ "$waiting" == <-> && -r "${AGENT_QUEUE_PROC:-/proc}/$waiting/cmdline" ]] &&
+    grep -qa wait.sh "${AGENT_QUEUE_PROC:-/proc}/$waiting/cmdline" 2>/dev/null && return 0
   key="$(cat "$lock/key" 2>/dev/null)"
   ticket="${key%% *}"
   [[ "$ticket" == COD-<-> ]] || return 0
@@ -255,7 +262,9 @@ implement_drift() {
   [[ "$state" == CLOSED ]] && kind=closed
   grace="${AGENT_QUEUE_DRIFT_GRACE:-15}"
   [[ "$grace" == <-> ]] || grace=15
-  since="$(zstat +mtime "$lock/pid" 2>/dev/null)"
+  # When the ticket in hand was taken: the key file, which implement.sh writes beside the pid at launch
+  since="$(zstat +mtime "$lock/key" 2>/dev/null)"
+  [[ "$since" == <-> ]] || since="$(zstat +mtime "$lock/pid" 2>/dev/null)"
   [[ "$since" == <-> ]] || return 0
   (( end > since )) || return 0
   (( now - end >= grace * 60 )) || return 0
