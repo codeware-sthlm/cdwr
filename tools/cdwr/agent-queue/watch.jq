@@ -1952,6 +1952,28 @@ def launch_waits($prev):
     and (launch_waiting($prev)[launch_key] == $s
          or (launch_same($prev) and $prev.ended == true and $prev.stamp == $s));
 
+# What wait.sh --loop lets a long-lived implement session take, as launch keys in the pick's order.
+# Input: the attended pick (from a session read like --runnable's). Not a fresh claim of another
+# session ($sid starts with its id), not a ticket another live session's file names ($names), and not
+# a key the scheduler's launch waits on ($prev, launch.json): the scheduler would skip it too.
+def loop_keys($prev; $sid; $names):
+  [ (.runnable // [])[]
+    | select((.heldBy // null) as $h | $h == null or ($sid | startswith($h)))
+    | select(.ticket | IN($names[]) | not)
+    | select(launch_waits($prev) | not)
+    | launch_key ];
+
+# The tickets parked on a wait that is still pending, whose claim this session ($sid starts with its
+# id) made. Input: the issue nodes, as queue_view reads them.
+def loop_parked($now; $waits; $watch; $sid):
+  [ .[]
+    | select(other_repo | not)
+    | select((agent_label == "agent:working" or agent_label == "agent:review")
+             and is_open and parked != null)
+    | select((wait_state($now; $waits; $watch) | .resolved) | not)
+    | select(claim as $c | $c != null and ($sid | startswith($c.id)))
+    | .identifier ];
+
 # Input: the attended pick. $guards: { session (session_state), locked (implement.lock held),
 # last ({ key, launches, stamp, ended } of the previous launch, or null: stamp is
 # the ticket's updatedAt at launch, ended is set by implement.sh when the launch counts), limitedUntil (when the plan's session limit lifts, `07:10 UTC`, or

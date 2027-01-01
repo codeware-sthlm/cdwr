@@ -200,6 +200,77 @@ cat "${dir}/${name}-answer-$n.json"
     expect(result.stdout).toBe('changed: run now: COD-702 answered\n');
   });
 
+  describe('--loop', () => {
+    const answered = (id: string) => ({
+      ...ticket(id, 'started'),
+      labels: { nodes: [{ name: 'agent:needs-input' }] },
+      description:
+        '| Step | What | Status |\n| -- | -- | -- |\n| 1 | a | Planned |',
+      comments: {
+        nodes: [{ body: 'go ahead', createdAt: '2026-10-02T00:00:00Z' }]
+      }
+    });
+    const epoch = () => Math.floor(Date.now() / 1000);
+
+    it('takes the first runnable key', () => {
+      const result = run(
+        [response(answered('COD-702'))],
+        ['--loop', '--interval', '1']
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe('take: COD-702 answered\n');
+    });
+
+    it('prints idle once nothing is taken for the idle period', () => {
+      const result = run(
+        [response()],
+        ['--loop', '--interval', '1', '--idle-since', String(epoch() - 3600)]
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe('idle\n');
+    });
+
+    it('answers wait with the idle-since to pass back before the idle period', () => {
+      const since = epoch() - 60;
+      const result = run(
+        [response()],
+        [
+          '--loop',
+          '--interval',
+          '1',
+          '--max',
+          '2',
+          '--idle-since',
+          String(since)
+        ]
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe(`wait: idle since ${since}\n`);
+    });
+
+    it('starts the idle period at the call without --idle-since', () => {
+      const result = run(
+        [response()],
+        ['--loop', '--interval', '1', '--max', '2']
+      );
+      expect(result.stdout).toMatch(/^wait: idle since \d+\n$/);
+    });
+
+    it('fails when Linear never answered', () => {
+      const result = run(
+        ['not json'],
+        ['--loop', '--interval', '1', '--max', '2']
+      );
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe('wait: Linear did not answer\n');
+    });
+
+    it('excludes --now', () => {
+      const result = run([response()], ['--loop', '--now']);
+      expect(result.status).toBe(2);
+    });
+  });
+
   describe('the listener', { timeout: 20_000 }, () => {
     const idle = response();
     const changed = response(ticket('COD-2', 'started'));

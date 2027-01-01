@@ -15,6 +15,13 @@
 #   wait.sh [--interval 60] [--fallback 600] [--max 6600]
 #   wait.sh --now        print the current pick once and exit, with no listener
 #   wait.sh --runnable   print what an implementing session may take, one launch key per line
+#   wait.sh --loop [--idle-since <epoch s>]   for a long-lived implement session: polls in the foreground (no
+#                        listener, --max 540 unless given) and prints one line: `take: <key>` (a --runnable key this
+#                        session may take: not another session's fresh claim or named ticket, not a key the scheduler's
+#                        launch waits on), `idle` (nothing to take, no parked ticket of its own, and AGENT_QUEUE_LOOP_IDLE_MIN
+#                        minutes, 20 by default, since --idle-since), or `wait: idle since <epoch>` to pass back
+#                        as --idle-since (it resets on each check while a ticket of this session is parked); exits 1 when
+#                        Linear never answered. Mutually exclusive with --now and --runnable
 # With AGENT_QUEUE_LINEAR_PROXY_PORT set and no Linear credentials (a container session), the
 # attended query is asked of the proxy's /attended route; no other query is possible then.
 # Where the scheduler runs elsewhere (a Mac without the launchd job), the watch state comes from
@@ -29,17 +36,30 @@ FALLBACK=600
 MAX=6600
 NOW=false
 RUNNABLE=false
+LOOP=false
+MAX_GIVEN=false
+IDLE_SINCE=""
 while (( $# )); do
   case "$1" in
     --interval) INTERVAL="${2:?--interval needs seconds}"; shift 2 ;;
     --fallback) FALLBACK="${2:?--fallback needs seconds}"; shift 2 ;;
-    --max) MAX="${2:?--max needs seconds}"; shift 2 ;;
+    --max) MAX="${2:?--max needs seconds}"; MAX_GIVEN=true; shift 2 ;;
     --now) NOW=true; shift ;;
     --runnable) RUNNABLE=true; shift ;;
-    *) print -ru2 -- "usage: wait.sh [--interval <s>] [--fallback <s>] [--max <s>] [--now | --runnable]"; exit 2 ;;
+    --loop) LOOP=true; shift ;;
+    --idle-since) IDLE_SINCE="${2:?--idle-since needs an epoch}"; shift 2 ;;
+    *) print -ru2 -- "usage: wait.sh [--interval <s>] [--fallback <s>] [--max <s>] [--now | --runnable | --loop [--idle-since <epoch s>]]"; exit 2 ;;
   esac
 done
 [[ "$INTERVAL" == <-> && "$FALLBACK" == <-> && "$MAX" == <-> ]] || { print -ru2 -- "wait.sh: seconds must be whole numbers"; exit 2; }
+[[ -z "$IDLE_SINCE" || "$IDLE_SINCE" == <-> ]] || { print -ru2 -- "wait.sh: --idle-since is an epoch in seconds"; exit 2; }
+if $LOOP; then
+  if $NOW || $RUNNABLE; then print -ru2 -- "wait.sh: --loop excludes --now and --runnable"; exit 2; fi
+  # The call sits inside one Bash call of at most 10 minutes
+  $MAX_GIVEN || MAX=540
+elif [[ -n "$IDLE_SINCE" ]]; then
+  print -ru2 -- "wait.sh: --idle-since needs --loop"; exit 2
+fi
 
 HERE="${0:A:h}"
 source "$HERE/lib.sh"
@@ -57,7 +77,7 @@ elif [[ -n "$LINEAR_PROXY_ATTENDED" ]]; then
   # The proxy pages the merged tickets itself
   attended_read() { linear_via_proxy "$ATTENDED_QUERY"; }
 else
-  print -r -- "wait: no Linear credentials"; $RUNNABLE && exit 1; exit 0
+  print -r -- "wait: no Linear credentials"; { $RUNNABLE || $LOOP; } && exit 1; exit 0
 fi
 # The Supabase env for the remote watch, found as the status line finds it
 [[ -n "${AGENT_QUEUE_WATCH_CMD:-}" ]] || telemetry_env_search "${HERE:h:h:h}"
@@ -110,9 +130,11 @@ pick() {
   renovate="$RENOVATE_STATE"
   [[ -n "$renovate" ]] || renovate='{}'
   waits="$(parked_waits <<<"$resp")"
+  # --loop also needs to know which tickets this session has parked on a pending wait
   jq -L "$HERE" -c --argjson now "$(date +%s)" --argjson limit "$(queue_limit "$BASE")" --argjson watch "$watch" --argjson waits "$waits" \
-    --argjson renovate "$renovate" --argjson session "$(session_json)" \
-    'include "watch"; include "guard"; .data.issues.nodes | attended($now; $limit; $watch; $waits; $renovate; $session)' <<<"$resp"
+    --argjson renovate "$renovate" --argjson session "$(session_json)" --argjson loop "$LOOP" --arg sid "$sid" \
+    'include "watch"; include "guard"; .data.issues.nodes | . as $nodes | attended($now; $limit; $watch; $waits; $renovate; $session)
+      + (if $loop then { parkedHere: ($nodes | loop_parked($now; $waits; $watch; $sid)) } else {} end)' <<<"$resp"
 }
 # What the printed line shows: waiting and the limit only for an idle pick. A running line's
 # detail is this session's own Next line, so it stays out
@@ -145,6 +167,15 @@ others() {
     [ .[] | select(type == "object" and .state != "ended" and (.id // "") != $sid and (.id // "") != "")
       | select((session_alive($now))? // false) | .id ]' "${files[@]}" 2>/dev/null || print -r -- '[]'
 }
+# The tickets the other live sessions' files name (`ticket`, and `tickets` where a session works several)
+others_tickets() {
+  setopt local_options no_err_exit null_glob
+  local -a files=("$SESSIONS"/*.json)
+  (( ${#files} )) || { print -r -- '[]'; return 0; }
+  jq -L "$HERE" -sc --argjson now "$(date +%s)" --arg sid "$sid" 'include "watch"; include "guard";
+    [ .[] | select(type == "object" and .state != "ended" and (.id // "") != $sid and (.id // "") != "")
+      | select((session_alive($now))? // false) | ((.ticket // empty), (.tickets // [])[]) | select(type == "string" and . != "") ] | unique' "${files[@]}" 2>/dev/null || print -r -- '[]'
+}
 # The ended sessions' ids, so a claim whose holder is gone reads as a take-over (watch.jq
 # holder_dead). Never local here: only the host that marked a file ended may launch for it
 ended() {
@@ -160,7 +191,7 @@ ended() {
 session_json() {
   local gone
   gone="$(ended)"
-  if [[ -z "$file" ]] || $RUNNABLE; then
+  if [[ -z "$file" ]] || $RUNNABLE || $LOOP; then
     if [[ "$gone" == '[]' ]]; then print -r -- null; else jq -nc --argjson ended "$gone" '{ended: $ended}'; fi
     return 0
   fi
@@ -267,6 +298,38 @@ remove_waiting() {
   [[ -n "$waiting_marker" && "$(cat "$waiting_marker" 2>/dev/null)" == "$$" ]] && rm -f "$waiting_marker"
   return 0
 }
+
+if $LOOP; then
+  # Polls in the foreground, listener-free, and answers with one line. The marker tells `cdwr agent
+  # deploy` this session is only polling, as in the wait below
+  write_waiting
+  trap 'remove_waiting' EXIT
+  trap 'exit 0' INT TERM HUP
+  idle_min="${AGENT_QUEUE_LOOP_IDLE_MIN:-20}"
+  [[ "$idle_min" == <-> ]] || idle_min=20
+  since="${IDLE_SINCE:-$(date +%s)}"
+  answered=false
+  while true; do
+    # An error counts as no answer; the next tick tries again
+    if now="$(pick)"; then
+      answered=true
+      prev="$(jq -ce 'objects' "${AGENT_QUEUE_HOME:-$BASE}/launch.json" 2>/dev/null)" || prev=""
+      [[ -n "$prev" ]] || prev='{}'
+      key="$(jq -r -L "$HERE" --argjson prev "$prev" --arg sid "$sid" --argjson names "$(others_tickets)" \
+        'include "watch"; include "guard"; loop_keys($prev; $sid; $names) | first // empty' <<<"$now")"
+      [[ -n "$key" ]] && { print -r -- "take: $key"; exit 0; }
+      # While a ticket of this session is parked, the idle period counts from its last check
+      (( $(jq '.parkedHere | length' <<<"$now") )) && since="$(date +%s)"
+      (( $(date +%s) - since >= idle_min * 60 )) && { print -r -- "idle"; exit 0; }
+    fi
+    (( SECONDS >= MAX )) && break
+    nap "$INTERVAL"
+  done
+  $answered || { print -r -- "wait: Linear did not answer"; exit 1; }
+  print -r -- "wait: idle since $since"
+  exit 0
+fi
+
 write_waiting
 trap 'stop_listener; remove_watcher; remove_waiting' EXIT
 trap 'exit 0' INT TERM HUP
