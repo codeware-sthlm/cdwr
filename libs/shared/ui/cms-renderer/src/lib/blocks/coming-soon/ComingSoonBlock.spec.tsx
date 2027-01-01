@@ -80,6 +80,13 @@ describe('ComingSoonBlock', () => {
     ).toBe('tel:+46812345678');
   });
 
+  it('has no contact row when the phone has nothing to dial and there is no email', () => {
+    setup({ contactEmail: '', contactPhone: 'ring oss' });
+
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(document.querySelector('address')).toBeNull();
+  });
+
   it('has no button without a label or without an anchor', () => {
     const { unmount } = setup({ notifyAnchor: 'notify' });
     expect(screen.queryByRole('button')).toBeNull();
