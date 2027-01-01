@@ -722,7 +722,11 @@ export const TimersBody = ({ m }: Pick<BodyProps, 'm'>) => (
   </div>
 );
 
-const WINDOW_TITLE = { five_hour: '5-hour window', seven_day: '7-day window' };
+const WINDOW_LABEL = { five_hour: '5-hour', seven_day: '7-day' };
+const WINDOW_TITLE = {
+  five_hour: `${WINDOW_LABEL.five_hour} window`,
+  seven_day: `${WINDOW_LABEL.seven_day} window`
+};
 
 /** A figure's head: the title on its own line, then the number and a muted label */
 const FigureHead = ({
@@ -902,10 +906,8 @@ const PlanWindows = ({ m, state, now }: BodyProps) => {
     ) : (
       <Loading label="Loading the plan samples…" />
     );
-  const windows = [m.plan.five_hour, m.plan.seven_day].flatMap((w) =>
-    w ? [w] : []
-  );
-  if (!windows.length)
+  const { five_hour, seven_day } = m.plan;
+  if (!five_hour && !seven_day)
     return (
       <Nothing title="No plan sample yet">
         Run <code>cdwr agent statusline install</code> on the Mac, then use an
@@ -914,12 +916,34 @@ const PlanWindows = ({ m, state, now }: BodyProps) => {
     );
   return (
     <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
-      {windows.map((w) => (
-        <PlanWindowFigure key={w.kind} w={w} now={now} hold={m.planHold} />
-      ))}
+      {(['five_hour', 'seven_day'] as const).map((kind) => {
+        const w = m.plan[kind];
+        return w ? (
+          <PlanWindowFigure key={kind} w={w} now={now} hold={m.planHold} />
+        ) : (
+          <PlanWindowMissing key={kind} kind={kind} hold={m.planHold} />
+        );
+      })}
     </div>
   );
 };
+
+/** A window the plan isn't reporting: the plan may leave one out of its samples for hours */
+const PlanWindowMissing = ({
+  kind,
+  hold
+}: {
+  kind: PlanWindow['kind'];
+  hold: PlanHold | null;
+}) => (
+  <div className="grid content-start gap-1.5" data-plan-window-missing={kind}>
+    <FigureHead title={WINDOW_TITLE[kind]} value={NONE} label="no sample" />
+    <ThresholdGauge share={0} bad={false} projected={null} hold={hold} />
+    <Rule>
+      No {WINDOW_LABEL[kind]} sample: the plan isn&apos;t reporting this window.
+    </Rule>
+  </div>
+);
 
 const PlanBurn = ({ m, state }: Pick<BodyProps, 'm' | 'state'>) => {
   if (!state.data.usageHours)
@@ -1088,6 +1112,8 @@ const HoldBlock = ({ hold }: { hold: Limits['hold'] }) => {
       </p>
     );
   const { title, goesOn } = HOLD_GROUP[hold.group];
+  // The gate's reason, a sentence such as "the plan hasn't reported its 5-hour window"
+  const text = hold.text.charAt(0).toUpperCase() + hold.text.slice(1);
   return (
     <Alert
       role="status"
@@ -1097,7 +1123,7 @@ const HoldBlock = ({ hold }: { hold: Limits['hold'] }) => {
       <TriangleAlert className="text-warn-text" />
       <AlertTitle className="font-semibold">{title}</AlertTitle>
       <AlertDescription className="text-xs">
-        {goesOn ? `${hold.text}. ${goesOn}` : `${hold.text}.`}
+        {goesOn ? `${text}. ${goesOn}` : `${text}.`}
       </AlertDescription>
     </Alert>
   );

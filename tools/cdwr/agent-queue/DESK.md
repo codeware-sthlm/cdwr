@@ -96,8 +96,8 @@ The Sentry page shows each production issue triage has read as a card with its v
 
 The Plan tab (labelled Plan usage) reads top to bottom:
 
-- **Hold.** What the usage hold holds now, from the job line's `held:` segment: "Background launches wait", "Work and background wait" or "All launches wait" with the reason, in amber; a quiet "Nothing held" otherwise.
-- **Windows.** The 5-hour and 7-day windows with their used share, projection at reset, reset time and sample age. The two thresholds are ticks on each bar, with their numbers under it.
+- **Hold.** What the usage hold holds now, from the job line's `held:` segment: "Background launches wait", "Work and background wait" or "All launches wait" with the reason, in amber and capitalised as a sentence ("The plan hasn't reported its 5-hour window."); a quiet "Nothing held" otherwise.
+- **Windows.** The 5-hour and 7-day windows with their used share, projection at reset, reset time and sample age. The two thresholds are ticks on each bar, with their numbers under it. A window with no sample keeps its card, which says the plan isn't reporting it; with neither, the tab says there is no plan sample yet.
 - **Thresholds.** The queue view's `planHold`, with a stepper for each and one Apply that sends `plan-hold` (with the desk's controls on; read-only otherwise). A muted note says when the values are the defaults because `plan-hold.json` is not set. A host that reports no thresholds (an older one) gets no ticks, read-only steppers and a note saying so.
 - **Use by kind.** API-equivalent dollars from `usage_hours` in the two windows, per kind (implement, attended, chat, background, other) with each one's share of the total, under the 24-hour sparkline. The shares hide on a phone. Without a known NUC host implement and attended can't be told apart, and a note says so (kinds come from host and role, see [Telemetry](TELEMETRY.md)).
 

@@ -79,6 +79,20 @@ describe('the Plan tab hold block', () => {
     }
   );
 
+  it("reads the gate's sentence as one, capitalised", () => {
+    const { q } = mount(
+      desk({
+        hold: {
+          group: 'background',
+          text: "the plan hasn't reported its 5-hour window"
+        }
+      })
+    );
+    expect(q('[data-plan-hold="background"]')?.textContent).toContain(
+      "The plan hasn't reported its 5-hour window. Implementing, planning and chat go on."
+    );
+  });
+
   it('sits above the windows', () => {
     const { container } = mount(
       desk({
@@ -139,6 +153,34 @@ describe('the Plan tab windows', () => {
     const { container } = mount(s);
     expect(container.querySelector('rect.projected')).toBeNull();
     expect(container.querySelector('svg.gauge rect.fill')).not.toBeNull();
+  });
+
+  it('keeps a card for a window the plan is not reporting', () => {
+    const s = desk({ planHold: READ });
+    s.data.planUsage = (s.data.planUsage ?? []).filter(
+      (r) => r.kind === 'seven_day'
+    );
+    const { container, q } = mount(s);
+    const missing = q('[data-plan-window-missing="five_hour"]');
+    expect(missing?.textContent).toContain('5-hour window');
+    expect(missing?.textContent).toContain(
+      "No 5-hour sample: the plan isn't reporting this window."
+    );
+    // An empty bar with the ticks, as a reset window has, so both cards line up
+    expect(container.querySelectorAll('svg.gauge')).toHaveLength(2);
+    expect(missing?.querySelector('svg.gauge rect.projected')).toBeNull();
+    expect(missing?.querySelectorAll('[data-tick]')).toHaveLength(2);
+    expect(
+      container.querySelector('[data-plan-window-missing] ~ div svg.gauge')
+    ).not.toBeNull();
+  });
+
+  it('says there is no sample yet when both windows are missing', () => {
+    const s = desk();
+    s.data.planUsage = [];
+    const { container } = mount(s);
+    expect(container.textContent).toContain('No plan sample yet');
+    expect(container.querySelector('[data-plan-window-missing]')).toBeNull();
   });
 
   it('draws no ticks when the host reports no thresholds', () => {
