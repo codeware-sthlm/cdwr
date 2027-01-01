@@ -217,6 +217,8 @@ export function HomeTab({
                       return key ? t(key) : undefined;
                     })()}
                     linkComponent={Link}
+                    siteHref={doc.siteHref}
+                    siteLabel={t('dashboard:viewOnSite')}
                   />
                 ))}
               </div>
