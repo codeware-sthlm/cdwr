@@ -197,7 +197,8 @@ const customTranslationsSchema = z.object({
     taskUploadImage: z.string(),
     taskUploadImageSub: z.string(),
     taskWritePost: z.string(),
-    taskWritePostSub: z.string()
+    taskWritePostSub: z.string(),
+    viewOnSite: z.string()
   }),
   domains: z.object({
     actionFailed: z.string(),
@@ -1091,7 +1092,8 @@ export const customTranslations: Record<'en' | 'sv', CustomTranslations> = {
       taskUploadImage: 'Upload an image',
       taskUploadImageSub: 'Put photos or files in the library',
       taskWritePost: 'Write a blog post',
-      taskWritePostSub: 'Add a new article to the blog'
+      taskWritePostSub: 'Add a new article to the blog',
+      viewOnSite: 'View on site'
     },
     domains: {
       actionFailed: 'Fly could not be reached. Try again in a moment.',
@@ -2118,7 +2120,8 @@ Supported locales: {{locales}}`,
       taskUploadImage: 'Ladda upp en bild',
       taskUploadImageSub: 'Lägg bilder eller filer i biblioteket',
       taskWritePost: 'Skriv ett blogginlägg',
-      taskWritePostSub: 'Lägg till en ny artikel på bloggen'
+      taskWritePostSub: 'Lägg till en ny artikel på bloggen',
+      viewOnSite: 'Visa på webbplatsen'
     },
     domains: {
       actionFailed: 'Fly gick inte att nå. Försök igen om en stund.',
