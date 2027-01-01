@@ -1,3 +1,5 @@
+import { CopyButton } from '@codeware/shared/ui/copy-button';
+import { mailtoHref, telHref } from '@codeware/shared/util/pure';
 import type { ReactNode } from 'react';
 
 import type { TourSignupStatus } from './tour-signup-row';
@@ -18,6 +20,9 @@ export type TourSignupDetailProps = {
     name: string;
     email: string;
     phone: string;
+    /** Accessible names for the copy buttons */
+    copyEmail: string;
+    copyPhone: string;
     people: string;
     status: string;
     queuePosition: string;
@@ -56,29 +61,46 @@ export function TourSignupDetail({
   labels,
   notesField
 }: TourSignupDetailProps) {
-  const rows: Array<[string, string]> = [
+  const phoneHref = phone ? telHref(phone) : null;
+  const rows: Array<[string, ReactNode]> = [
     [labels.name, anonymized ? labels.anonymized : name],
-    [labels.email, anonymized ? '—' : email],
-    [labels.phone, anonymized ? '—' : (phone ?? '—')],
+    [
+      labels.email,
+      anonymized || !email.trim() ? (
+        '—'
+      ) : (
+        <ContactValue
+          href={mailtoHref(email)}
+          text={email}
+          copyLabel={labels.copyEmail}
+        />
+      )
+    ],
+    [
+      labels.phone,
+      anonymized || !phone || !phoneHref ? (
+        '—'
+      ) : (
+        <ContactValue
+          href={phoneHref}
+          text={phone}
+          copyLabel={labels.copyPhone}
+        />
+      )
+    ],
     [labels.people, String(people)],
     [labels.status, labels.statusValue[status]],
     ...(status === 'waiting' && typeof queuePosition === 'number'
-      ? ([[labels.queuePosition, `#${queuePosition}`]] as Array<
-          [string, string]
-        >)
+      ? [[labels.queuePosition, `#${queuePosition}`] satisfies [string, string]]
       : []),
     [labels.signedUp, signedUpLabel],
     ...(statusChangedLabel
-      ? ([[labels.statusChanged, statusChangedLabel]] as Array<
-          [string, string]
-        >)
+      ? [[labels.statusChanged, statusChangedLabel] satisfies [string, string]]
       : []),
     // Absent rather than "—": a signup taken before terms were configured
     // never had anything to accept, and an empty date would read as a refusal
     ...(termsAcceptedLabel
-      ? ([[labels.termsAccepted, termsAcceptedLabel]] as Array<
-          [string, string]
-        >)
+      ? [[labels.termsAccepted, termsAcceptedLabel] satisfies [string, string]]
       : [])
   ];
 
@@ -106,5 +128,28 @@ export function TourSignupDetail({
         </div>
       )}
     </div>
+  );
+}
+
+/** A `mailto:` or `tel:` link with a copy button beside it */
+function ContactValue({
+  href,
+  text,
+  copyLabel
+}: {
+  href: string;
+  text: string;
+  copyLabel: string;
+}) {
+  return (
+    <span className="flex items-center gap-1">
+      <a
+        href={href}
+        className="text-link break-all underline-offset-2 hover:underline"
+      >
+        {text}
+      </a>
+      <CopyButton code={text} label={copyLabel} className="static size-7" />
+    </span>
   );
 }

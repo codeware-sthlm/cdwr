@@ -13,6 +13,8 @@ const labels = {
   name: 'Name',
   email: 'Email',
   phone: 'Phone',
+  copyEmail: 'Copy email address',
+  copyPhone: 'Copy phone number',
   people: 'Party size',
   status: 'Status',
   queuePosition: 'Queue position',
@@ -30,7 +32,7 @@ const labels = {
 
 export const Queued: StoryObj = {
   render: () => (
-    <div className="w-[34rem]">
+    <div className="w-136">
       <TourSignupDetail
         name="Karl Sundström"
         email="karl@example.se"
@@ -53,9 +55,24 @@ export const Queued: StoryObj = {
   )
 };
 
+export const NoPhone: StoryObj = {
+  render: () => (
+    <div className="w-136">
+      <TourSignupDetail
+        name="Karl Sundström"
+        email="karl@example.se"
+        people={1}
+        status="booked"
+        signedUpLabel="5 Aug 2026, 09:30"
+        labels={labels}
+      />
+    </div>
+  )
+};
+
 export const Anonymized: StoryObj = {
   render: () => (
-    <div className="w-[34rem]">
+    <div className="w-136">
       {/* Retention has cleared the personal data; the seat history remains */}
       <TourSignupDetail
         name="Anna Berg"

@@ -1,5 +1,6 @@
 export * from './lib/capitalize';
 export type * from './lib/cms-script-report';
+export * from './lib/contact-href';
 export * from './lib/create-zip';
 export * from './lib/csv';
 export * from './lib/deep-merge';

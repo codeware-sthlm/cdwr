@@ -1,7 +1,11 @@
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import { t } from '@codeware/shared/util/i18n';
 import type { ComingSoonBlock as ComingSoonBlockProps } from '@codeware/shared/util/payload-types';
-import { formatDayOnlyDate } from '@codeware/shared/util/pure';
+import {
+  formatDayOnlyDate,
+  mailtoHref,
+  telHref
+} from '@codeware/shared/util/pure';
 import { MailIcon, PhoneIcon } from 'lucide-react';
 
 import { usePayload } from '../../providers/PayloadProvider';
@@ -32,7 +36,7 @@ export const ComingSoonBlock: React.FC<ComingSoonBlockProps> = ({
   // Whitespace left in a cleared field is not a drawing
   const custom = illustration?.trim() ? illustration : null;
   const opening = formatDayOnlyDate(openingDate, locale);
-  const phoneHref = contactPhone?.replace(/[^\d+]/g, '');
+  const phoneHref = contactPhone ? telHref(contactPhone) : null;
 
   return (
     // Opening the page, it takes the first screen under the 4rem header.
@@ -79,21 +83,21 @@ export const ComingSoonBlock: React.FC<ComingSoonBlockProps> = ({
           {notifyLabel}
         </Button>
       )}
-      {(contactEmail || contactPhone) && (
+      {(contactEmail || phoneHref) && (
         <address className="mt-10 flex flex-col items-center gap-2 text-sm text-muted-foreground not-italic sm:flex-row sm:gap-6">
           <span className="sr-only">{t(locale, 'comingSoon.contact')}</span>
           {contactEmail && (
             <a
-              href={`mailto:${contactEmail}`}
+              href={mailtoHref(contactEmail)}
               className="inline-flex items-center gap-2 hover:text-foreground"
             >
               <MailIcon aria-hidden="true" className="size-4" />
               {contactEmail}
             </a>
           )}
-          {contactPhone && (
+          {contactPhone && phoneHref && (
             <a
-              href={`tel:${phoneHref}`}
+              href={phoneHref}
               className="inline-flex items-center gap-2 hover:text-foreground"
             >
               <PhoneIcon aria-hidden="true" className="size-4" />
