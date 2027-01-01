@@ -26,7 +26,7 @@ const open = async (page: Page, size: typeof DESKTOP, hash = '') => {
 };
 
 test.describe('Cinema reel', () => {
-  test('on a desktop the filmstrip sits above the stage and the Screenings panel beside it, before and after side by side', async ({
+  test('on a desktop the filmstrip sits above the stage and the Screenings panel beside it, before and after split in one shot', async ({
     page
   }) => {
     const stage = await open(page, DESKTOP);
@@ -54,18 +54,53 @@ test.describe('Cinema reel', () => {
       strip.getByRole('button', { name: 'Earlier screenings' })
     ).toBeVisible();
 
-    // The first card to decide is on the stage under its ticket's title, with both sides in one row
+    // The first card to decide is on the stage under its ticket's title, both sides in one shot split at the middle
     await expect(stage.getByRole('heading')).toHaveText('Title of COD-50');
-    const before = await stage.locator('[data-side="before"]').boundingBox();
-    const after = await stage.locator('[data-side="after"]').boundingBox();
-    expect(before?.y).toBeCloseTo(after?.y ?? NaN, 0);
-    expect((before?.x ?? 0) + (before?.width ?? 0)).toBeLessThanOrEqual(
-      after?.x ?? 0
-    );
+    const handle = stage.getByRole('slider', {
+      name: 'Split between before and after'
+    });
+    await expect(handle).toHaveAttribute('aria-valuenow', '50');
+    await expect(stage.locator('[data-side]')).toHaveCount(0);
+    await expect(
+      stage.getByRole('button', { name: 'Enlarge COD-50 before' })
+    ).toBeVisible();
     await expect(
       stage.getByRole('button', { name: 'wrong direction' })
     ).toBeVisible();
     await expect(stage.getByRole('radio', { name: 'Before' })).toBeHidden();
+  });
+
+  test('a drag moves the split line, and the keys on its handle move it without deciding', async ({
+    page
+  }) => {
+    const stage = await open(page, DESKTOP);
+    const split = stage.locator('[data-reel-split]');
+    const handle = stage.getByRole('slider', {
+      name: 'Split between before and after'
+    });
+    const box = (await split.boundingBox()) ?? {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0
+    };
+    const y = box.y + 20;
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 4, y, { steps: 5 });
+    await page.mouse.up();
+    await expect(handle).toHaveAttribute('aria-valuenow', '25');
+
+    await handle.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(handle).toHaveAttribute('aria-valuenow', '30');
+    await page.keyboard.press('Space');
+    await expect(handle).toHaveAttribute('aria-valuenow', '100');
+    // The same card is still on the stage, to decide
+    await expect(stage).toHaveAttribute('data-stage', 'COD-50');
+    await expect(
+      stage.getByRole('button', { name: 'wrong direction' })
+    ).toBeVisible();
   });
 
   test('a click on a shot opens it full screen and Escape closes it', async ({
@@ -127,7 +162,8 @@ test.describe('Cinema reel', () => {
     await expect(
       page.getByRole('navigation', { name: "Today's reel" })
     ).toBeHidden();
-    await expect(stage.locator('[data-side="before"]')).toBeHidden();
+    await expect(stage.locator('[data-reel-split]')).toBeVisible();
+    await expect(stage.getByRole('radio', { name: 'Before' })).toHaveCount(0);
   });
 
   test('a decided card shows its word instead of the buttons', async ({
