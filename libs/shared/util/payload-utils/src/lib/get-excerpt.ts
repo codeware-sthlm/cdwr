@@ -1,22 +1,6 @@
 import type { Post } from '@codeware/shared/util/payload-types';
 
-/**
- * Minimal structural type covering both text nodes (have `text`) and
- * element nodes (have `children`) in a Lexical serialized editor state.
- */
-type LexicalNode = {
-  text?: string;
-  children?: Array<LexicalNode>;
-};
-
-function extractText(node: LexicalNode): string {
-  if (typeof node.text === 'string') {
-    return node.text;
-  }
-  return Array.isArray(node.children)
-    ? node.children.map(extractText).join(' ')
-    : '';
-}
+import { postPlainText } from './post-text';
 
 /**
  * Extract a plain text excerpt from a post's Lexical rich text content.
@@ -27,15 +11,7 @@ function extractText(node: LexicalNode): string {
  */
 export function getExcerpt(post: Post, maxLength = 200): string {
   try {
-    const content = post.content;
-    if (!content?.root?.children) {
-      return '';
-    }
-
-    const fullText = (content.root.children as Array<LexicalNode>)
-      .map(extractText)
-      .join(' ')
-      .trim();
+    const fullText = postPlainText(post).trim();
 
     if (fullText.length <= maxLength) {
       return fullText;
