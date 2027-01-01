@@ -432,11 +432,11 @@ export const createLinear = ({
       });
     },
 
-    /** Issues completed within the closed window. */
+    /** Issues closed, done or not, within the closed window. */
     listClosed(): Promise<Issue[]> {
       return fetchIssues({
         ...teamFilter,
-        state: { type: { eq: 'completed' } },
+        state: { type: { in: [...CLOSED_STATES] } },
         updatedAt: { gt: since(CLOSED_WINDOW_DAYS) }
       });
     },

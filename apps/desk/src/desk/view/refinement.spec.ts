@@ -19,6 +19,7 @@ import {
   REFINE_REFUSED,
   indexParts,
   indexRow,
+  issue,
   refineDismissals,
   refineProposal,
   refinement
@@ -32,10 +33,12 @@ import {
   type ProposalState,
   type ProposalView,
   REFINEMENT_HELP,
+  type RefineStatuses,
   SUMMARY_ORDER,
   VALIDITY_TONE,
   acceptLine,
   changeText,
+  refineAskText,
   refineRow,
   refinementView,
   rowSummary,
@@ -48,8 +51,13 @@ const ALL: RefineFilter = { proposalsOnly: false, project: 'all' };
 const viewOf = (
   data: RefinementPayload | null = refinement(),
   filter: RefineFilter = ALL,
-  now: Date = NOW
-) => refinementView(data, refineDismissals(), filter, now);
+  now: Date = NOW,
+  statuses: RefineStatuses = new Map()
+) => refinementView(data, refineDismissals(), filter, now, statuses);
+
+/** The statuses the way `issueIndex` gives them: by ticket */
+const statusesOf = (...issues: ReturnType<typeof issue>[]): RefineStatuses =>
+  new Map(issues.map((i) => [i.id, i]));
 
 describe('refinementView', () => {
   it('is null before the data loads', () => {
@@ -61,7 +69,8 @@ describe('refinementView', () => {
       at: '2026-12-21T06:00:00+00:00',
       read: 4,
       proposals: 6,
-      open: 4
+      open: 4,
+      closedOpen: 0
     });
   });
 
@@ -71,7 +80,8 @@ describe('refinementView', () => {
       refinement(),
       [...refineDismissals(), { ...dismissal, finding_id: REFINE_OPEN[0].id }],
       ALL,
-      NOW
+      NOW,
+      new Map()
     );
     expect(view?.run).toMatchObject({ proposals: 6, open: 3 });
   });
@@ -343,7 +353,7 @@ describe('refinementView', () => {
   });
 
   it('keeps the proposals open while the dismissals have not loaded', () => {
-    const view = refinementView(refinement(), null, ALL, NOW);
+    const view = refinementView(refinement(), null, ALL, NOW, new Map());
     expect(view?.all.flatMap((r) => r.proposals.map((p) => p.state))).toEqual([
       'open',
       'open',
@@ -577,6 +587,159 @@ describe('REFINEMENT_HELP', () => {
   it('says how long a dismissal holds', () => {
     expect(text).toContain(
       `It stays dismissed for ${DISMISS_DAYS} days, and the sweep learns from it.`
+    );
+  });
+});
+
+describe('a ticket Linear has closed', () => {
+  const statuses = statusesOf(
+    issue('COD-1', { status: 'In Progress', statusType: 'started' }),
+    issue('COD-2', { status: 'Done', statusType: 'completed' })
+  );
+  const view = () => viewOf(refinement(), ALL, NOW, statuses);
+
+  it('carries its status with the tone the queue uses', () => {
+    const [first] = view()?.all ?? [];
+    expect(first?.status).toEqual({
+      name: 'In Progress',
+      type: 'started',
+      tone: 'info'
+    });
+    expect(first?.closed).toBe(false);
+    expect(view()?.closed[0]?.status).toMatchObject({
+      name: 'Done',
+      tone: 'ok'
+    });
+  });
+
+  it('leaves the ranking, so the rank closes up, and waits in the closed group', () => {
+    expect(view()?.all.map((r) => [r.rank, r.ticket])).toEqual([
+      [1, 'COD-1'],
+      [2, 'COD-3'],
+      [3, 'COD-4'],
+      [4, 'COD-5']
+    ]);
+    expect(view()?.closed.map((r) => [r.rank, r.ticket, r.closed])).toEqual([
+      [null, 'COD-2', true]
+    ]);
+    expect(view()?.rows.map((r) => r.ticket)).not.toContain('COD-2');
+  });
+
+  it('cannot be accepted on, but can be dismissed', () => {
+    const closed = view()?.closed[0];
+    expect(closed?.open).toBe(0);
+    expect(
+      closed?.proposals.map((p) => [p.state, p.acceptable, p.dismissable])
+    ).toEqual([
+      ['applied', false, false],
+      ['refused', false, true]
+    ]);
+    const open = viewOf(
+      refinement(),
+      ALL,
+      NOW,
+      statusesOf(issue('COD-1', { status: 'Done', statusType: 'completed' }))
+    )?.closed[0];
+    expect(open?.open).toBe(0);
+    expect(
+      open?.proposals.map((p) => [p.acceptable, p.dismissable, p.ticketClosed])
+    ).toEqual([
+      [false, true, true],
+      [false, true, true]
+    ]);
+  });
+
+  it('leaves the run open count to the proposals that can still be accepted', () => {
+    expect(view()?.run?.open).toBe(3);
+    const closedOne = viewOf(
+      refinement(),
+      ALL,
+      NOW,
+      statusesOf(issue('COD-1', { status: 'Done', statusType: 'completed' }))
+    );
+    expect(closedOne?.run).toMatchObject({ proposals: 6, open: 2 });
+  });
+
+  it('counts the proposals only a dismissal can answer on closed tickets', () => {
+    const everyClosed = viewOf(
+      refinement(),
+      ALL,
+      NOW,
+      statusesOf(
+        ...['COD-1', 'COD-2', 'COD-3', 'COD-4', 'COD-5'].map((id) =>
+          issue(id, { status: 'Canceled', statusType: 'canceled' })
+        )
+      )
+    );
+    expect(everyClosed?.run?.open).toBe(0);
+    expect(everyClosed?.run?.closedOpen).toBeGreaterThan(0);
+    expect(view()?.run?.closedOpen).toBe(1);
+  });
+
+  it('summarises a closed row by the proposals left to dismiss', () => {
+    const closed = viewOf(
+      refinement(),
+      ALL,
+      NOW,
+      statusesOf(issue('COD-1', { status: 'Done', statusType: 'completed' }))
+    )?.closed[0];
+    expect(closed && rowSummary(closed)).toEqual({ kind: 'dismiss', count: 2 });
+  });
+
+  it('is found by refineRow whichever group it is in', () => {
+    expect(refineRow(view(), 'COD-2')?.closed).toBe(true);
+    expect(refineRow(view(), 'COD-1')?.closed).toBe(false);
+  });
+
+  it('keeps a ticket in neither list in the ranking with no status', () => {
+    const [first, second] = view()?.all ?? [];
+    expect(first?.status).not.toBeNull();
+    expect(second?.ticket).toBe('COD-3');
+    expect(second?.status).toBeNull();
+    expect(second?.closed).toBe(false);
+  });
+
+  it('shows no status and closes nothing before the lists load', () => {
+    const none = viewOf(refinement(), ALL, NOW, new Map());
+    expect(none?.closed).toEqual([]);
+    expect(none?.all.every((r) => r.status === null && !r.closed)).toBe(true);
+  });
+
+  it('is left alone by the filters', () => {
+    expect(
+      viewOf(
+        refinement(),
+        { proposalsOnly: true, project: 'none' },
+        NOW,
+        statuses
+      )?.closed.map((r) => r.ticket)
+    ).toEqual(['COD-2']);
+  });
+});
+
+describe('refineAskText', () => {
+  it('names the ticket, its rank and score and each proposal', () => {
+    const row = refineRow(viewOf(), 'COD-1');
+    expect(row && refineAskText(row)).toBe(
+      'About COD-1 (rank 1, score 80): duplicate → merge: Merge COD-1 into COD-99, which already covers it; superseded → cancel: Cancel it: COD-70 replaced the approach. '
+    );
+  });
+
+  it('says no proposals without any', () => {
+    const row = refineRow(viewOf(), 'COD-5');
+    expect(row && refineAskText(row)).toMatch(/: no proposals\. $/);
+  });
+
+  it('reads closed and its status instead of the rank', () => {
+    const view = viewOf(
+      refinement(),
+      ALL,
+      NOW,
+      statusesOf(issue('COD-2', { status: 'Done', statusType: 'completed' }))
+    );
+    const row = refineRow(view, 'COD-2');
+    expect(row && refineAskText(row)).toMatch(
+      /^About COD-2 \(closed, Done, score 65\): /
     );
   });
 });

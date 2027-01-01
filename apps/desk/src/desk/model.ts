@@ -591,7 +591,9 @@ export const ideaVerdict = (i: Issue): IdeaVerdict =>
       : 'to decide';
 
 /** Titles and links for the ids the queue view names: open tickets, then the recently closed */
-export const issueIndex = (data: DeskData): Map<string, Issue> => {
+export const issueIndex = (
+  data: Pick<DeskData, 'done' | 'closed' | 'buckets'>
+): Map<string, Issue> => {
   const map = new Map<string, Issue>();
   for (const i of data.done?.issues ?? []) map.set(i.id, i);
   for (const i of data.closed ?? []) map.set(i.id, i);

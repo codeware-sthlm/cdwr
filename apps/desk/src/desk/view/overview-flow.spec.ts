@@ -442,6 +442,9 @@ describe('decideCounts', () => {
     refinement: refinement(),
     reviews: null,
     dismissals: refineDismissals(),
+    buckets: new Map(),
+    closed: null,
+    done: null,
     ...over
   });
   const row = (rows: ReturnType<typeof decideCounts>, key: string) => {

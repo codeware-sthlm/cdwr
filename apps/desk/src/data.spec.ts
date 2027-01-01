@@ -948,6 +948,17 @@ describe('createAdapter', () => {
       expect(lists.started.sort()).toEqual(['COD-1', 'COD-4']);
     });
 
+    it('keeps a canceled ticket in the closed list', async () => {
+      const h = setup();
+      const { state } = await watchAll(h);
+      h.linear.getIssueSummary.mockResolvedValue(
+        summaryOf('COD-1', 'canceled')
+      );
+      h.fireIssue('uuid-1');
+      await settle();
+      expect(state.closed.sort()).toEqual(['COD-1', 'COD-6']);
+    });
+
     it('keeps a closed sentry ticket by label and state', async () => {
       const h = setup();
       await watchAll(h);
