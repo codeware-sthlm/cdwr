@@ -16,8 +16,6 @@ import { cva } from 'class-variance-authority';
 import { Settings } from 'lucide-react';
 import { flushSync } from 'react-dom';
 
-import { deskSha } from '../../build-info';
-import { AGENT_AVATAR, GH_COMMIT } from '../constants';
 import type { Model } from '../model';
 import type { Connection, View } from '../state';
 import {
@@ -29,9 +27,9 @@ import {
 } from '../view/nav';
 
 import { BrandMark } from './brand-mark';
+import { DeskFooter } from './desk-footer';
 import { PAGE_ICON } from './nav-icons';
 import { PHONE, useMedia } from './sheet';
-import { ConnectionLine } from './status';
 
 const badge = cva('', {
   variants: {
@@ -67,7 +65,6 @@ export const AppSidebar = ({
   const { setOpenMobile, isMobile } = useSidebar();
   const phone = useMedia(PHONE);
   const current = view;
-  const desk = deskSha();
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -139,63 +136,12 @@ export const AppSidebar = ({
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <div className="flex flex-col gap-1 px-2 sidebar-icon:hidden">
-          <div
-            id="status"
-            className="flex min-w-0 flex-wrap items-center gap-x-2"
-            aria-live="polite"
-          >
-            <ConnectionLine m={m} connection={connection} />
-          </div>
-          {fresh ? (
-            <span id="fresh" className="truncate text-xs text-muted-foreground">
-              {fresh}
-            </span>
-          ) : null}
-          <div
-            id="version"
-            className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground"
-          >
-            {desk ? (
-              <a
-                className="font-mono underline-offset-2 hover:text-foreground hover:underline"
-                href={GH_COMMIT + desk}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                desk {desk.slice(0, 7)}
-              </a>
-            ) : (
-              <span>local build</span>
-            )}
-            {m.deskBehind ? (
-              <span
-                className="inline-flex items-center gap-1.5"
-                title={`main has ${m.deskBehind.main}`}
-              >
-                <i
-                  className="size-2 flex-none rounded-full bg-warn"
-                  aria-hidden="true"
-                ></i>
-                <span className="text-warn-text">update available</span>
-              </span>
-            ) : null}
-          </div>
-          <a
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-            href="https://github.com/apps/codeware-agent"
-            target="_blank"
-            rel="noreferrer"
-            title="Commits, pull requests and review replies are made as this GitHub App"
-          >
-            <img
-              className="size-4 flex-none rounded-full"
-              src={AGENT_AVATAR}
-              alt=""
-            />
-            <span className="truncate">on GitHub as codeware-agent[bot]</span>
-          </a>
-        </div>
+        <DeskFooter
+          m={m}
+          connection={connection}
+          fresh={fresh}
+          className="px-2 sidebar-icon:hidden"
+        />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
