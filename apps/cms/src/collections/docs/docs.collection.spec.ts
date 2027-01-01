@@ -13,7 +13,7 @@ import docs from './docs.collection';
 vi.mock('@codeware/app-cms/feature/env-loader', () => ({
   getEnv: vi.fn()
 }));
-// The misc barrel reaches this ESM-only module, which Jest cannot load
+// The misc barrel reaches this ESM-only module, which the specs cannot load
 vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
   getTenantFromCookie: vi.fn(),
   getTenantListFilter: vi.fn()

@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 
 import { inDetachedScope, withJobScope } from './with-job-scope';
 
-// The nextjs entry cannot load under jest. Its scope APIs come from core, a
+// The nextjs entry cannot load in the specs. Its scope APIs come from core, a
 // transitive dependency, with the async-local-storage strategy the server
 // registers at init (the default stack strategy does not fork scopes)
 vi.mock('@sentry/nextjs', async () => {

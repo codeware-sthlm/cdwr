@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-// The access lib pulls in ESM-only plugin code that Jest cannot load
+// The access lib pulls in ESM-only plugin code that the specs cannot load
 vi.mock('@codeware/app-cms/util/access', () => ({
   systemUserAccess: () => false
 }));

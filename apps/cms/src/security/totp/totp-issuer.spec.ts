@@ -11,7 +11,7 @@ import { resolveScopedTenant } from '../resolve-scoped-tenant';
 
 import { resolveTotpIssuer } from './totp-issuer';
 
-// The email and misc barrels reach modules Jest cannot load
+// The email and misc barrels reach modules the specs cannot load
 vi.mock('@payloadcms/email-nodemailer', () => ({}));
 vi.mock('nodemailer', () => ({}));
 vi.mock('@sentry/nextjs', () => ({}));

@@ -103,7 +103,7 @@ export async function searchDocs(
     return [];
   }
 
-  // Loaded on first use: the barrel reaches cms jest specs, which can't load
+  // Loaded on first use: the barrel reaches cms specs, which can't load
   // the ESM-only adapter at runtime
   const { sql } = await import('@payloadcms/db-postgres');
   const run = async (statement: ReturnType<typeof sql>) =>

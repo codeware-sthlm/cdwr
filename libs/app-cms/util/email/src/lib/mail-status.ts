@@ -27,7 +27,7 @@ const mailStatusTable = (payload: BasePayload) => {
 };
 
 /**
- * `sql` loaded on first use: the barrel reaches cms jest specs, which can't
+ * `sql` loaded on first use: the barrel reaches cms specs, which can't
  * load the ESM-only adapter at runtime
  */
 const loadSql = async () => (await import('@payloadcms/db-postgres')).sql;

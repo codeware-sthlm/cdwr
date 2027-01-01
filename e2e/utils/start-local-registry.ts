@@ -1,7 +1,7 @@
 /**
  * This script starts a local registry for testing purposes.
  *
- * For e2e it is meant to be called in jest's `globalSetup`.
+ * For e2e it is meant to be Vitest's `globalSetup`, returning the teardown.
  */
 
 import { execSync } from 'child_process';
@@ -16,8 +16,9 @@ import {
   backupPackageJsonFiles,
   restorePackageJsonFiles
 } from './package-json-backup';
+import stopRegistry from './stop-local-registry';
 
-module.exports = async () => {
+export default async function startRegistry() {
   registerTsProject('./tsconfig.base.json');
   const verbose = process.env['NX_VERBOSE_LOGGING'] === 'true';
 
@@ -69,7 +70,7 @@ module.exports = async () => {
   // depending on a package here would be pulled back in past this filter.
   const projects = ['nx-payload', 'create-nx-payload', 'fly-node'];
 
-  // Jest runs no teardown when its setup fails, so a failure from here on
+  // Vitest runs no teardown when its setup fails, so a failure from here on
   // would leave the registry running and the manifests on the e2e version
   try {
     backupPackageJsonFiles();
@@ -112,4 +113,6 @@ module.exports = async () => {
     }
     throw error;
   }
-};
+
+  return stopRegistry;
+}

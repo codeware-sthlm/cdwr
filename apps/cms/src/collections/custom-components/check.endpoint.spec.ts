@@ -21,7 +21,7 @@ vi.mock('../../jobs/run-component-build', async () => ({
   runComponentBuild: vi.fn()
 }));
 
-// The package barrel pulls in ESM-only plugin code Jest does not transform
+// The package barrel pulls in ESM-only plugin code the specs do not transform
 vi.mock('@codeware/app-cms/util/misc', async () => ({
   hasRole: (
     await vi.importActual<

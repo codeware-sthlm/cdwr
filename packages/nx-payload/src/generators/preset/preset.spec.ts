@@ -25,7 +25,7 @@ describe('preset generator', () => {
     tree = createTreeWithEmptyWorkspace({
       layout: 'apps-libs',
       // Prettier, as before Nx 23.3: an oxfmt tree installs oxfmt out of
-      // band, and Jest cannot load it
+      // band, and the spec cannot load it
       formatter: 'prettier'
     });
   });

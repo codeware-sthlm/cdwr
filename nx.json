@@ -12,8 +12,7 @@
       "!{projectRoot}/eslint.config.[cm]js",
       "!{projectRoot}/src/test-setup.[jt]s",
       "!{projectRoot}/test-setup.[jt]s",
-      "!{projectRoot}/jest.config.[jt]s",
-      "!{projectRoot}/vite(st)?.config.(m)?ts"
+      "!{projectRoot}/vite?(st)?(.e2e).config.?(m)ts"
     ],
     "sharedGlobals": ["{workspaceRoot}/.github/workflows/ci.yml"]
   },
@@ -79,8 +78,7 @@
         "docker": true,
         "e2eTestRunner": "none",
         "linter": "eslint",
-        "swcJest": true,
-        "unitTestRunner": "jest"
+        "unitTestRunner": "vitest"
       },
       "library": {
         "buildable": true,
@@ -89,7 +87,7 @@
         "publishable": true,
         "simpleModuleName": true,
         "testEnvironment": "node",
-        "unitTestRunner": "jest"
+        "unitTestRunner": "vitest"
       }
     },
     "@nx/react": {
@@ -253,13 +251,6 @@
       "exclude": ["packages/**/*__tmpl__"],
       "options": {
         "targetName": "lint"
-      }
-    },
-    {
-      "plugin": "@nx/jest/plugin",
-      "exclude": ["e2e/**/*"],
-      "options": {
-        "targetName": "test"
       }
     },
     {

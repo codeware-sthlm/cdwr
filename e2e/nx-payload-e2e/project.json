@@ -7,24 +7,32 @@
   "implicitDependencies": ["create-nx-payload", "nx-payload"],
   "targets": {
     "e2e": {
-      "executor": "@nx/jest:jest",
+      "executor": "nx:run-commands",
       "options": {
-        "jestConfig": "e2e/nx-payload-e2e/jest.config.ts",
-        "runInBand": true
+        "command": "vitest run --config e2e/nx-payload-e2e/vitest.e2e.config.mts"
       },
       "configurations": {
         "docker": {
-          "testPathPatterns": ["\\.docker\\.spec"]
+          "args": ".docker.spec"
         },
         "main": {
-          "testPathPatterns": ["\\.main\\.spec"]
+          "args": ".main.spec"
         },
         "quick": {
-          "testPathPatterns": ["\\.quick\\.spec"]
+          "args": ".quick.spec"
         },
         "ui": {
-          "testPathPatterns": ["\\.ui\\.spec"]
+          "args": ".ui.spec"
         }
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "tsc --noEmit -p tsconfig.spec.json",
+        "cwd": "e2e/nx-payload-e2e"
       }
     }
   }

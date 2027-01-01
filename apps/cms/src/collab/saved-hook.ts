@@ -40,7 +40,7 @@ const notifyInTransaction = async (
   }
 
   // Loaded on use: a runtime import of the adapter from a module the cms specs
-  // reach fails under jest, which cannot load it
+  // reach fails in the specs, which cannot load it
   const { sql } = await import('@payloadcms/db-postgres');
   const values = sql.join(
     payloads.map((payload) => sql`${payload}`),

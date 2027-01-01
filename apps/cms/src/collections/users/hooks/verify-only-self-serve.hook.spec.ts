@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 import { verifyOnlySelfServeHook } from './verify-only-self-serve.hook';
 
-// The misc barrel reaches an ESM-only module that Jest cannot load
+// The misc barrel reaches an ESM-only module that the specs cannot load
 vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({}));
 
 type HookArgs = Parameters<CollectionBeforeOperationHook<'users'>>[0];

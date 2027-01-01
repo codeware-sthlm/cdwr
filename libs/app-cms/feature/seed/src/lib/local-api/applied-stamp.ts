@@ -41,7 +41,7 @@ export async function stampApplied(
   }
 
   // Loaded on use: a runtime import of the adapter from a lib the cms specs
-  // reach fails under jest, which cannot load it
+  // reach fails in the specs, which cannot load it
   const { sql } = await import('@payloadcms/db-postgres');
 
   await adapter.execute({

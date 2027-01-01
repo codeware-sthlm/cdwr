@@ -48,7 +48,7 @@ describe('Test user login and onboarding', () => {
       { cwd: tmpProjPath(), encoding: 'utf8', stdio: 'pipe' }
     );
 
-  jest.setTimeout(500_000);
+  vi.setConfig({ testTimeout: 500_000, hookTimeout: 500_000 });
 
   beforeAll(async () => {
     project = await ensureCreateNxWorkspaceProject({

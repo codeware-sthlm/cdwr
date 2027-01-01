@@ -13,7 +13,7 @@ vi.mock('payload-totp', () => ({
   payloadTotp: vi.fn(() => 'payload-totp-plugin'),
   totpAccess: vi.fn(() => wrapped)
 }));
-// The misc barrel reaches an ESM-only module that Jest cannot load
+// The misc barrel reaches an ESM-only module that the specs cannot load
 vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({}));
 vi.mock('./totp-trust.plugin', () => ({
   totpTrustAfterVerify: 'after-verify',
