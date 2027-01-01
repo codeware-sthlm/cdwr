@@ -30,6 +30,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeftRight,
   ImageOff,
   Lightbulb,
   MessageCircle,
@@ -63,6 +64,7 @@ import { keyForPage } from './key-guard';
 import { ReasonPills } from './reason-pills';
 import { Loading, Nothing } from './states';
 import { StatusBadge } from './status-badge';
+import { splitFromPointer, splitKey, useSplit } from './use-split';
 
 type Side = 'before' | 'after';
 
@@ -370,6 +372,20 @@ const Overview = ({
   );
 };
 
+/** A side's caption words, under the split and above a single shot */
+const Caption = ({ side }: { side: Side }) => (
+  <>
+    <span className="font-semibold text-foreground">
+      {side === 'before' ? 'Before' : 'After'}
+    </span>{' '}
+    {side === 'before' ? 'on main today' : 'as suggested'}
+  </>
+);
+
+/** The name of the button that opens a side in the viewer */
+const enlargeLabel = (card: ReelCard, side: Side): string =>
+  `Enlarge ${card.ticket} ${side}`;
+
 /** One side of a ui card: its image, or a note where the render failed */
 const Shot = ({
   card,
@@ -391,15 +407,12 @@ const Shot = ({
       className={cn('flex min-w-0 flex-col gap-1.5', !shown && 'max-xl:hidden')}
     >
       <figcaption className="text-xs text-muted-foreground">
-        <span className="font-semibold text-foreground">
-          {side === 'before' ? 'Before' : 'After'}
-        </span>{' '}
-        {side === 'before' ? 'on main today' : 'as suggested'}
+        <Caption side={side} />
       </figcaption>
       {url ? (
         <button
           type="button"
-          aria-label={`Enlarge ${card.ticket} ${side}`}
+          aria-label={enlargeLabel(card, side)}
           className="block cursor-zoom-in rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={(e) => onEnlarge(side, e.currentTarget)}
         >
@@ -416,6 +429,123 @@ const Shot = ({
           No image: the render failed
         </div>
       )}
+    </figure>
+  );
+};
+
+/**
+ * A ui card with both sides as one shot: the after image over the before image, clipped at a line
+ * the viewer drags, or moves with the keys on its handle. The captions under it open the viewer
+ */
+const Split = ({
+  card,
+  before,
+  after,
+  pos,
+  onSplit,
+  onEnlarge
+}: {
+  card: ReelCard;
+  before: string;
+  after: string;
+  /** Where the line is, in % from the left: before shows left of it */
+  pos: number;
+  onSplit: (pos: number) => void;
+  onEnlarge: (side: Side, opener: HTMLElement) => void;
+}) => {
+  const box = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+  const follow = (e: PointerEvent<HTMLElement>) => {
+    const rect = box.current?.getBoundingClientRect();
+    if (rect) onSplit(splitFromPointer(e.clientX, rect));
+  };
+  const stop = () => {
+    dragging.current = false;
+  };
+  const shown = Math.round(pos);
+  return (
+    <figure className="flex min-w-0 flex-col gap-1.5">
+      <div
+        ref={box}
+        // A drag here moves the line and is never a swipe; Stage skips it like the pips. A vertical touch still scrolls
+        data-reel-split=""
+        className="relative grid cursor-ew-resize touch-pan-y overflow-hidden rounded-md border bg-muted select-none"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          dragging.current = true;
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          // A press on the handle grabs it where it is, rather than jumping it under the pointer
+          const onHandle =
+            e.target instanceof Element &&
+            e.target.closest('[data-reel-handle]') !== null;
+          if (!onHandle) follow(e);
+        }}
+        onPointerMove={(e) => {
+          if (!dragging.current) return;
+          // A release that never arrived: a hover is no drag
+          if (e.buttons === 0) return stop();
+          follow(e);
+        }}
+        onPointerUp={stop}
+        onPointerCancel={stop}
+        onLostPointerCapture={stop}
+      >
+        {/* Both in one grid cell, so the box is as tall as the taller shot and neither is cut off */}
+        <img
+          src={before}
+          alt={`${card.ticket} before`}
+          draggable={false}
+          className="col-start-1 row-start-1 w-full self-start"
+        />
+        <img
+          src={after}
+          alt={`${card.ticket} after`}
+          draggable={false}
+          className="col-start-1 row-start-1 w-full self-start"
+          style={{ clipPath: `inset(0 0 0 ${pos}%)` }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-background shadow"
+          style={{ left: `${pos}%` }}
+        />
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label="Split between before and after"
+          aria-orientation="horizontal"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={shown}
+          aria-valuetext={`${shown} % before`}
+          data-reel-handle=""
+          className="absolute top-1/2 flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border bg-background shadow outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          style={{ left: `${pos}%` }}
+          onKeyDown={(e) => {
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            const next = splitKey(e.key, e.shiftKey, pos);
+            if (next === null) return;
+            // Handled here, so the page's ← No and → Yes never decide from the handle
+            e.preventDefault();
+            onSplit(next);
+          }}
+        >
+          <ChevronsLeftRight className="size-4" aria-hidden="true" />
+        </div>
+      </div>
+      <figcaption className="flex justify-between gap-2 text-xs text-muted-foreground">
+        {(['before', 'after'] as const).map((side) => (
+          <button
+            key={side}
+            type="button"
+            aria-label={enlargeLabel(card, side)}
+            className="cursor-zoom-in rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={(e) => onEnlarge(side, e.currentTarget)}
+          >
+            <Caption side={side} />
+          </button>
+        ))}
+      </figcaption>
     </figure>
   );
 };
@@ -780,22 +910,28 @@ const Stage = ({
   card,
   cards,
   side,
+  split,
   viewer,
   canCommand,
   now,
   onSide,
+  onSplit,
   onViewer,
   onSelect,
   onPress
 }: {
   card: ReelCard;
   cards: readonly ReelCard[];
+  /** The side shown below 1280 on a card with a failed render */
   side: Side;
+  /** Where the split line is on a card with both sides */
+  split: number;
   /** The side open in the viewer, if any */
   viewer: Side | null;
   canCommand: boolean;
   now: Date;
   onSide: (side: Side) => void;
+  onSplit: (pos: number) => void;
   onViewer: (side: Side | null) => void;
   onSelect: (ticket: string) => void;
   onPress: (press: Press) => void;
@@ -808,12 +944,12 @@ const Stage = ({
     onViewer(shot);
   };
   const down = (e: PointerEvent<HTMLElement>) => {
-    // A press on the pips is never a swipe; one on the shot still is, as it fills the card
-    const onPips =
+    // A press on the pips or the split is never a swipe; one on a single shot still is, as it fills the card
+    const onOwn =
       e.target instanceof Element &&
-      e.target.closest('[data-reel-pips]') !== null;
+      e.target.closest('[data-reel-pips], [data-reel-split]') !== null;
     from.current =
-      e.pointerType === 'mouse' || viewer || onPips ? null : e.clientX;
+      e.pointerType === 'mouse' || viewer || onOwn ? null : e.clientX;
   };
   // A swipe does what the buttons do: right is Yes, left is No; a decided card has nothing to swipe
   const up = (e: PointerEvent<HTMLElement>) => {
@@ -855,34 +991,47 @@ const Stage = ({
       <h2 className="text-lg font-semibold">{card.title}</h2>
       {card.kind === 'ui' ? (
         <>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            spacing={0}
-            aria-label="Show"
-            className="xl:hidden"
-            value={side}
-            onValueChange={(v) => {
-              if (v === 'before' || v === 'after') onSide(v);
-            }}
-          >
-            <ToggleGroupItem value="before">Before</ToggleGroupItem>
-            <ToggleGroupItem value="after">After</ToggleGroupItem>
-          </ToggleGroup>
-          <div className="grid gap-4 xl:grid-cols-2">
-            <Shot
+          {card.before && card.after ? (
+            <Split
               card={card}
-              side="before"
-              shown={side === 'before'}
+              before={card.before}
+              after={card.after}
+              pos={split}
+              onSplit={onSplit}
               onEnlarge={enlarge}
             />
-            <Shot
-              card={card}
-              side="after"
-              shown={side === 'after'}
-              onEnlarge={enlarge}
-            />
-          </div>
+          ) : (
+            <>
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                spacing={0}
+                aria-label="Show"
+                className="xl:hidden"
+                value={side}
+                onValueChange={(v) => {
+                  if (v === 'before' || v === 'after') onSide(v);
+                }}
+              >
+                <ToggleGroupItem value="before">Before</ToggleGroupItem>
+                <ToggleGroupItem value="after">After</ToggleGroupItem>
+              </ToggleGroup>
+              <div className="grid gap-4 xl:grid-cols-2">
+                <Shot
+                  card={card}
+                  side="before"
+                  shown={side === 'before'}
+                  onEnlarge={enlarge}
+                />
+                <Shot
+                  card={card}
+                  side="after"
+                  shown={side === 'after'}
+                  onEnlarge={enlarge}
+                />
+              </div>
+            </>
+          )}
           {viewer ? (
             <Viewer
               card={card}
@@ -926,15 +1075,16 @@ const onOtherControl = (target: EventTarget | null): boolean =>
   (target.closest('[data-stage]') === null ||
     target.closest('[data-reel-pips]') !== null);
 
-/** At 1280 and up both sides show, so space has nothing to turn */
+/** At 1280 and up both shots of a card with a failed render show, so space has nothing to turn */
 const bothSides = (): boolean =>
   window.matchMedia('(min-width: 1280px)').matches;
 
 /**
  * The Cinema page: today's reel as a filmstrip above the card on the stage, and the Overview panel
- * of every screening beside them from 1280 up; one card a screen below that. ← is No, → is Yes
- * (from the stage or the page, not from another control), space turns before and after, j and k
- * move through the reel
+ * of every screening beside them from 1280 up; one card a screen below that. A ui card shows before
+ * and after as one shot split by a line the viewer drags; ← and → on its handle move the line.
+ * Elsewhere ← is No, → is Yes (from the stage or the page, not from another control), space jumps
+ * the line to all before or all after, j and k move through the reel
  */
 export const SuggestionReel = ({
   reel,
@@ -961,6 +1111,8 @@ export const SuggestionReel = ({
   const choose = (next: Side) => {
     if (card) setChosen({ ticket: card.ticket, side: next });
   };
+  // The split line belongs to its card too: each card opens at the middle
+  const split = useSplit(card?.ticket ?? null);
 
   // The viewer belongs to the card it was opened on, like the side
   const [opened, setOpened] = useState<{ ticket: string; side: Side } | null>(
@@ -1004,12 +1156,13 @@ export const SuggestionReel = ({
           break;
         case ' ':
           // A focused button keeps its own space
-          if (
-            e.target instanceof HTMLButtonElement ||
-            card.kind !== 'ui' ||
-            bothSides()
-          )
+          if (e.target instanceof HTMLButtonElement || card.kind !== 'ui')
             return;
+          if (card.before && card.after) {
+            split.jump();
+            break;
+          }
+          if (bothSides()) return;
           setChosen({
             ticket: card.ticket,
             side: side === 'after' ? 'before' : 'after'
@@ -1028,7 +1181,7 @@ export const SuggestionReel = ({
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [reel, card, side, viewer, canCommand, onSelect, onPress]);
+  }, [reel, card, side, split, viewer, canCommand, onSelect, onPress]);
 
   if (!reel) return <Loading />;
   if (!card)
@@ -1070,10 +1223,12 @@ export const SuggestionReel = ({
           card={card}
           cards={reelOrder(reel)}
           side={side}
+          split={split.pos}
           viewer={viewer}
           canCommand={canCommand}
           now={now}
           onSide={choose}
+          onSplit={split.set}
           onViewer={view}
           onSelect={onSelect}
           onPress={onPress}

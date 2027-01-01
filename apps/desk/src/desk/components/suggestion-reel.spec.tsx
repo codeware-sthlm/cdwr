@@ -514,18 +514,91 @@ describe('SuggestionReel', () => {
     expect(strip.querySelector('[data-ticket="COD-51"]')).not.toBeNull();
   });
 
-  it('turns before and after with space and the toggle', () => {
-    mount();
-    const hidden = () =>
-      screen
-        .getByAltText('COD-50 after')
-        .closest('figure')
-        ?.classList.contains('max-xl:hidden');
-    expect(hidden()).toBe(false);
-    fireEvent.keyDown(document.body, { key: ' ' });
-    expect(hidden()).toBe(true);
-    fireEvent.click(screen.getByRole('radio', { name: 'After' }));
-    expect(hidden()).toBe(false);
+  describe('split', () => {
+    const handle = () =>
+      screen.getByRole('slider', { name: 'Split between before and after' });
+    const at = () => handle().getAttribute('aria-valuenow');
+
+    it('opens at the middle, the after shot clipped over the before shot', () => {
+      mount();
+      expect(at()).toBe('50');
+      expect(handle().getAttribute('aria-valuetext')).toBe('50 % before');
+      expect(handle().style.left).toBe('50%');
+      expect(screen.getByAltText('COD-50 after').style.clipPath).toBe(
+        'inset(0 0 0 50%)'
+      );
+      expect(screen.getByAltText('COD-50 before')).toBeTruthy();
+      expect(screen.queryByRole('radio', { name: 'After' })).toBeNull();
+    });
+
+    it('moves with the keys on its handle, which decide nothing there', () => {
+      const on = mount();
+      expect(fireEvent.keyDown(handle(), { key: 'ArrowLeft' })).toBe(false);
+      expect(at()).toBe('45');
+      fireEvent.keyDown(handle(), { key: 'ArrowRight', shiftKey: true });
+      expect(at()).toBe('65');
+      fireEvent.keyDown(handle(), { key: 'Home' });
+      expect(at()).toBe('0');
+      fireEvent.keyDown(handle(), { key: 'End' });
+      expect(at()).toBe('100');
+      expect(on.onPress).not.toHaveBeenCalled();
+      // The page's ← still says No
+      fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+      expect(on.onPress).toHaveBeenCalledTimes(1);
+      expect(at()).toBe('100');
+    });
+
+    it('jumps with space to all before, then all after, and leaves a caption its own', () => {
+      mount();
+      fireEvent.keyDown(document.body, { key: ' ' });
+      expect(at()).toBe('100');
+      fireEvent.keyDown(handle(), { key: ' ' });
+      expect(at()).toBe('0');
+      const caption = screen.getByRole('button', {
+        name: 'Enlarge COD-50 before'
+      });
+      expect(fireEvent.keyDown(caption, { key: ' ' })).toBe(true);
+      expect(at()).toBe('0');
+    });
+
+    it('opens each card at the middle', () => {
+      const reel: Reel = {
+        today: [card('COD-50'), card('COD-53')],
+        earlier: []
+      };
+      const props = {
+        reel,
+        now: NOW,
+        nextLine: null,
+        canCommand: false,
+        onSelect: vi.fn(),
+        onPress: vi.fn()
+      };
+      const { rerender } = render(
+        <SuggestionReel {...props} ticket="COD-50" />
+      );
+      fireEvent.keyDown(handle(), { key: 'Home' });
+      rerender(<SuggestionReel {...props} ticket="COD-53" />);
+      expect(at()).toBe('50');
+    });
+
+    it('keeps two shots and the toggle for a card whose render failed', () => {
+      mount('COD-50', {
+        today: [card('COD-50', { before: null })],
+        earlier: []
+      });
+      expect(screen.queryByRole('slider')).toBeNull();
+      const hidden = () =>
+        screen
+          .getByAltText('COD-50 after')
+          .closest('figure')
+          ?.classList.contains('max-xl:hidden');
+      expect(hidden()).toBe(false);
+      fireEvent.keyDown(document.body, { key: ' ' });
+      expect(hidden()).toBe(true);
+      fireEvent.click(screen.getByRole('radio', { name: 'After' }));
+      expect(hidden()).toBe(false);
+    });
   });
 
   it('leaves a key in a field alone', () => {
@@ -699,8 +772,11 @@ describe('SuggestionReel', () => {
       expect(on.onPress).toHaveBeenCalledTimes(2);
     });
 
-    it('takes no press on the pips for a swipe, but still one that starts on the shot', () => {
-      const on = mount();
+    it('takes no press on the pips for a swipe, but still one that starts on a single shot', () => {
+      const on = mount('COD-50', {
+        today: [card('COD-50', { before: null }), card('COD-53')],
+        earlier: []
+      });
       const stage = document.querySelector('[data-stage]') as HTMLElement;
       const next = screen.getByRole('button', { name: 'Next card' });
       fireEvent.pointerDown(next, { clientX: 10, pointerType: 'touch' });
@@ -709,6 +785,51 @@ describe('SuggestionReel', () => {
       const shot = screen.getByAltText('COD-50 after');
       fireEvent.pointerDown(shot, { clientX: 10, pointerType: 'touch' });
       fireEvent.pointerUp(shot, { clientX: 200, pointerType: 'touch' });
+      expect(on.onPress).toHaveBeenCalledTimes(1);
+    });
+
+    it('moves the split with a drag, which is never a swipe, while a swipe elsewhere still is', () => {
+      const on = mount();
+      const split = document.querySelector('[data-reel-split]') as HTMLElement;
+      split.getBoundingClientRect = () => ({ left: 0, width: 200 }) as DOMRect;
+      const handle = screen.getByRole('slider');
+      const at = () => handle.getAttribute('aria-valuenow');
+      fireEvent.pointerDown(split, { clientX: 20, pointerType: 'touch' });
+      expect(at()).toBe('10');
+      fireEvent.pointerMove(split, {
+        clientX: 150,
+        buttons: 1,
+        pointerType: 'touch'
+      });
+      fireEvent.pointerUp(split, { clientX: 150, pointerType: 'touch' });
+      expect(at()).toBe('75');
+      // A move after the release no longer drags
+      fireEvent.pointerMove(split, {
+        clientX: 40,
+        buttons: 1,
+        pointerType: 'touch'
+      });
+      expect(at()).toBe('75');
+      // A press on the handle grabs it without a jump, and a hover with no button ends the drag
+      fireEvent.pointerDown(handle, { clientX: 160, pointerType: 'mouse' });
+      expect(at()).toBe('75');
+      fireEvent.pointerMove(split, {
+        clientX: 100,
+        buttons: 1,
+        pointerType: 'mouse'
+      });
+      expect(at()).toBe('50');
+      fireEvent.pointerMove(split, { clientX: 40, pointerType: 'mouse' });
+      fireEvent.pointerMove(split, {
+        clientX: 20,
+        buttons: 1,
+        pointerType: 'mouse'
+      });
+      expect(at()).toBe('50');
+      expect(on.onPress).not.toHaveBeenCalled();
+      const title = screen.getByRole('heading', { name: 'Title of COD-50' });
+      fireEvent.pointerDown(title, { clientX: 10, pointerType: 'touch' });
+      fireEvent.pointerUp(title, { clientX: 200, pointerType: 'touch' });
       expect(on.onPress).toHaveBeenCalledTimes(1);
     });
   });
