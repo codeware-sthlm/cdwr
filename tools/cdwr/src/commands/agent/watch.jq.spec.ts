@@ -8869,6 +8869,72 @@ describe('launch', () => {
   });
 });
 
+describe('loop_keys', () => {
+  const item = (ticket: string, over: Record<string, unknown> = {}) => ({
+    ticket,
+    reason: 'answered',
+    detail: null,
+    stamp: '2026-10-01T00:00:00Z',
+    ...over
+  });
+  const keys = (
+    runnable: unknown[],
+    sid = 'sess-2',
+    names: string[] = [],
+    prev: unknown = {}
+  ) =>
+    run(
+      `loop_keys(${JSON.stringify(prev)}; ${JSON.stringify(sid)}; ${JSON.stringify(names)})`,
+      { runnable }
+    ) as string[];
+
+  it('lists the keys in the pick order, a Renovate PR with its dash', () => {
+    expect(
+      keys([
+        item('COD-2'),
+        item('PR 754', { reason: 'renovate' }),
+        item('COD-1')
+      ])
+    ).toEqual(['COD-2 answered', 'PR-754 renovate', 'COD-1 answered']);
+  });
+
+  it('drops an item another session claimed fresh', () => {
+    expect(
+      keys([item('COD-1', { heldBy: 'mac-sess' }), item('COD-2')])
+    ).toEqual(['COD-2 answered']);
+  });
+
+  it('keeps an item whose claim id prefixes the session id', () => {
+    expect(keys([item('COD-1', { heldBy: 'sess' })], 'sess-2')).toEqual([
+      'COD-1 answered'
+    ]);
+  });
+
+  it('drops a ticket another session names', () => {
+    expect(keys([item('COD-1'), item('COD-2')], 'sess-2', ['COD-1'])).toEqual([
+      'COD-2 answered'
+    ]);
+  });
+
+  it('drops a key the scheduler launch waits on', () => {
+    const prev = { waits: { 'COD-1 answered': '2026-10-01T00:00:00Z' } };
+    expect(keys([item('COD-1'), item('COD-2')], 'sess-2', [], prev)).toEqual([
+      'COD-2 answered'
+    ]);
+  });
+
+  it('keeps a waiting key whose ticket changed since', () => {
+    const prev = { waits: { 'COD-1 answered': '2026-09-01T00:00:00Z' } };
+    expect(keys([item('COD-1')], 'sess-2', [], prev)).toEqual([
+      'COD-1 answered'
+    ]);
+  });
+
+  it('is empty with nothing runnable', () => {
+    expect(keys([])).toEqual([]);
+  });
+});
+
 describe('renovate_step', () => {
   type Pr = Record<string, unknown>;
   const AT = '2026-10-11T12:00:00Z';
