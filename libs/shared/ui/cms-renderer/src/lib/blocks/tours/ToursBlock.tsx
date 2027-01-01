@@ -34,6 +34,45 @@ type Props = ToursBlockProps & {
   tours: Array<Tour>;
 };
 
+/** At or below this many seats left, the card says how many */
+const FEW_SEATS_LEFT = 5;
+
+type CardBadge = {
+  label: string;
+  variant: 'secondary' | 'outline';
+};
+
+/**
+ * A tour that will only queue you is worth knowing before clicking in and
+ * filling out a form — and a queue is not the same as sold out. Short of
+ * either, a tour with few seats left says so, as a hint rather than a state.
+ */
+const cardBadge = (tour: Tour, locale: string): CardBadge | null => {
+  if (tour.signupsFull) {
+    return { label: t(locale, 'tours.badgeFull'), variant: 'secondary' };
+  }
+  if (tour.signupsQueueOnly) {
+    return { label: t(locale, 'tours.badgeQueue'), variant: 'secondary' };
+  }
+  const seatsLeft = tour.seatsLeft;
+  // Seats on a tour closed to signups can't be taken, so they aren't offered
+  if (
+    !tour.signupsClosed &&
+    typeof seatsLeft === 'number' &&
+    seatsLeft >= 1 &&
+    seatsLeft <= FEW_SEATS_LEFT
+  ) {
+    return {
+      label:
+        seatsLeft === 1
+          ? t(locale, 'tourSignup.seatsLeftOne')
+          : t(locale, 'tourSignup.seatsLeft', { count: String(seatsLeft) }),
+      variant: 'outline'
+    };
+  }
+  return null;
+};
+
 /**
  * Renders a listing of tours as cards.
  *
@@ -63,13 +102,7 @@ export function ToursBlock({ title, description, tours }: Props) {
       <div className="mt-12 grid grid-cols-1 gap-6 sm:mt-16 sm:grid-cols-2 lg:grid-cols-3">
         {tours.map((tour) => {
           const heroImage = resolveTourHero(tour.heroImage);
-          // A tour that will only queue you is worth knowing before clicking
-          // in and filling out a form — and a queue is not the same as sold out
-          const badge = tour.signupsFull
-            ? t(locale, 'tours.badgeFull')
-            : tour.signupsQueueOnly
-              ? t(locale, 'tours.badgeQueue')
-              : null;
+          const badge = cardBadge(tour, locale);
 
           return (
             <Card
@@ -95,8 +128,8 @@ export function ToursBlock({ title, description, tours }: Props) {
                     {tour.destination}
                   </p>
                   {badge && (
-                    <Badge variant="secondary" className="shrink-0">
-                      {badge}
+                    <Badge variant={badge.variant} className="shrink-0">
+                      {badge.label}
                     </Badge>
                   )}
                 </div>
