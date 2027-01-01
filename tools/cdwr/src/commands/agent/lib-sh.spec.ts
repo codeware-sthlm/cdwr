@@ -1536,7 +1536,7 @@ describe('usage_hold', () => {
 
   it('holds background and lets work go without windows', () => {
     expect(hold('devlog')).toBe(
-      'background held: plan windows missing\nnew=true st=0\n'
+      "background held: the plan windows couldn't be read\nnew=true st=0\n"
     );
     expect(hold('plan')).toBe('new=false st=1\n');
   });

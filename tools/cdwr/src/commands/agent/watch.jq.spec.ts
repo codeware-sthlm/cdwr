@@ -15907,29 +15907,72 @@ describe('plan_hold', () => {
     });
   });
 
-  it('holds background only on stale or missing windows', () => {
+  it('goes by the fresh window when the other is stale or missing', () => {
     const stale = both(
       win('five_hour', 20, 40, { ago: 42 }),
       win('seven_day', 10, 20)
     );
-    expect(hold(stale, 'refine').reason).toBe(
-      'background held: plan windows 42 min old'
-    );
+    expect(hold(stale, 'refine').held).toBe(false);
     expect(hold(stale, 'implement').held).toBe(false);
+    const missing = both(null, win('seven_day', 27, 31));
+    expect(hold(missing, 'suggest')).toEqual({
+      held: false,
+      group: 'background',
+      reason: null
+    });
+    expect(hold(both(null, win('seven_day', 50, 85)), 'triage').reason).toBe(
+      'background held: 7-day projected 85%'
+    );
+  });
+
+  it("holds at a stale window's last share", () => {
     const staleHigh = both(
-      win('five_hour', 60, 99, { ago: 31 }),
+      win('five_hour', 60, 99, { ago: 42 }),
       win('seven_day', 10, 20)
     );
-    expect(hold(staleHigh, 'implement').held).toBe(false);
-    expect(hold(staleHigh, 'suggest').reason).toBe(
-      'background held: plan windows 31 min old'
+    expect(hold(staleHigh, 'refine').reason).toBe(
+      'background held: 5-hour projected 99%'
     );
-    for (const missing of [null, {}, { error: 'no rows' }, 'garbage']) {
-      expect(hold(missing, 'draft').reason).toBe(
-        'background held: plan windows missing'
+    expect(hold(staleHigh, 'implement').reason).toBe(
+      'work held: 5-hour projected 99%'
+    );
+  });
+
+  it('holds background only when no window is fresh, saying why', () => {
+    const stale = both(
+      win('five_hour', 20, 40, { ago: 41.5 }),
+      win('seven_day', 10, 20, { ago: 30.4 })
+    );
+    expect(hold(stale, 'refine').reason).toBe(
+      'background held: the 5-hour and 7-day samples are 42 and 31 minutes old'
+    );
+    expect(hold(stale, 'implement').held).toBe(false);
+    expect(
+      hold(both(null, win('seven_day', 10, 20, { ago: 40 })), 'suggest').reason
+    ).toBe(
+      "background held: the plan hasn't reported its 5-hour window and the 7-day sample is 40 minutes old"
+    );
+    expect(hold({}, 'draft').reason).toBe(
+      "background held: the plan hasn't reported its 5-hour or 7-day window"
+    );
+    for (const unread of [
+      null,
+      'garbage',
+      { five_hour: null, seven_day: null, error: 'plan_usage unreadable' }
+    ]) {
+      expect(hold(unread, 'draft').reason).toBe(
+        "background held: the plan windows couldn't be read"
       );
-      expect(hold(missing, 'chat').held).toBe(false);
+      expect(hold(unread, 'chat').held).toBe(false);
     }
+  });
+
+  it('holds everything on a used-up window even when it is stale', () => {
+    const w = both(
+      win('five_hour', 100, 130, { ago: 45 }),
+      win('seven_day', 10, 20)
+    );
+    expect(hold(w, 'implement').reason).toBe('held: 5-hour used 100%');
   });
 
   it('still holds work on the fresh window when the other is missing', () => {
