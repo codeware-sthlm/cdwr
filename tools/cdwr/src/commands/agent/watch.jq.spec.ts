@@ -8892,10 +8892,20 @@ describe('loop_keys', () => {
     expect(
       keys([
         item('COD-2'),
-        item('PR 754', { reason: 'renovate' }),
+        item('PR 754', { reason: 'renovate', detail: 'failing' }),
         item('COD-1')
       ])
     ).toEqual(['COD-2 answered', 'PR-754 renovate', 'COD-1 answered']);
+  });
+
+  // launch() leaves the same conflict to an attended session
+  it('drops a Renovate conflict, attended work', () => {
+    expect(
+      keys([
+        item('PR 754', { reason: 'renovate', detail: 'conflicting' }),
+        item('COD-1')
+      ])
+    ).toEqual(['COD-1 answered']);
   });
 
   it('drops an item another session claimed fresh', () => {
@@ -8932,6 +8942,77 @@ describe('loop_keys', () => {
 
   it('is empty with nothing runnable', () => {
     expect(keys([])).toEqual([]);
+  });
+});
+
+describe('loop_items', () => {
+  const item = (ticket: string, over: Record<string, unknown> = {}) => ({
+    ticket,
+    reason: 'answered',
+    detail: null,
+    stamp: '2026-10-01T00:00:00Z',
+    ...over
+  });
+  const items = (
+    runnable: unknown[],
+    taken: Record<string, unknown> = {},
+    names: string[] = []
+  ) =>
+    run(
+      `loop_items({}; "sess-2"; ${JSON.stringify(names)}; ${JSON.stringify(taken)})`,
+      { runnable }
+    ) as Array<Record<string, unknown>>;
+
+  it('gives the items whole, stamp included', () => {
+    expect(items([item('COD-1')])).toEqual([item('COD-1')]);
+  });
+
+  it('skips a key taken with the same stamp', () => {
+    const taken = { 'COD-1 answered': '2026-10-01T00:00:00Z' };
+    expect(
+      items([item('COD-1'), item('COD-2')], taken).map((i) => i['ticket'])
+    ).toEqual(['COD-2']);
+  });
+
+  it('offers a taken key again once its stamp changed', () => {
+    const taken = { 'COD-1 answered': '2026-09-01T00:00:00Z' };
+    expect(items([item('COD-1')], taken).map((i) => i['ticket'])).toEqual([
+      'COD-1'
+    ]);
+  });
+
+  it('skips a taken key with no stamp while the item has none', () => {
+    const taken = { 'COD-1 answered': null };
+    expect(items([item('COD-1', { stamp: null })], taken)).toEqual([]);
+  });
+
+  it('matches a taken key by its launch key, not the ticket alone', () => {
+    const taken = { 'COD-1 approved': '2026-10-01T00:00:00Z' };
+    expect(items([item('COD-1')], taken)).toHaveLength(1);
+    expect(
+      items([item('PR 754', { reason: 'renovate' })], {
+        'PR-754 renovate': '2026-10-01T00:00:00Z'
+      })
+    ).toEqual([]);
+  });
+
+  it('still drops what the other filters drop', () => {
+    expect(
+      items([item('COD-1', { heldBy: 'mac-sess' }), item('COD-2')], {}, [
+        'COD-2'
+      ])
+    ).toEqual([]);
+  });
+
+  it('agrees with loop_keys over an empty taken', () => {
+    const runnable = [
+      item('COD-2'),
+      item('PR 754', { reason: 'renovate', detail: 'failing' })
+    ];
+    expect(items(runnable).map((i) => i['ticket'])).toEqual([
+      'COD-2',
+      'PR 754'
+    ]);
   });
 });
 

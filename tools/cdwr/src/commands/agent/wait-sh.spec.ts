@@ -269,6 +269,204 @@ cat "${dir}/${name}-answer-$n.json"
       const result = run([response()], ['--loop', '--now']);
       expect(result.status).toBe(2);
     });
+
+    it('rejects --idle-min without --loop', () => {
+      const result = run([response()], ['--idle-min', '5']);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('need --loop');
+    });
+
+    it('rejects an --idle-min that is not whole minutes', () => {
+      const result = run([response()], ['--loop', '--idle-min', '1.5']);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain('--idle-min is whole minutes');
+    });
+
+    describe('in a queue home', { timeout: 20_000 }, () => {
+      const queue = () => join(dir, 'queue');
+      const lock = () => join(queue(), 'implement.lock');
+      const loop = (
+        answers: string[],
+        args: string[] = [],
+        env: Record<string, string> = {}
+      ) =>
+        spawnSync(
+          'zsh',
+          [SCRIPT, '--loop', '--interval', '1', '--max', '2', ...args],
+          {
+            env: {
+              ...hostEnv,
+              HOME: dir,
+              AGENT_QUEUE_SESSIONS: join(dir, 'sessions'),
+              AGENT_QUEUE_HOME: queue(),
+              AGENT_QUEUE_LINEAR_CMD: fake('linear', answers),
+              AGENT_QUEUE_LISTEN_CMD: stub('no-listener', 'exit 0'),
+              ...env
+            },
+            encoding: 'utf8',
+            timeout: 30_000
+          }
+        );
+      const implement = { AGENT_QUEUE_SESSION_KIND: 'implement' };
+
+      beforeEach(() => {
+        mkdirSync(queue());
+      });
+
+      describe('the usage hold', () => {
+        const windows = (used: number) => {
+          const now = Date.now();
+          writeFileSync(
+            join(queue(), 'plan-windows.json'),
+            JSON.stringify({
+              seven_day: {
+                kind: 'seven_day',
+                reset: false,
+                resetsAt: new Date(now + 24 * 36e5).toISOString(),
+                start: new Date(now - 36e5).toISOString(),
+                used,
+                sampledAt: new Date(now - 6e4).toISOString(),
+                projected: used
+              }
+            })
+          );
+        };
+
+        it('prints hold and the reason instead of taking a key', () => {
+          windows(100);
+          const result = loop([response(answered('COD-702'))]);
+          expect(result.status).toBe(0);
+          expect(result.stdout).toBe('hold: held: 7-day used 100%\n');
+        });
+
+        it('takes the key while the windows leave room', () => {
+          windows(10);
+          expect(loop([response(answered('COD-702'))]).stdout).toBe(
+            'take: COD-702 answered\n'
+          );
+        });
+
+        it('asks before the first pick, so Linear is not read while held', () => {
+          windows(100);
+          loop([response(answered('COD-702'))]);
+          expect(readFileSync(join(dir, 'linear-counter'), 'utf8').trim()).toBe(
+            '0'
+          );
+        });
+      });
+
+      describe('the idle period', () => {
+        const old = () => String(epoch() - 120);
+
+        it('takes --idle-min over the default', () => {
+          const result = loop(
+            [response()],
+            ['--idle-since', old(), '--idle-min', '1']
+          );
+          expect(result.stdout).toBe('idle\n');
+        });
+
+        it('takes --idle-min over AGENT_QUEUE_LOOP_IDLE_MIN', () => {
+          const since = old();
+          const result = loop(
+            [response()],
+            ['--idle-since', since, '--idle-min', '60'],
+            { AGENT_QUEUE_LOOP_IDLE_MIN: '1' }
+          );
+          expect(result.stdout).toBe(`wait: idle since ${since}\n`);
+        });
+
+        it('reads AGENT_QUEUE_LOOP_IDLE_MIN without the flag', () => {
+          const result = loop([response()], ['--idle-since', old()], {
+            AGENT_QUEUE_LOOP_IDLE_MIN: '1'
+          });
+          expect(result.stdout).toBe('idle\n');
+        });
+
+        it('keeps the default of 20 minutes without either', () => {
+          const since = old();
+          expect(loop([response()], ['--idle-since', since]).stdout).toBe(
+            `wait: idle since ${since}\n`
+          );
+        });
+      });
+
+      describe('the keys taken', () => {
+        const taken = () => join(lock(), 'taken');
+        const updated = (id: string, updatedAt: string) => ({
+          ...answered(id),
+          updatedAt
+        });
+
+        beforeEach(() => {
+          mkdirSync(lock());
+        });
+
+        it('are remembered with the ticket stamp, and the key and a dropped PR cache written in the lock', () => {
+          writeFileSync(join(lock(), 'key'), 'COD-1 answered');
+          writeFileSync(join(lock(), 'pr'), '12');
+          const result = loop([response(answered('COD-702'))], [], implement);
+          expect(result.stdout).toBe('take: COD-702 answered\n');
+          expect(JSON.parse(readFileSync(taken(), 'utf8'))).toEqual({
+            'COD-702 answered': '2026-10-01T00:00:00Z'
+          });
+          expect(readFileSync(join(lock(), 'key'), 'utf8').trim()).toBe(
+            'COD-702 answered'
+          );
+          expect(existsSync(join(lock(), 'pr'))).toBe(false);
+        });
+
+        it('are not offered again while the stamp is the same', () => {
+          const answers = [response(answered('COD-702'))];
+          expect(loop(answers, [], implement).stdout).toBe(
+            'take: COD-702 answered\n'
+          );
+          expect(loop(answers, [], implement).stdout).toMatch(
+            /^wait: idle since \d+\n$/
+          );
+        });
+
+        it('are offered again when the ticket changed', () => {
+          loop([response(answered('COD-702'))], [], implement);
+          const result = loop(
+            [response(updated('COD-702', '2026-10-05T00:00:00Z'))],
+            [],
+            implement
+          );
+          expect(result.stdout).toBe('take: COD-702 answered\n');
+          expect(JSON.parse(readFileSync(taken(), 'utf8'))).toEqual({
+            'COD-702 answered': '2026-10-05T00:00:00Z'
+          });
+        });
+
+        it('keeps the earlier keys when it takes another', () => {
+          loop([response(answered('COD-702'))], [], implement);
+          const result = loop(
+            [response(answered('COD-702'), answered('COD-703'))],
+            [],
+            implement
+          );
+          expect(result.stdout).toBe('take: COD-703 answered\n');
+          expect(
+            Object.keys(JSON.parse(readFileSync(taken(), 'utf8')))
+          ).toEqual(['COD-702 answered', 'COD-703 answered']);
+        });
+
+        it('write nothing without the implement session kind', () => {
+          const result = loop([response(answered('COD-702'))]);
+          expect(result.stdout).toBe('take: COD-702 answered\n');
+          expect(existsSync(taken())).toBe(false);
+          expect(existsSync(join(lock(), 'key'))).toBe(false);
+        });
+
+        it('write nothing without the lock dir', () => {
+          rmSync(lock(), { recursive: true });
+          const result = loop([response(answered('COD-702'))], [], implement);
+          expect(result.stdout).toBe('take: COD-702 answered\n');
+          expect(existsSync(lock())).toBe(false);
+        });
+      });
+    });
   });
 
   describe('the listener', { timeout: 20_000 }, () => {

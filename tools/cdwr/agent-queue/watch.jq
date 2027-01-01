@@ -1956,12 +1956,17 @@ def launch_waits($prev):
 # Input: the attended pick (from a session read like --runnable's). Not a fresh claim of another
 # session ($sid starts with its id), not a ticket another live session's file names ($names), and not
 # a key the scheduler's launch waits on ($prev, launch.json): the scheduler would skip it too.
-def loop_keys($prev; $sid; $names):
+# $taken: { key: stamp } of the keys this session already took; one whose ticket has not changed since
+# (the same stamp) is not offered again. loop_items gives the items, loop_keys their keys.
+def loop_items($prev; $sid; $names; $taken):
   [ (.runnable // [])[]
     | select((.heldBy // null) as $h | $h == null or ($sid | startswith($h)))
     | select(.ticket | IN($names[]) | not)
     | select(launch_waits($prev) | not)
-    | launch_key ];
+    # A conflict on a modified Renovate branch is attended work, as launch() leaves it
+    | select(.reason != "renovate" or .detail == "failing")
+    | select(launch_key as $k | ($taken | has($k)) and $taken[$k] == (.stamp // null) | not) ];
+def loop_keys($prev; $sid; $names): loop_items($prev; $sid; $names; {}) | map(launch_key);
 
 # The tickets parked on a wait that is still pending, whose claim this session ($sid starts with its
 # id) made. Input: the issue nodes, as queue_view reads them.
