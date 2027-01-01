@@ -296,7 +296,7 @@ export function OnboardingTourHost() {
         {/* One size for every step, so the dialog doesn't jump; the body scrolls when it must.
          * In pixels: the admin's root font size is 13px, so rem sizes come out small */}
         <DialogContent
-          className="codeware-admin twp flex h-[min(720px,calc(100dvh-32px))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[640px]"
+          className="codeware-admin twp flex h-[min(720px,calc(100dvh-32px))] flex-col gap-0 overflow-hidden p-0 sm:max-w-160"
           closeLabel={t('general:close')}
           onKeyDown={onKeyDown}
           onCloseAutoFocus={(event) => {

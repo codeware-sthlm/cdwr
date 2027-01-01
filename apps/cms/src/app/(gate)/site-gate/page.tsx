@@ -68,7 +68,7 @@ export default async function SiteGatePage({ searchParams }: Props) {
           // The largest thing on the page, so it is the LCP element whether or
           // not it is decorative — lazy loading it only delays the paint
           priority
-          className="max-w-none mask-[radial-gradient(ellipse_at_center,black_30%,transparent_75%)] opacity-[0.06] dark:invert"
+          className="max-w-none mask-[radial-gradient(ellipse_at_center,black_30%,transparent_75%)] opacity-6 dark:invert"
         />
       </div>
 

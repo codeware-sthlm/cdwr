@@ -178,7 +178,7 @@ export function HomeTab({
       </div>
 
       {/* Activity + Drafts row */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1.55fr_1fr]">
+      <div className="lg:grid-cols-home-split grid grid-cols-1 items-start gap-4">
         {/* Recent activity */}
         <Card variant="bordered" className="gap-0 py-0">
           <CardHeader className="border-b border-border py-3 [.border-b]:pb-3">

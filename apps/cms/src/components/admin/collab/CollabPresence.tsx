@@ -95,9 +95,7 @@ const Presence: React.FC<{ collection: string; id: string }> = ({
                     className={view.idle ? 'opacity-50' : undefined}
                     style={{ boxShadow: `0 0 0 2px ${view.peer.color}` }}
                   >
-                    <AvatarFallback className="text-[10px]">
-                      {initials(view.peer.name)}
-                    </AvatarFallback>
+                    <AvatarFallback>{initials(view.peer.name)}</AvatarFallback>
                   </Avatar>
                 </button>
               );
