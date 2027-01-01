@@ -15,13 +15,16 @@
 #   wait.sh [--interval 60] [--fallback 600] [--max 6600]
 #   wait.sh --now        print the current pick once and exit, with no listener
 #   wait.sh --runnable   print what an implementing session may take, one launch key per line
-#   wait.sh --loop [--idle-since <epoch s>]   for a long-lived implement session: polls in the foreground (no
-#                        listener, --max 540 unless given) and prints one line: `take: <key>` (a --runnable key this
-#                        session may take: not another session's fresh claim or named ticket, not a key the scheduler's
-#                        launch waits on), `idle` (nothing to take, no parked ticket of its own, and AGENT_QUEUE_LOOP_IDLE_MIN
-#                        minutes, 20 by default, since --idle-since), or `wait: idle since <epoch>` to pass back
-#                        as --idle-since (it resets on each check while a ticket of this session is parked); exits 1 when
-#                        Linear never answered. Mutually exclusive with --now and --runnable
+#   wait.sh --loop [--idle-since <epoch s>] [--idle-min <min>]   for a long-lived implement session: polls in the
+#                        foreground (no listener, --max 480 unless given) and prints one line: `take: <key>` (a --runnable
+#                        key this session may take: not another session's fresh claim or named ticket, not a key the
+#                        scheduler's launch waits on, not one this session took that has not changed since), `hold: <why>`
+#                        (the usage hold stops implement work, lib.sh usage_hold), `idle` (nothing to take, no parked
+#                        ticket of its own, and --idle-min minutes, else AGENT_QUEUE_LOOP_IDLE_MIN, else 20, since
+#                        --idle-since), or `wait: idle since <epoch>` to pass back as --idle-since (it resets on each
+#                        check while a ticket of this session is parked); exits 1 when Linear never answered. On a take
+#                        inside implement.lock it writes the key there, for the drift stop and a deploy. Mutually
+#                        exclusive with --now and --runnable
 # With AGENT_QUEUE_LINEAR_PROXY_PORT set and no Linear credentials (a container session), the
 # attended query is asked of the proxy's /attended route; no other query is possible then.
 # Where the scheduler runs elsewhere (a Mac without the launchd job), the watch state comes from
@@ -39,6 +42,7 @@ RUNNABLE=false
 LOOP=false
 MAX_GIVEN=false
 IDLE_SINCE=""
+IDLE_MIN=""
 while (( $# )); do
   case "$1" in
     --interval) INTERVAL="${2:?--interval needs seconds}"; shift 2 ;;
@@ -48,17 +52,19 @@ while (( $# )); do
     --runnable) RUNNABLE=true; shift ;;
     --loop) LOOP=true; shift ;;
     --idle-since) IDLE_SINCE="${2:?--idle-since needs an epoch}"; shift 2 ;;
-    *) print -ru2 -- "usage: wait.sh [--interval <s>] [--fallback <s>] [--max <s>] [--now | --runnable | --loop [--idle-since <epoch s>]]"; exit 2 ;;
+    --idle-min) IDLE_MIN="${2:?--idle-min needs minutes}"; shift 2 ;;
+    *) print -ru2 -- "usage: wait.sh [--interval <s>] [--fallback <s>] [--max <s>] [--now | --runnable | --loop [--idle-since <epoch s>] [--idle-min <min>]]"; exit 2 ;;
   esac
 done
 [[ "$INTERVAL" == <-> && "$FALLBACK" == <-> && "$MAX" == <-> ]] || { print -ru2 -- "wait.sh: seconds must be whole numbers"; exit 2; }
 [[ -z "$IDLE_SINCE" || "$IDLE_SINCE" == <-> ]] || { print -ru2 -- "wait.sh: --idle-since is an epoch in seconds"; exit 2; }
+[[ -z "$IDLE_MIN" || "$IDLE_MIN" == <-> ]] || { print -ru2 -- "wait.sh: --idle-min is whole minutes"; exit 2; }
 if $LOOP; then
   if $NOW || $RUNNABLE; then print -ru2 -- "wait.sh: --loop excludes --now and --runnable"; exit 2; fi
-  # The call sits inside one Bash call of at most 10 minutes
-  $MAX_GIVEN || MAX=540
-elif [[ -n "$IDLE_SINCE" ]]; then
-  print -ru2 -- "wait.sh: --idle-since needs --loop"; exit 2
+  # The call sits inside one Bash call of at most 10 minutes, with a nap and a pick after the last check
+  $MAX_GIVEN || MAX=480
+elif [[ -n "$IDLE_SINCE$IDLE_MIN" ]]; then
+  print -ru2 -- "wait.sh: --idle-since and --idle-min need --loop"; exit 2
 fi
 
 HERE="${0:A:h}"
@@ -303,21 +309,43 @@ if $LOOP; then
   # Polls in the foreground, listener-free, and answers with one line. The marker tells `cdwr agent
   # deploy` this session is only polling, as in the wait below
   write_waiting
-  trap 'remove_waiting' EXIT
+  trap 'remove_watcher; remove_waiting' EXIT
   trap 'exit 0' INT TERM HUP
-  idle_min="${AGENT_QUEUE_LOOP_IDLE_MIN:-20}"
+  idle_min="${IDLE_MIN:-${AGENT_QUEUE_LOOP_IDLE_MIN:-20}}"
   [[ "$idle_min" == <-> ]] || idle_min=20
   since="${IDLE_SINCE:-$(date +%s)}"
   answered=false
+  # The keys this session took, with the ticket's stamp then: one that comes back unchanged (a
+  # `not tried` writes nothing) is not taken again. Lives in the lock, so it ends with the session
+  lock="${AGENT_QUEUE_HOME:-$BASE}/implement.lock"
+  taken_file=""
+  [[ "${AGENT_QUEUE_SESSION_KIND:-}" == implement && -d "$lock" ]] && taken_file="$lock/taken"
+  # Between tickets no ticket is in hand: the drift stop and a deploy name none until the next take
+  [[ -n "$taken_file" ]] && rm -f "$lock/key" "$lock/pr"
   while true; do
+    # The plan's windows hold implement work: the session ends, and the scheduler launches again once it lifts
+    if why="$(usage_hold -q implement)"; then print -r -- "hold: $why"; exit 0; fi
     # An error counts as no answer; the next tick tries again
     if now="$(pick)"; then
       answered=true
       prev="$(jq -ce 'objects' "${AGENT_QUEUE_HOME:-$BASE}/launch.json" 2>/dev/null)" || prev=""
       [[ -n "$prev" ]] || prev='{}'
-      key="$(jq -r -L "$HERE" --argjson prev "$prev" --arg sid "$sid" --argjson names "$(others_tickets)" \
-        'include "watch"; include "guard"; loop_keys($prev; $sid; $names) | first // empty' <<<"$now")"
-      [[ -n "$key" ]] && { print -r -- "take: $key"; exit 0; }
+      taken="$(jq -ce 'objects' "$taken_file" 2>/dev/null)" || taken=""
+      [[ -n "$taken" ]] || taken='{}'
+      item="$(jq -c -L "$HERE" --argjson prev "$prev" --arg sid "$sid" --argjson names "$(others_tickets)" --argjson taken "$taken" \
+        'include "watch"; include "guard"; loop_items($prev; $sid; $names; $taken) | first // empty' <<<"$now")"
+      if [[ -n "$item" ]]; then
+        key="$(jq -r 'include "watch"; launch_key' -L "$HERE" <<<"$item")"
+        if [[ -n "$taken_file" ]]; then
+          jq -c --arg k "$key" --argjson s "$(jq -c '.stamp // null' <<<"$item")" '. + {($k): $s}' <<<"$taken" > "$taken_file.tmp.$$" &&
+            mv "$taken_file.tmp.$$" "$taken_file" || rm -f "$taken_file.tmp.$$"
+          # The ticket in hand, for the drift stop and a deploy: a new key, so no cached PR
+          print -r -- "$key" > "$lock/key.tmp.$$" && mv "$lock/key.tmp.$$" "$lock/key" || rm -f "$lock/key.tmp.$$"
+          rm -f "$lock/pr"
+        fi
+        print -r -- "take: $key"
+        exit 0
+      fi
       # While a ticket of this session is parked, the idle period counts from its last check
       (( $(jq '.parkedHere | length' <<<"$now") )) && since="$(date +%s)"
       (( $(date +%s) - since >= idle_min * 60 )) && { print -r -- "idle"; exit 0; }
