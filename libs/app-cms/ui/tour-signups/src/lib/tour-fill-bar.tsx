@@ -87,7 +87,11 @@ export function TourFillBar({
           </div>
           {showQueue && (
             <div
-              className="absolute top-0 left-full ml-1 h-full min-w-2 rounded-full border border-dashed border-muted-foreground"
+              className={cn(
+                // A dotted top border as thick as the track draws a row of round dots
+                'absolute top-0 left-full ml-1 min-w-2 border-dotted border-muted-foreground',
+                size === 'sm' ? 'border-t-6' : 'border-t-8'
+              )}
               // A share of the wrapper, so it scales with the track
               style={{ width: `${queueShare * 100}%` }}
               title={labels.waiting(waiting)}
