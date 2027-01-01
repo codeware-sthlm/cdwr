@@ -82,6 +82,7 @@ import {
   sampleMinutes,
   sessionEnded,
   silentAfter,
+  withParked,
   withWatch
 } from './live';
 import {
@@ -1553,7 +1554,10 @@ export const model = (
   const deskBehind = behind(vers.desk);
   const plan = planUsage(data.planUsage, now);
   const host = hostHealth(data.hostMetrics, now);
-  const sessions = hostSessions(data.sessions, now);
+  const sessions = withParked(
+    hostSessions(data.sessions, now),
+    v?.parked ?? []
+  );
   const nucSession = sessions.find((s) => s.host === host?.host);
   const nucFresh =
     (host !== null && host.ageMin <= host.silentMin) ||

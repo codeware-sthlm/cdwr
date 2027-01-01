@@ -613,6 +613,48 @@ describe('queue view sessions', () => {
     ]);
   });
 
+  describe('parked tickets', () => {
+    const session = {
+      id: 'a1b2c3d4e5f6',
+      host: 'agent-host',
+      kind: 'implement',
+      ticket: 'COD-5',
+      startedAt: '2026-12-07T09:30:00Z',
+      lastSeen: '2026-12-07T09:59:00Z',
+      state: 'working'
+    };
+    const park = (ticket: string, holder?: string | null) => ({
+      ticket,
+      wait: 'ci',
+      pr: 1,
+      ...(holder === undefined ? {} : { holder }),
+      since: '2026-12-07T09:40:00Z',
+      resolved: false,
+      outcome: null
+    });
+
+    it('appends the tickets its claims have parked', () => {
+      const parked = [park('COD-7', 'a1b2c3d4'), park('COD-9', 'a1b2c3d4')];
+      expect(formatSessions(view({ sessions: [session], parked }))).toEqual([
+        'agent-host implement COD-5 · working since 09:30Z · parked COD-7, COD-9'
+      ]);
+    });
+
+    it('leaves out a ticket another session holds or nobody does', () => {
+      const parked = [park('COD-7', 'ffffffff'), park('COD-9', null)];
+      expect(formatSessions(view({ sessions: [session], parked }))).toEqual([
+        'agent-host implement COD-5 · working since 09:30Z'
+      ]);
+    });
+
+    it('reads an older view without holder as none parked', () => {
+      const parked = [park('COD-7')];
+      expect(formatSessions(view({ sessions: [session], parked }))).toEqual([
+        'agent-host implement COD-5 · working since 09:30Z'
+      ]);
+    });
+  });
+
   it('prints nothing when an older view has no sessions', () => {
     expect(formatSessions(view({}))).toEqual([]);
   });

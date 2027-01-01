@@ -1097,6 +1097,7 @@ const queueViewSchema = z
         ticket: z.string(),
         wait: opt(z.string()),
         pr,
+        holder: z.string().nullish(),
         since: opt(z.string()),
         resolved: z.boolean().nullish(),
         outcome: z.string().nullish(),

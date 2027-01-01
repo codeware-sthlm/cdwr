@@ -20,7 +20,13 @@ import {
 } from './constants';
 import { dayTime, hhmm } from './format';
 import type { Connection } from './state';
-import type { DeployState, DeskDeploy, ViewIssue, WatchEntry } from './types';
+import type {
+  DeployState,
+  DeskDeploy,
+  QueueParked,
+  ViewIssue,
+  WatchEntry
+} from './types';
 
 // What the desk derives from the live tables: PR states, sessions per host, the pulse, problems and health.
 
@@ -169,6 +175,8 @@ export type LiveSession = {
   ranMin: number | null;
   /** Minutes since its last heartbeat */
   ageMin: number;
+  /** Tickets it has parked on a wait */
+  parked: string[];
 };
 
 export type HostSessions = {
@@ -199,7 +207,8 @@ export const hostSessions = (
       kind: r.kind,
       ticket: r.ticket,
       ranMin: Number.isNaN(ranMin) ? null : Math.max(0, ranMin),
-      ageMin
+      ageMin,
+      parked: []
     });
     h.ageMin = Math.min(h.ageMin, ageMin);
     hosts.set(r.host, h);
@@ -208,6 +217,21 @@ export const hostSessions = (
     h.sessions.sort((a, b) => a.ageMin - b.ageMin);
   return [...hosts.values()].sort((a, b) => a.ageMin - b.ageMin);
 };
+
+/** Each session with the tickets parked under its claim; a claim holds the first 8 characters of its session's id */
+export const withParked = (
+  hosts: readonly HostSessions[],
+  parked: readonly Pick<QueueParked, 'ticket' | 'holder'>[]
+): HostSessions[] =>
+  hosts.map((h) => ({
+    ...h,
+    sessions: h.sessions.map((s) => ({
+      ...s,
+      parked: parked
+        .filter((p) => p.holder && s.id.startsWith(p.holder))
+        .map((p) => p.ticket)
+    }))
+  }));
 
 export type HostEntry = { host: string; sessions: LiveSession[] };
 
