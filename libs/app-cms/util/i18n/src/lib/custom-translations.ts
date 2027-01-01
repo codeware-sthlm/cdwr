@@ -151,6 +151,7 @@ const customTranslationsSchema = z.object({
     propsUndeclared: z.string()
   }),
   dashboard: z.object({
+    activityAria: z.string(),
     badgeDraft: z.string(),
     badgeNew: z.string(),
     badgePublished: z.string(),
@@ -159,6 +160,8 @@ const customTranslationsSchema = z.object({
     buildSiteTitle: z.string(),
     contentLead: z.string(),
     continueEditing: z.string(),
+    editsThisWeek: z.string(),
+    editsThisWeekOne: z.string(),
     emptyActivitySub: z.string(),
     emptyActivityTitle: z.string(),
     emptyCta: z.string(),
@@ -172,6 +175,7 @@ const customTranslationsSchema = z.object({
     lead: z.string(),
     limitLabel: z.string(),
     newButton: z.string(),
+    noEditsThisWeek: z.string(),
     openToEdit: z.string(),
     pendingSiteMeanwhile: z.string(),
     pendingSiteMeanwhileLabel: z.string(),
@@ -1042,6 +1046,7 @@ export const customTranslations: Record<'en' | 'sv', CustomTranslations> = {
         'Kept but not shown, since the component no longer declares them: {{names}}'
     },
     dashboard: {
+      activityAria: 'Edits per day, last 14 days',
       badgeDraft: 'Draft',
       badgeNew: 'New',
       badgePublished: 'Published',
@@ -1052,6 +1057,8 @@ export const customTranslations: Record<'en' | 'sv', CustomTranslations> = {
       contentLead:
         'Everything on your site, grouped by what it does. Open a card to manage its content, or create something new right away.',
       continueEditing: 'Continue editing',
+      editsThisWeek: '{{count}} edits this week',
+      editsThisWeekOne: '1 edit this week',
       emptyActivitySub: 'Content you and your team edit will show up here.',
       emptyActivityTitle: 'No activity yet',
       emptyCta: 'Write a post',
@@ -1066,6 +1073,7 @@ export const customTranslations: Record<'en' | 'sv', CustomTranslations> = {
       lead: "Welcome back, {{name}}. Pick a task and we'll open the right place.",
       limitLabel: 'Number of items to show',
       newButton: 'New',
+      noEditsThisWeek: 'No edits this week',
       openToEdit: 'Open to edit',
       pendingSiteMeanwhile:
         'Go ahead and edit your pages and posts. Your work is saved.',
@@ -2069,6 +2077,7 @@ Supported locales: {{locales}}`,
         'Sparade men visas inte, eftersom komponenten inte längre deklarerar dem: {{names}}'
     },
     dashboard: {
+      activityAria: 'Ändringar per dag, senaste 14 dagarna',
       badgeDraft: 'Utkast',
       badgeNew: 'Ny',
       badgePublished: 'Publicerad',
@@ -2079,6 +2088,8 @@ Supported locales: {{locales}}`,
       contentLead:
         'Allt på din webbplats, grupperat efter funktion. Öppna ett kort för att hantera innehållet, eller skapa något nytt direkt.',
       continueEditing: 'Fortsätt redigera',
+      editsThisWeek: '{{count}} ändringar den här veckan',
+      editsThisWeekOne: '1 ändring den här veckan',
       emptyActivitySub: 'Innehåll som du och ditt team redigerar visas här.',
       emptyActivityTitle: 'Ingen aktivitet ännu',
       emptyCta: 'Skriv ett inlägg',
@@ -2093,6 +2104,7 @@ Supported locales: {{locales}}`,
       lead: 'Välkommen tillbaka, {{name}}. Välj en uppgift så öppnar vi rätt ställe.',
       limitLabel: 'Antal poster som visas',
       newButton: 'Ny',
+      noEditsThisWeek: 'Inga ändringar den här veckan',
       openToEdit: 'Öppna för att redigera',
       pendingSiteMeanwhile:
         'Fortsätt gärna redigera dina sidor och inlägg. Allt du gör sparas.',
