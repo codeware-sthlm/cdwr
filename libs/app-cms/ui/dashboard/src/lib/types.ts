@@ -29,6 +29,8 @@ export type RecentDoc = {
   createdAt: string;
   updatedAt: string;
   status?: string;
+  /** The live page, set only when the newest version is published. */
+  siteHref?: string;
 };
 
 /** Active top-level dashboard tab. */
