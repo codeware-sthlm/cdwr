@@ -2739,7 +2739,7 @@ def plan_hold($windows; $settings; $kind; $now):
       | ($aged | map(plan_hold_label[.k])) as $aged_k
       | { held: true, group: "background",
           reason: ("background held: "
-                   + (if ($aged | length) == 0 and $unread then "the plan windows couldn't be read"
+                   + (if $unread then "the plan windows couldn't be read"
                       elif ($aged | length) == 0 then "the plan hasn't reported its \($gone | join(" or ")) window"
                       elif ($gone | length) == 0 then "the \($aged_k | join(" and ")) samples are \($ages) minutes old"
                       else "the plan hasn't reported its \($gone[0]) window and the \($aged_k[0]) sample is \($ages) minutes old" end)) }
