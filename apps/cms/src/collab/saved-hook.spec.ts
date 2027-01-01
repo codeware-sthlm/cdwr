@@ -1,17 +1,18 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { colorFor, parseServerMessage } from '@codeware/app-cms/util/collab';
+import { type Mock, vi } from 'vitest';
 
 import { collabRelay } from './collab-relay';
 import { COLLAB_CHANNEL } from './relay';
 import { publishSaved } from './saved-hook';
 
 // ESM-only package the access and misc barrels pull in
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('./collab-relay', () => ({ collabRelay: jest.fn() }));
+vi.mock('./collab-relay', () => ({ collabRelay: vi.fn() }));
 // A stand-in for drizzle's tag that keeps the parts for the assertions
-jest.mock('@payloadcms/db-postgres', () => ({
+vi.mock('@payloadcms/db-postgres', () => ({
   sql: Object.assign(
     (strings: TemplateStringsArray, ...values: unknown[]) => ({
       strings: [...strings],
@@ -21,9 +22,9 @@ jest.mock('@payloadcms/db-postgres', () => ({
   )
 }));
 
-const publish = jest.fn();
-const execute = jest.fn();
-const warn = jest.fn();
+const publish = vi.fn();
+const execute = vi.fn();
+const warn = vi.fn();
 const sessionDb = { session: true };
 
 const user = { id: 3, collection: 'users', name: 'Ada' };
@@ -70,8 +71,8 @@ const notified = () => {
 };
 
 beforeEach(() => {
-  jest.resetAllMocks();
-  (collabRelay as jest.Mock).mockReturnValue({ publish });
+  vi.resetAllMocks();
+  (collabRelay as Mock).mockReturnValue({ publish });
 });
 
 describe('publishSaved', () => {

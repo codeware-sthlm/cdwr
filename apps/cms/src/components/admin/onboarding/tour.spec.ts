@@ -1,5 +1,6 @@
 import { isFaqTopic } from '@codeware/app-cms/util/definitions';
 import type { useAuth } from '@payloadcms/ui';
+import { vi } from 'vitest';
 
 import { shouldAutoOpenTour } from './onboarding-preferences';
 import { OPEN_TOUR_EVENT, openTour, takePendingTour } from './tour-events';
@@ -120,7 +121,7 @@ describe('shouldAutoOpenTour', () => {
 
 describe('openTour', () => {
   it('dispatches the open event', () => {
-    const listener = jest.fn();
+    const listener = vi.fn();
     window.addEventListener(OPEN_TOUR_EVENT, listener);
     openTour();
     window.removeEventListener(OPEN_TOUR_EVENT, listener);
@@ -163,7 +164,7 @@ describe('tour pause', () => {
   });
 
   it('tells its subscribers', () => {
-    const listener = jest.fn();
+    const listener = vi.fn();
     const unsubscribe = subscribeTourPause(listener);
     setTourPause({ step: 0, user: '7' });
     unsubscribe();

@@ -1,13 +1,14 @@
 import type { UserAny } from '@codeware/shared/util/payload-types';
 import type { CollectionBeforeChangeHook } from 'payload';
+import { vi } from 'vitest';
 
 import { assertDeveloperInTenant } from './assert-developer-in-tenant.hook';
 
 // ESM-only, and not what is under test
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('payload', () => ({ APIError: Error }));
+vi.mock('payload', () => ({ APIError: Error }));
 
 type Args = Parameters<CollectionBeforeChangeHook>[0];
 

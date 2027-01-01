@@ -1,5 +1,6 @@
 import type { Access, Condition, Config } from 'payload';
 import { payloadTotp, totpAccess } from 'payload-totp';
+import { type Mock, vi } from 'vitest';
 
 import {
   getTotpPlugins,
@@ -7,27 +8,22 @@ import {
   publicFileAccess
 } from './get-totp-plugins';
 
-jest.mock('payload-totp', () => {
-  const wrapped = jest.fn();
-  return {
-    payloadTotp: jest.fn(() => 'payload-totp-plugin'),
-    totpAccess: jest.fn(() => wrapped),
-    __wrapped: wrapped
-  };
-});
+const { wrapped } = vi.hoisted(() => ({ wrapped: vi.fn() }));
+vi.mock('payload-totp', () => ({
+  payloadTotp: vi.fn(() => 'payload-totp-plugin'),
+  totpAccess: vi.fn(() => wrapped)
+}));
 // The misc barrel reaches an ESM-only module that Jest cannot load
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({}));
-jest.mock('./totp-trust.plugin', () => ({
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({}));
+vi.mock('./totp-trust.plugin', () => ({
   totpTrustAfterVerify: 'after-verify',
   totpTrustPlugin: 'trust-plugin'
 }));
-jest.mock('./totp-enrolment.plugin', () => ({
-  totpEnrolmentPlugin: jest.fn(() => 'enrolment-plugin')
+vi.mock('./totp-enrolment.plugin', () => ({
+  totpEnrolmentPlugin: vi.fn(() => 'enrolment-plugin')
 }));
 
-const totpAccessMock = jest.mocked(totpAccess);
-const wrapped = (jest.requireMock('payload-totp') as { __wrapped: jest.Mock })
-  .__wrapped;
+const totpAccessMock = vi.mocked(totpAccess);
 
 type AccessArgs = Parameters<Access>[0];
 
@@ -50,7 +46,7 @@ describe('publicFileAccess', () => {
   ])(
     'anonymous static file read returns the inner result $expected',
     async ({ inner, expected }) => {
-      const innerAccess = jest.fn().mockResolvedValue(inner);
+      const innerAccess = vi.fn().mockResolvedValue(inner);
 
       const call = args(null, true);
       expect(await publicFileAccess(innerAccess)(call)).toEqual(expected);
@@ -60,7 +56,7 @@ describe('publicFileAccess', () => {
   );
 
   it('reads a static file as a visitor for a session owing its code', async () => {
-    const innerAccess = jest.fn().mockResolvedValue(true);
+    const innerAccess = vi.fn().mockResolvedValue(true);
     const pending = {
       id: 1,
       role: 'user',
@@ -84,7 +80,7 @@ describe('publicFileAccess', () => {
     { name: 'an anonymous non-file read', user: null, isStatic: false },
     { name: 'a signed-in non-file read', user: { id: 1 }, isStatic: false }
   ])('delegates $name to totpAccess', ({ user, isStatic }) => {
-    const innerAccess = jest.fn();
+    const innerAccess = vi.fn();
     const call = args(user, isStatic);
 
     expect(publicFileAccess(innerAccess)(call)).toBe('totp-result');
@@ -126,10 +122,10 @@ describe('getTotpPlugins', () => {
 
   it('makes media and stock-media skip the totp read wrapper', async () => {
     const [, publicFiles] = getTotpPlugins();
-    const read = jest.fn();
+    const read = vi.fn();
     const config = {
       collections: [
-        { slug: 'media', access: { read, update: jest.fn() } },
+        { slug: 'media', access: { read, update: vi.fn() } },
         { slug: 'stock-media', access: {} },
         { slug: 'pages', access: { read } }
       ]
@@ -154,7 +150,7 @@ describe('getTotpPlugins', () => {
 });
 
 describe('hideDemoTotpSetup', () => {
-  const setupField = (own?: jest.Mock) => {
+  const setupField = (own?: Mock) => {
     const field = {
       name: 'totpSecretUI',
       type: 'ui',
@@ -191,7 +187,7 @@ describe('hideDemoTotpSetup', () => {
   });
 
   it("keeps the field's own condition", () => {
-    const own = jest.fn(() => false);
+    const own = vi.fn(() => false);
     const { users } = setupField(own);
     expect(show(users.fields[1].admin?.condition, 'ada@example.com')).toBe(
       false

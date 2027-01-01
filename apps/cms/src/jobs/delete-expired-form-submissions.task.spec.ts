@@ -3,20 +3,21 @@ import {
   getSiteSettingsForAllTenants
 } from '@codeware/app-cms/data-access';
 import type { BasePayload } from 'payload';
+import { vi } from 'vitest';
 
 import { sweepExpiredSubmissions } from './delete-expired-form-submissions.task';
 
-jest.mock('@codeware/app-cms/data-access', () => ({
-  deleteFormSubmissions: jest.fn(),
-  getSiteSettingsForAllTenants: jest.fn()
+vi.mock('@codeware/app-cms/data-access', () => ({
+  deleteFormSubmissions: vi.fn(),
+  getSiteSettingsForAllTenants: vi.fn()
 }));
 
 const NOW = new Date('2026-09-15T03:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
 
-const getSettings = jest.mocked(getSiteSettingsForAllTenants);
-const remove = jest.mocked(deleteFormSubmissions);
-const logger = { error: jest.fn() };
+const getSettings = vi.mocked(getSiteSettingsForAllTenants);
+const remove = vi.mocked(deleteFormSubmissions);
+const logger = { error: vi.fn() };
 const payload = { logger } as unknown as BasePayload;
 
 const settings = (docs: Array<Record<string, unknown>>) =>
@@ -27,13 +28,13 @@ const deletedDocs = (ids: Array<number>, errors: Array<unknown> = []) =>
 
 describe('sweepExpiredSubmissions', () => {
   beforeEach(() => {
-    jest.useFakeTimers().setSystemTime(NOW);
-    jest.clearAllMocks();
+    vi.useFakeTimers().setSystemTime(NOW);
+    vi.clearAllMocks();
     remove.mockResolvedValue(deletedDocs([]));
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   it("deletes a workspace's submissions older than its retention period", async () => {

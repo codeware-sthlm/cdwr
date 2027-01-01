@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { type Server, type Socket, createServer } from 'node:net';
 
 import pg from 'pg';

@@ -1,10 +1,11 @@
 import { resetRateLimits } from '@codeware/shared/util/human-check';
 import type { CollectionBeforeOperationHook } from 'payload';
+import { vi } from 'vitest';
 
 import { loginThrottleHook } from './login-throttle.hook';
 
 // ESM-only, and not what is under test
-jest.mock('payload', () => ({
+vi.mock('payload', () => ({
   APIError: class APIError extends Error {
     status: number;
     constructor(message: string, status: number) {
@@ -13,7 +14,7 @@ jest.mock('payload', () => ({
     }
   }
 }));
-jest.mock('@codeware/app-cms/util/i18n', () => ({
+vi.mock('@codeware/app-cms/util/i18n', () => ({
   customT: () => (key: string) => key
 }));
 

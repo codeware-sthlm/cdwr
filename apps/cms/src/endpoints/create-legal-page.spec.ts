@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { tenantHasMembersContent } from '@codeware/app-cms/data-access';
 import { renderLegalTemplate } from '@codeware/app-cms/util/content-templates';
 import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
@@ -8,48 +8,49 @@ import {
   initTransaction,
   killTransaction
 } from 'payload';
+import { vi } from 'vitest';
 
 import { getSingleTenantIdFromHeaders } from '../components/admin/utils/tenant-where';
 import { mayEditActiveTenant } from '../security/may-edit-active-tenant';
 
 import { createLegalPageEndpoint, draftLocales } from './create-legal-page';
 
-jest.mock('payload', () => ({
-  addDataAndFileToRequest: jest.fn(),
+vi.mock('payload', () => ({
+  addDataAndFileToRequest: vi.fn(),
   headersWithCors: () => ({}),
-  commitTransaction: jest.fn(),
-  initTransaction: jest.fn(),
-  killTransaction: jest.fn()
+  commitTransaction: vi.fn(),
+  initTransaction: vi.fn(),
+  killTransaction: vi.fn()
 }));
-jest.mock('@codeware/app-cms/data-access', () => ({
-  tenantHasMembersContent: jest.fn(),
-  // Not a jest.fn, so resetAllMocks leaves it; reads through the request's payload
+vi.mock('@codeware/app-cms/data-access', () => ({
+  tenantHasMembersContent: vi.fn(),
+  // Not a vi.fn, so resetAllMocks leaves it; reads through the request's payload
   readTenant: (
     req: PayloadRequest,
     id: number,
     options: { overrideAccess: boolean; select?: object }
   ) => req.payload.findByID({ collection: 'tenants', id, ...options, req })
 }));
-jest.mock('@codeware/app-cms/util/content-templates', () => ({
-  convertMarkdownToLexical: jest.fn().mockResolvedValue({}),
-  renderLegalTemplate: jest.fn()
+vi.mock('@codeware/app-cms/util/content-templates', () => ({
+  convertMarkdownToLexical: vi.fn().mockResolvedValue({}),
+  renderLegalTemplate: vi.fn()
 }));
-jest.mock('../components/admin/utils/tenant-where', () => ({
-  getSingleTenantIdFromHeaders: jest.fn()
+vi.mock('../components/admin/utils/tenant-where', () => ({
+  getSingleTenantIdFromHeaders: vi.fn()
 }));
-jest.mock('../security/may-edit-active-tenant', () => ({
-  mayEditActiveTenant: jest.fn()
+vi.mock('../security/may-edit-active-tenant', () => ({
+  mayEditActiveTenant: vi.fn()
 }));
-jest.mock('../utils/deployment-privacy-facts', () => ({
+vi.mock('../utils/deployment-privacy-facts', () => ({
   deploymentPrivacyFacts: () => ({ errorMonitoring: true })
 }));
 
-const count = jest.fn();
-const find = jest.fn();
-const findByID = jest.fn();
-const create = jest.fn();
-const update = jest.fn();
-const logger = { error: jest.fn() };
+const count = vi.fn();
+const find = vi.fn();
+const findByID = vi.fn();
+const create = vi.fn();
+const update = vi.fn();
+const logger = { error: vi.fn() };
 
 const call = (data: Record<string, unknown> = { kind: 'privacy' }) =>
   createLegalPageEndpoint.handler(
@@ -63,18 +64,18 @@ const call = (data: Record<string, unknown> = { kind: 'privacy' }) =>
   );
 
 const memberSignIn = () =>
-  jest.mocked(renderLegalTemplate).mock.calls[0]?.[2].memberSignIn;
+  vi.mocked(renderLegalTemplate).mock.calls[0]?.[2].memberSignIn;
 
 beforeEach(() => {
-  jest.resetAllMocks();
-  jest.mocked(mayEditActiveTenant).mockResolvedValue(true);
-  jest.mocked(getSingleTenantIdFromHeaders).mockReturnValue(5);
-  jest.mocked(renderLegalTemplate).mockImplementation((_kind, locale) => ({
+  vi.resetAllMocks();
+  vi.mocked(mayEditActiveTenant).mockResolvedValue(true);
+  vi.mocked(getSingleTenantIdFromHeaders).mockReturnValue(5);
+  vi.mocked(renderLegalTemplate).mockImplementation((_kind, locale) => ({
     markdown: '',
     title: locale === 'sv' ? 'Integritet' : 'Privacy'
   }));
   count.mockResolvedValue({ totalDocs: 0 });
-  jest.mocked(tenantHasMembersContent).mockResolvedValue(false);
+  vi.mocked(tenantHasMembersContent).mockResolvedValue(false);
   find.mockResolvedValue({ docs: [] });
   findByID.mockResolvedValue({ statsWebsiteId: null });
   create.mockResolvedValue({ id: 1, slug: 'privacy' });
@@ -82,7 +83,7 @@ beforeEach(() => {
 
 describe('createLegalPageEndpoint', () => {
   it('names the sign-in cookies with members-only content', async () => {
-    jest.mocked(tenantHasMembersContent).mockResolvedValue(true);
+    vi.mocked(tenantHasMembersContent).mockResolvedValue(true);
 
     await call();
 
@@ -106,7 +107,7 @@ describe('createLegalPageEndpoint', () => {
   });
 
   it('creates no draft when the members-only count fails', async () => {
-    jest.mocked(tenantHasMembersContent).mockRejectedValue(new Error('db'));
+    vi.mocked(tenantHasMembersContent).mockRejectedValue(new Error('db'));
 
     const response = await call();
 
@@ -179,7 +180,7 @@ describe('createLegalPageEndpoint', () => {
   });
 
   it('keeps no half-written draft when a locale fails', async () => {
-    jest.mocked(initTransaction).mockResolvedValue(true);
+    vi.mocked(initTransaction).mockResolvedValue(true);
     findByID.mockResolvedValue({
       statsWebsiteId: null,
       supportedLocales: ['sv', 'en']

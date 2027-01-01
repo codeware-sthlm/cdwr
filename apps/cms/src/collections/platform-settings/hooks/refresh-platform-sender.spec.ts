@@ -1,24 +1,25 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { resetPlatformSenderCache } from '@codeware/app-cms/data-access';
 import { recordMailSender } from '@codeware/app-cms/util/email';
+import { vi } from 'vitest';
 
 import { refreshPlatformSender } from './refresh-platform-sender';
 
-jest.mock('@codeware/app-cms/data-access', () => ({
-  resetPlatformSenderCache: jest.fn()
+vi.mock('@codeware/app-cms/data-access', () => ({
+  resetPlatformSenderCache: vi.fn()
 }));
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
   getEnv: () => ({ APP_NAME: 'Cdwr' })
 }));
-jest.mock('@codeware/app-cms/util/email', () => ({
+vi.mock('@codeware/app-cms/util/email', () => ({
   formatPlatformSender: (
     sender: { address: string | null; name: string | null },
     fallbackName: string
   ) => `${sender.name ?? fallbackName} <${sender.address ?? 'default'}>`,
-  recordMailSender: jest.fn()
+  recordMailSender: vi.fn()
 }));
 
-const logger = { warn: jest.fn() };
+const logger = { warn: vi.fn() };
 
 const run = (doc: object, previousDoc: object) =>
   refreshPlatformSender({
@@ -28,7 +29,7 @@ const run = (doc: object, previousDoc: object) =>
   } as unknown as Parameters<typeof refreshPlatformSender>[0]);
 
 describe('refreshPlatformSender', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it('resets the cache but records nothing when the sender is unchanged', async () => {
     const doc = { emailName: 'Moon', emailAddress: 'a@moon.se', other: 1 };
@@ -65,7 +66,7 @@ describe('refreshPlatformSender', () => {
   });
 
   it('logs a failing record instead of throwing', async () => {
-    jest.mocked(recordMailSender).mockRejectedValue(new Error('down'));
+    vi.mocked(recordMailSender).mockRejectedValue(new Error('down'));
 
     await expect(
       run({ emailName: 'New' }, { emailName: 'Old' })

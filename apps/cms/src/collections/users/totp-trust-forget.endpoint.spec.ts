@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { forgetTotpTrust } from '@codeware/app-cms/data-access';
 import {
   type FakeReqOverrides,
@@ -6,19 +6,20 @@ import {
   fakeReq
 } from '@codeware/shared/util/testing/payload';
 import type { Config, Endpoint } from 'payload';
+import { vi } from 'vitest';
 
 import { totpEnrolmentPlugin } from '../../security/totp/totp-enrolment.plugin';
 
 import { userTotpTrustForgetEndpoint } from './totp-trust-forget.endpoint';
 
-jest.mock('@codeware/app-cms/data-access', () => ({
-  forgetTotpTrust: jest.fn()
+vi.mock('@codeware/app-cms/data-access', () => ({
+  forgetTotpTrust: vi.fn()
 }));
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
 
-const forget = jest.mocked(forgetTotpTrust);
+const forget = vi.mocked(forgetTotpTrust);
 
 type User = FakeReqOverrides['user'];
 
@@ -50,9 +51,9 @@ const setup = ({
   target = MEMBER_OF_7
 }: { user?: User; target?: unknown } = {}) => {
   forget.mockReset().mockResolvedValue(1);
-  const findByID = jest.fn().mockResolvedValue(target);
-  const info = jest.fn();
-  const error = jest.fn();
+  const findByID = vi.fn().mockResolvedValue(target);
+  const info = vi.fn();
+  const error = vi.fn();
   const payload = fakePayload({ findByID, logger: { info, error } });
   const call = (id = '10', endpoint = userTotpTrustForgetEndpoint) =>
     endpoint.handler(

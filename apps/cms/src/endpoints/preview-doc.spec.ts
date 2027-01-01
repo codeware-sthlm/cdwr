@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import {
   buildTenantConfig,
   getGeneralSiteSettings,
@@ -16,25 +16,26 @@ import {
   fakeReq
 } from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest } from 'payload';
+import { vi } from 'vitest';
 
 import { PREVIEW_TOKEN_HEADER, previewDocEndpoint } from './preview-doc';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
-jest.mock('@codeware/app-cms/data-access', () => ({
-  buildTenantConfig: jest.fn(),
-  getCustomThemes: jest.fn(),
-  getGeneralSiteSettings: jest.fn(),
-  getPageData: jest.fn(),
-  getPost: jest.fn(),
-  getTour: jest.fn()
+vi.mock('@codeware/app-cms/data-access', () => ({
+  buildTenantConfig: vi.fn(),
+  getCustomThemes: vi.fn(),
+  getGeneralSiteSettings: vi.fn(),
+  getPageData: vi.fn(),
+  getPost: vi.fn(),
+  getTour: vi.fn()
 }));
 // The ESM-only helper is pulled in through the misc utilities
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('payload', () => ({
+vi.mock('payload', () => ({
   headersWithCors: ({ headers }: { headers: Headers }) => headers
 }));
 
@@ -52,7 +53,7 @@ const grant = {
   origin: 'https://cms.example.com'
 };
 const page = { id: 42, title: 'Draft' };
-const info = jest.fn();
+const info = vi.fn();
 
 const request = ({
   token = createPreviewToken({ payload: grant, secret }),
@@ -93,24 +94,25 @@ const call = async (req: PayloadRequest) => {
 
 describe('previewDocEndpoint', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    jest.mocked(getEnv).mockReturnValue({
+    vi.clearAllMocks();
+    vi.mocked(getEnv).mockReturnValue({
       APP_MODE: { type: 'host', signatureSecrets: [secret] }
     } as unknown as ReturnType<typeof getEnv>);
-    jest.mocked(getGeneralSiteSettings).mockResolvedValue({
+    vi.mocked(getGeneralSiteSettings).mockResolvedValue({
       customThemeIds: []
     } as never);
     // The tenant serves en and sv
-    jest.mocked(buildTenantConfig).mockImplementation(
+    vi.mocked(buildTenantConfig).mockImplementation(
       ({ locale }) =>
         ({
           tenant,
           locale: locale === 'en' || locale === 'sv' ? locale : 'sv'
         }) as never
     );
-    jest
-      .mocked(getPageData)
-      .mockResolvedValue({ page, blocksData: { posts: {} } } as never);
+    vi.mocked(getPageData).mockResolvedValue({
+      page,
+      blocksData: { posts: {} }
+    } as never);
   });
 
   it('should return the draft page with its blocks data', async () => {
@@ -119,7 +121,7 @@ describe('previewDocEndpoint', () => {
       body: { collection: 'pages', doc: page, blocksData: { posts: {} } }
     });
 
-    const [runtime, id, options] = jest.mocked(getPageData).mock.calls[0];
+    const [runtime, id, options] = vi.mocked(getPageData).mock.calls[0];
     expect(id).toBe(42);
     expect(options).toEqual({ draft: true, locale: 'en' });
     expect(runtime).toMatchObject({
@@ -129,7 +131,7 @@ describe('previewDocEndpoint', () => {
   });
 
   it('should read a post draft with its authors as ids only', async () => {
-    jest.mocked(getPost).mockResolvedValue({
+    vi.mocked(getPost).mockResolvedValue({
       id: 5,
       authors: [{ id: 3, email: 'editor@moon.se' }, 4]
     } as never);
@@ -148,7 +150,7 @@ describe('previewDocEndpoint', () => {
 
   it("should send a page's linked and listed posts with author ids only", async () => {
     const author = { id: 3, email: 'editor@moon.se' };
-    jest.mocked(getPageData).mockResolvedValue({
+    vi.mocked(getPageData).mockResolvedValue({
       page: {
         ...page,
         layout: [{ blockType: 'card', link: { id: 6, authors: [author] } }]
@@ -192,13 +194,13 @@ describe('previewDocEndpoint', () => {
   });
 
   it('should answer 404 when the document is gone', async () => {
-    jest.mocked(getPageData).mockResolvedValue(null);
+    vi.mocked(getPageData).mockResolvedValue(null);
 
     expect((await call(request())).status).toBe(404);
   });
 
   it('should refuse in tenant mode', async () => {
-    jest.mocked(getEnv).mockReturnValue({
+    vi.mocked(getEnv).mockReturnValue({
       APP_MODE: { type: 'tenant' }
     } as unknown as ReturnType<typeof getEnv>);
 

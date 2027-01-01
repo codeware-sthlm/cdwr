@@ -1,5 +1,6 @@
 import type { CustomComponent } from '@codeware/shared/util/payload-types';
 import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
+import { vi } from 'vitest';
 
 import {
   BUILD_CUSTOM_COMPONENT_TASK,
@@ -9,8 +10,8 @@ import {
 
 import { markBuildPending, queueComponentBuild } from './component-build.hooks';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 
 const original = {
@@ -138,9 +139,9 @@ describe('markBuildPending', () => {
 
 describe('queueComponentBuild', () => {
   const setup = (transactionID?: string) => {
-    const queue = jest.fn().mockResolvedValue({ id: 'job-1' });
-    const runByID = jest.fn().mockResolvedValue({});
-    const logger = { error: jest.fn() };
+    const queue = vi.fn().mockResolvedValue({ id: 'job-1' });
+    const runByID = vi.fn().mockResolvedValue({});
+    const logger = { error: vi.fn() };
     const req = fakeReq({
       transactionID,
       payload: fakePayload({ jobs: { queue, runByID }, logger })

@@ -1,9 +1,10 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
 import { ValidationError } from 'payload';
+import { vi } from 'vitest';
 
 import { getSingleTenantIdFromHeaders } from '../components/admin/utils/tenant-where';
 import { mayEditActiveTenant } from '../security/may-edit-active-tenant';
@@ -14,8 +15,8 @@ import {
 
 import { tourImportEndpoint } from './tour-import';
 
-jest.mock('payload', () => ({
-  addDataAndFileToRequest: jest.fn(),
+vi.mock('payload', () => ({
+  addDataAndFileToRequest: vi.fn(),
   headersWithCors: () => ({}),
   ValidationError: class ValidationError extends Error {
     data: { errors: Array<{ path: string; message: string }> };
@@ -25,25 +26,25 @@ jest.mock('payload', () => ({
     }
   }
 }));
-jest.mock('@codeware/app-cms/ui/fields', () => ({
+vi.mock('@codeware/app-cms/ui/fields', () => ({
   formatSlugText: (value: string) =>
     value
       .replace(/ /g, '-')
       .replace(/[^\w-/]+/g, '')
       .toLowerCase()
 }));
-jest.mock('@codeware/app-cms/util/content-templates', () => ({
-  convertMarkdownToLexical: jest.fn().mockResolvedValue({ root: {} })
+vi.mock('@codeware/app-cms/util/content-templates', () => ({
+  convertMarkdownToLexical: vi.fn().mockResolvedValue({ root: {} })
 }));
-jest.mock('../components/admin/utils/tenant-where', () => ({
-  getSingleTenantIdFromHeaders: jest.fn()
+vi.mock('../components/admin/utils/tenant-where', () => ({
+  getSingleTenantIdFromHeaders: vi.fn()
 }));
-jest.mock('../security/may-edit-active-tenant', () => ({
-  mayEditActiveTenant: jest.fn()
+vi.mock('../security/may-edit-active-tenant', () => ({
+  mayEditActiveTenant: vi.fn()
 }));
-jest.mock('../utils/tour-import-locale', () => ({
-  readPlaceKinds: jest.fn(),
-  readWorkspaceLocale: jest.fn()
+vi.mock('../utils/tour-import-locale', () => ({
+  readPlaceKinds: vi.fn(),
+  readWorkspaceLocale: vi.fn()
 }));
 
 const fixtureText = readFileSync(
@@ -61,12 +62,12 @@ const fixture = JSON.parse(fixtureText) as {
   };
 };
 
-const find = jest.fn();
-const create = jest.fn();
-const beginTransaction = jest.fn();
-const commitTransaction = jest.fn();
-const rollbackTransaction = jest.fn();
-const logger = { error: jest.fn() };
+const find = vi.fn();
+const create = vi.fn();
+const beginTransaction = vi.fn();
+const commitTransaction = vi.fn();
+const rollbackTransaction = vi.fn();
+const logger = { error: vi.fn() };
 
 const call = (text: unknown = fixtureText) => {
   const req = fakeReq({
@@ -100,16 +101,16 @@ const workspace = (options: {
   });
 
 beforeEach(() => {
-  jest.resetAllMocks();
-  jest.mocked(mayEditActiveTenant).mockResolvedValue(true);
-  jest.mocked(getSingleTenantIdFromHeaders).mockReturnValue(5);
-  jest.mocked(readPlaceKinds).mockResolvedValue(
+  vi.resetAllMocks();
+  vi.mocked(mayEditActiveTenant).mockResolvedValue(true);
+  vi.mocked(getSingleTenantIdFromHeaders).mockReturnValue(5);
+  vi.mocked(readPlaceKinds).mockResolvedValue(
     new Map([
       ['hotel', 11],
       ['activity', 12]
     ])
   );
-  jest.mocked(readWorkspaceLocale).mockResolvedValue('sv');
+  vi.mocked(readWorkspaceLocale).mockResolvedValue('sv');
   beginTransaction.mockResolvedValue('tx');
   workspace({});
   let nextId = 100;
@@ -223,7 +224,7 @@ describe('tourImportEndpoint', () => {
   });
 
   it('refuses an unknown kind', async () => {
-    jest.mocked(readPlaceKinds).mockResolvedValue(new Map([['hotel', 11]]));
+    vi.mocked(readPlaceKinds).mockResolvedValue(new Map([['hotel', 11]]));
 
     const response = await call();
     const { problems } = await response.json();
@@ -251,7 +252,7 @@ describe('tourImportEndpoint', () => {
 
   it('reports every problem at once', async () => {
     workspace({ tours: 1 });
-    jest.mocked(readPlaceKinds).mockResolvedValue(new Map());
+    vi.mocked(readPlaceKinds).mockResolvedValue(new Map());
     const data = JSON.parse(fixtureText);
     data.tour.itinerary[0].places = ['Nowhere Inn'];
 
@@ -271,7 +272,7 @@ describe('tourImportEndpoint', () => {
   });
 
   it('is forbidden to someone who may not edit the workspace', async () => {
-    jest.mocked(mayEditActiveTenant).mockResolvedValue(false);
+    vi.mocked(mayEditActiveTenant).mockResolvedValue(false);
 
     const response = await call();
 
@@ -280,7 +281,7 @@ describe('tourImportEndpoint', () => {
   });
 
   it('needs a selected workspace', async () => {
-    jest.mocked(getSingleTenantIdFromHeaders).mockReturnValue(null);
+    vi.mocked(getSingleTenantIdFromHeaders).mockReturnValue(null);
 
     const response = await call();
     const { problems } = await response.json();

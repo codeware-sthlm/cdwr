@@ -1,6 +1,4 @@
-/**
- * @jest-environment node
- */
+// @vitest-environment node
 import type { SanitizedConfig } from 'payload';
 
 import {

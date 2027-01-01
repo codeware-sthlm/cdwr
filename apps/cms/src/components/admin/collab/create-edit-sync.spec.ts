@@ -14,6 +14,7 @@ import {
   SYNC_REPLY_FALLBACK_MS,
   type ServerMessage
 } from '@codeware/app-cms/util/collab';
+import { type Mock, vi } from 'vitest';
 
 import { type EditSyncDeps, createEditSync } from './create-edit-sync';
 import { createEditBadges } from './edit-badges';
@@ -67,24 +68,24 @@ const setup = (
   overrides: Partial<EditSyncDeps> = {},
   { settled = true }: { settled?: boolean } = {}
 ) => {
-  const post = jest.fn(
-    async (_message: EditMessage): Promise<Response | null> => respond(200)
+  const post = vi.fn(async (_message: EditMessage): Promise<Response | null> =>
+    respond(200)
   );
   const calls = {
-    update: jest.fn(),
-    addRow: jest.fn(),
-    moveRow: jest.fn(),
-    removeRow: jest.fn(),
-    setModified: jest.fn()
+    update: vi.fn(),
+    addRow: vi.fn(),
+    moveRow: vi.fn(),
+    removeRow: vi.fn(),
+    setModified: vi.fn()
   };
-  const hasFocus = jest.fn((_path: string) => false);
+  const hasFocus = vi.fn((_path: string) => false);
   const view = {
     modified: false,
     initializing: false,
     tabs: [ME, OTHER],
     permissions: true as FieldsPermissions | undefined
   };
-  const notify = jest.fn();
+  const notify = vi.fn();
   const badges = createEditBadges();
   const sync = createEditSync({
     tab: ME,
@@ -102,27 +103,27 @@ const setup = (
     ...overrides
   });
   // A new sync takes what the form shows for its baseline for a while
-  if (settled) jest.advanceTimersByTime(EDIT_SETTLE_MS);
+  if (settled) vi.advanceTimersByTime(EDIT_SETTLE_MS);
   const posted = () => post.mock.calls.map(([message]) => message);
   return { sync, post, posted, calls, hasFocus, view, notify, badges };
 };
 
-const advance = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 /** Debounce plus the batched flush that follows it. */
 const settle = () => advance(EDIT_DEBOUNCE_MS + 1);
 
 describe('createEditSync', () => {
   beforeEach(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     // The test environment has no `TextEncoder` either
     Object.assign(globalThis, { TextEncoder });
     // No jitter, unless a test asks for it
-    jest.spyOn(Math, 'random').mockReturnValue(0);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
   });
   afterEach(() => {
-    jest.restoreAllMocks();
-    jest.useRealTimers();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   describe('sending a field', () => {
@@ -1495,7 +1496,7 @@ describe('createEditSync', () => {
   });
 
   describe('a row op that gives up', () => {
-    const fail = (post: jest.Mock, status: number) =>
+    const fail = (post: Mock, status: number) =>
       post.mockImplementation(async () => respond(status));
     const giveUp = async () => {
       for (let retry = 1; retry <= 3; retry++) await advance(EDIT_RETRY_MS);
@@ -1590,7 +1591,7 @@ describe('createEditSync', () => {
     it('waits up to twice the retry time, by chance', async () => {
       const { sync, post, posted } = setup();
       post.mockImplementation(async () => respond(429));
-      jest.spyOn(Math, 'random').mockReturnValue(0.5);
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
       sync.update(form({ title: 'a' }));
       sync.update(form({ title: 'b' }));
       await settle();
@@ -1605,7 +1606,7 @@ describe('createEditSync', () => {
     it('does not retry at the retry time when the draw is the highest', async () => {
       const { sync, post, posted } = setup();
       post.mockImplementation(async () => respond(429));
-      jest.spyOn(Math, 'random').mockReturnValue(0.999);
+      vi.spyOn(Math, 'random').mockReturnValue(0.999);
       sync.update(form({ title: 'a' }));
       sync.update(form({ title: 'b' }));
       await settle();

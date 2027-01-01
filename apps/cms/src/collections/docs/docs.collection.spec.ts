@@ -1,42 +1,43 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { DOC_SEARCH_TEXT_MAX_LENGTH } from '@codeware/shared/util/docs/search';
 import { publicVisibilityWhere } from '@codeware/shared/util/payload-utils';
 import type { Access, AccessArgs, Where } from 'payload';
+import { vi } from 'vitest';
 
 import { resolveScopedTenant } from '../../security/resolve-scoped-tenant';
 
 import { notImported } from './access/unless-imported';
 import docs from './docs.collection';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 // The misc barrel reaches this ESM-only module, which Jest cannot load
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn(),
-  getTenantListFilter: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn(),
+  getTenantListFilter: vi.fn()
 }));
 // The editor and fields are ESM-only too, and access needs neither
-jest.mock('@payloadcms/richtext-lexical', () => ({
+vi.mock('@payloadcms/richtext-lexical', () => ({
   BlocksFeature: () => 'blocks-feature',
   EXPERIMENTAL_TableFeature: () => 'table-feature',
   lexicalEditor: (config: unknown) => config
 }));
-jest.mock('@codeware/app-cms/ui/lexical', () => ({
+vi.mock('@codeware/app-cms/ui/lexical', () => ({
   multiTenantLinkFeature: () => 'link-feature'
 }));
-jest.mock('@codeware/app-cms/ui/fields', () => ({
+vi.mock('@codeware/app-cms/ui/fields', () => ({
   visibilityField: () => ({ name: 'visibility', type: 'select' })
 }));
-jest.mock('@codeware/app-cms/util/filters', () => ({
-  filterByTenantScope: jest.fn()
+vi.mock('@codeware/app-cms/util/filters', () => ({
+  filterByTenantScope: vi.fn()
 }));
-jest.mock('../../security/resolve-scoped-tenant', () => ({
-  resolveScopedTenant: jest.fn()
+vi.mock('../../security/resolve-scoped-tenant', () => ({
+  resolveScopedTenant: vi.fn()
 }));
-jest.mock('../../utils/set-sentry-tenant-tag', () => ({
-  setSentryTenantTag: jest.fn()
+vi.mock('../../utils/set-sentry-tenant-tag', () => ({
+  setSentryTenantTag: vi.fn()
 }));
 
 const publishedOrLegacy: Where = {
@@ -53,7 +54,7 @@ const moonEditor = {
 };
 
 const hostMode = () =>
-  jest.mocked(getEnv).mockReturnValue({
+  vi.mocked(getEnv).mockReturnValue({
     APP_MODE: { type: 'host', signatureSecrets: ['secret'] }
   } as unknown as ReturnType<typeof getEnv>);
 
@@ -63,7 +64,7 @@ const args = (user: unknown) =>
     req: {
       user,
       headers: new Headers(),
-      payload: { logger: { info: jest.fn(), warn: jest.fn() } }
+      payload: { logger: { info: vi.fn(), warn: vi.fn() } }
     }
   }) as unknown as AccessArgs;
 
@@ -72,8 +73,8 @@ const access = (operation: 'read' | 'update' | 'delete') =>
 
 describe('docs access', () => {
   beforeEach(() => {
-    jest.resetAllMocks();
-    jest.mocked(resolveScopedTenant).mockResolvedValue({ id: 7 } as never);
+    vi.resetAllMocks();
+    vi.mocked(resolveScopedTenant).mockResolvedValue({ id: 7 } as never);
     hostMode();
   });
 

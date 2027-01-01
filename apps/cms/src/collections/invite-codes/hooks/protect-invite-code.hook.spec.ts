@@ -1,9 +1,10 @@
 import { verifyInviteSecret } from '@codeware/shared/util/invite-code';
 import type { InviteCode } from '@codeware/shared/util/payload-types';
+import { vi } from 'vitest';
 
 import { protectInviteCode } from './protect-invite-code.hook';
 
-jest.mock('payload', () => ({ ValidationError: Error }));
+vi.mock('payload', () => ({ ValidationError: Error }));
 
 type HookArgs = Parameters<typeof protectInviteCode>[0];
 

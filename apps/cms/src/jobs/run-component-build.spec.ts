@@ -1,8 +1,10 @@
-/** @jest-environment node */
+// @vitest-environment node
+import { vi } from 'vitest';
+
 import { type BuildDeps, runComponentBuild } from './run-component-build';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 
 const input = { tagName: 'cdwr-x-counter', source: 'src' };
@@ -16,8 +18,8 @@ const built = {
 } as const;
 
 const depsWith = (service: BuildDeps['service']) => {
-  const buildLocally = jest.fn().mockResolvedValue(built);
-  const fetchMock = jest.fn().mockResolvedValue(Response.json(built));
+  const buildLocally = vi.fn().mockResolvedValue(built);
+  const fetchMock = vi.fn().mockResolvedValue(Response.json(built));
   return {
     buildLocally,
     fetchMock,
@@ -54,7 +56,7 @@ describe('runComponentBuild', () => {
       url: 'http://builder:3002',
       token: 't'
     }));
-    deps.fetch = jest.fn().mockRejectedValue(new Error('refused'));
+    deps.fetch = vi.fn().mockRejectedValue(new Error('refused'));
 
     const result = await runComponentBuild(input, deps);
 

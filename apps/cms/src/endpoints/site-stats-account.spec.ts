@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getPlatformEmailName } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
@@ -12,59 +12,60 @@ import {
   fakeReq
 } from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest } from 'payload';
+import { vi } from 'vitest';
 
 import { getSingleTenantIdFromHeaders } from '../components/admin/utils/tenant-where';
 
 import { siteStatsAccountEndpoint } from './site-stats-account';
 
-jest.mock('@codeware/app-cms/feature/site-stats', () => ({
+vi.mock('@codeware/app-cms/feature/site-stats', () => ({
   STATS_USER_ROLE: 'view-only',
   STATS_TEAM_ROLE: 'team-view-only',
   UmamiNotFoundError: class UmamiNotFoundError extends Error {},
   UmamiUserExistsError: class UmamiUserExistsError extends Error {},
-  getUmamiAdminApi: jest.fn()
+  getUmamiAdminApi: vi.fn()
 }));
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 // The email barrel reaches the ESM-only mail transport, which rendering never uses
-jest.mock('@payloadcms/email-nodemailer', () => ({}));
-jest.mock('nodemailer', () => ({}));
-jest.mock('@sentry/nextjs', () => ({}));
-jest.mock('@codeware/app-cms/data-access', () => ({
-  getPlatformEmailName: jest.fn(),
-  getSiteSettingsForTenant: jest.fn().mockResolvedValue(null),
-  // Not a jest.fn, so resetAllMocks leaves it; reads through the request's payload
+vi.mock('@payloadcms/email-nodemailer', () => ({}));
+vi.mock('nodemailer', () => ({}));
+vi.mock('@sentry/nextjs', () => ({}));
+vi.mock('@codeware/app-cms/data-access', () => ({
+  getPlatformEmailName: vi.fn(),
+  getSiteSettingsForTenant: vi.fn().mockResolvedValue(null),
+  // Not a vi.fn, so resetAllMocks leaves it; reads through the request's payload
   readTenant: (
     req: PayloadRequest,
     id: number,
     options: { overrideAccess: boolean; select?: object }
   ) => req.payload.findByID({ collection: 'tenants', id, ...options, req })
 }));
-jest.mock('payload', () => ({
-  addDataAndFileToRequest: jest.fn()
+vi.mock('payload', () => ({
+  addDataAndFileToRequest: vi.fn()
 }));
-jest.mock('../components/admin/utils/tenant-where', () => ({
-  getSingleTenantIdFromHeaders: jest.fn()
+vi.mock('../components/admin/utils/tenant-where', () => ({
+  getSingleTenantIdFromHeaders: vi.fn()
 }));
 
 const admin = {
-  getUser: jest.fn(),
-  createUser: jest.fn(),
-  setPassword: jest.fn(),
-  addTeamUser: jest.fn(),
-  removeTeamUser: jest.fn(),
-  deleteUser: jest.fn()
+  getUser: vi.fn(),
+  createUser: vi.fn(),
+  setPassword: vi.fn(),
+  addTeamUser: vi.fn(),
+  removeTeamUser: vi.fn(),
+  deleteUser: vi.fn()
 };
-const findByID = jest.fn();
-const update = jest.fn();
-const sendEmail = jest.fn();
-const info = jest.fn();
-const warn = jest.fn();
-const error = jest.fn();
+const findByID = vi.fn();
+const update = vi.fn();
+const sendEmail = vi.fn();
+const info = vi.fn();
+const warn = vi.fn();
+const error = vi.fn();
 
 const adminUser = {
   id: 2,
@@ -119,17 +120,17 @@ const call = (
   );
 
 beforeEach(() => {
-  jest.resetAllMocks();
-  jest.mocked(getEnv).mockReturnValue({
+  vi.resetAllMocks();
+  vi.mocked(getEnv).mockReturnValue({
     UMAMI_URL: 'https://umami.example/',
     APP_MODE: { type: 'host' }
   } as ReturnType<typeof getEnv>);
-  jest.mocked(getSingleTenantIdFromHeaders).mockReturnValue(5);
-  jest.mocked(getUmamiAdminApi).mockResolvedValue({
+  vi.mocked(getSingleTenantIdFromHeaders).mockReturnValue(5);
+  vi.mocked(getUmamiAdminApi).mockResolvedValue({
     status: 'ready',
     umami: admin
   });
-  jest.mocked(getPlatformEmailName).mockResolvedValue('Acme Platform');
+  vi.mocked(getPlatformEmailName).mockResolvedValue('Acme Platform');
   givenAccount();
   admin.createUser.mockResolvedValue({
     id: 'u-1',
@@ -279,7 +280,7 @@ describe('siteStatsAccountEndpoint', () => {
   });
 
   it('refuses an admin in tenant mode without calling Umami', async () => {
-    jest.mocked(getEnv).mockReturnValue({
+    vi.mocked(getEnv).mockReturnValue({
       UMAMI_URL: 'https://umami.example/',
       APP_MODE: { type: 'tenant', tenantId: 'demo' }
     } as ReturnType<typeof getEnv>);
@@ -289,7 +290,7 @@ describe('siteStatsAccountEndpoint', () => {
   });
 
   it('refuses an admin of another workspace', async () => {
-    jest.mocked(getSingleTenantIdFromHeaders).mockReturnValue(9);
+    vi.mocked(getSingleTenantIdFromHeaders).mockReturnValue(9);
     expect((await call(adminUser)).status).toBe(403);
   });
 

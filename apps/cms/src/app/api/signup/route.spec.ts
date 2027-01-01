@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import {
   InviteCodeRefused,
   consumeInviteCode
@@ -10,22 +10,23 @@ import {
 } from '@codeware/app-cms/util/email';
 import { NextRequest, NextResponse } from 'next/server';
 import { ValidationError, getPayload } from 'payload';
+import { vi } from 'vitest';
 
 import { refuseUnlessHuman } from '../../../security/public-submit';
 
 import { POST } from './route';
 
 // ESM-only packages the data-access barrel pulls in
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('@payloadcms/db-postgres', () => ({ sql: jest.fn() }));
-jest.mock('@payloadcms/email-nodemailer', () => ({
-  nodemailerAdapter: jest.fn()
+vi.mock('@payloadcms/db-postgres', () => ({ sql: vi.fn() }));
+vi.mock('@payloadcms/email-nodemailer', () => ({
+  nodemailerAdapter: vi.fn()
 }));
 // The real error class is ESM-only; this one keeps what `signupRefusal` reads
-jest.mock('payload', () => ({
-  getPayload: jest.fn(),
+vi.mock('payload', () => ({
+  getPayload: vi.fn(),
   ValidationError: class ValidationError extends Error {
     data: { errors: Array<{ path: string }> };
     constructor(results: { errors: Array<{ path: string }> }) {
@@ -34,22 +35,26 @@ jest.mock('payload', () => ({
     }
   }
 }));
-jest.mock('@codeware/app-cms/data-access', () => ({
-  ...jest.requireActual('@codeware/app-cms/data-access'),
-  consumeInviteCode: jest.fn()
+vi.mock('@codeware/app-cms/data-access', async () => ({
+  ...(await vi.importActual<typeof import('@codeware/app-cms/data-access')>(
+    '@codeware/app-cms/data-access'
+  )),
+  consumeInviteCode: vi.fn()
 }));
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
-jest.mock('@codeware/app-cms/util/email', () => ({
-  ...jest.requireActual('@codeware/app-cms/util/email'),
-  sendSignupEmails: jest.fn(),
-  sendPlatformMail: jest.fn()
+vi.mock('@codeware/app-cms/util/email', async () => ({
+  ...(await vi.importActual<typeof import('@codeware/app-cms/util/email')>(
+    '@codeware/app-cms/util/email'
+  )),
+  sendSignupEmails: vi.fn(),
+  sendPlatformMail: vi.fn()
 }));
-jest.mock('../../../security/public-submit', () => ({
-  refuseUnlessHuman: jest.fn()
+vi.mock('../../../security/public-submit', () => ({
+  refuseUnlessHuman: vi.fn()
 }));
-jest.mock('../../../payload.config', () => ({}));
+vi.mock('../../../payload.config', () => ({ default: {} }));
 
 const TRANSACTION = 'tx-1';
 
@@ -72,15 +77,15 @@ const findDocs =
 
 const payload = {
   db: {
-    beginTransaction: jest.fn(),
-    commitTransaction: jest.fn(),
-    rollbackTransaction: jest.fn()
+    beginTransaction: vi.fn(),
+    commitTransaction: vi.fn(),
+    rollbackTransaction: vi.fn()
   },
-  count: jest.fn(),
-  create: jest.fn(),
-  find: jest.fn(),
-  findByID: jest.fn(),
-  logger: { error: jest.fn(), info: jest.fn() },
+  count: vi.fn(),
+  create: vi.fn(),
+  find: vi.fn(),
+  findByID: vi.fn(),
+  logger: { error: vi.fn(), info: vi.fn() },
   config: { serverURL: 'https://cms.example/', routes: { admin: '/admin' } }
 };
 
@@ -103,14 +108,14 @@ const unique = (path: string) =>
   });
 
 beforeEach(() => {
-  jest.resetAllMocks();
-  jest.mocked(getEnv).mockReturnValue({
+  vi.resetAllMocks();
+  vi.mocked(getEnv).mockReturnValue({
     APP_MODE: { type: 'host' },
     DEPLOY_ENV: 'production'
   } as ReturnType<typeof getEnv>);
-  jest.mocked(refuseUnlessHuman).mockResolvedValue(null);
-  jest.mocked(getPayload).mockResolvedValue(payload as never);
-  jest.mocked(consumeInviteCode).mockResolvedValue(undefined as never);
+  vi.mocked(refuseUnlessHuman).mockResolvedValue(null);
+  vi.mocked(getPayload).mockResolvedValue(payload as never);
+  vi.mocked(consumeInviteCode).mockResolvedValue(undefined as never);
   payload.db.beginTransaction.mockResolvedValue(TRANSACTION);
   payload.count.mockResolvedValue({ totalDocs: 0 });
   payload.create.mockImplementation(async ({ collection }) =>
@@ -123,16 +128,14 @@ beforeEach(() => {
       emailName: 'Acme Platform'
     })
   );
-  jest.mocked(sendSignupEmails).mockResolvedValue(undefined);
+  vi.mocked(sendSignupEmails).mockResolvedValue(undefined);
 });
 
 describe('POST /api/signup', () => {
   it('is not found in tenant mode, and does nothing', async () => {
-    jest
-      .mocked(getEnv)
-      .mockReturnValue({ APP_MODE: { type: 'tenant' } } as ReturnType<
-        typeof getEnv
-      >);
+    vi.mocked(getEnv).mockReturnValue({
+      APP_MODE: { type: 'tenant' }
+    } as ReturnType<typeof getEnv>);
 
     const response = await post();
 
@@ -170,11 +173,9 @@ describe('POST /api/signup', () => {
   });
 
   it('passes a human check refusal through', async () => {
-    jest
-      .mocked(refuseUnlessHuman)
-      .mockResolvedValue(
-        NextResponse.json({ error: 'Slow down' }, { status: 429 })
-      );
+    vi.mocked(refuseUnlessHuman).mockResolvedValue(
+      NextResponse.json({ error: 'Slow down' }, { status: 429 })
+    );
 
     const response = await post();
 
@@ -231,10 +232,10 @@ describe('POST /api/signup', () => {
     await flush();
     expect(
       payload.db.commitTransaction.mock.invocationCallOrder[0]
-    ).toBeLessThan(jest.mocked(sendSignupEmails).mock.invocationCallOrder[0]);
+    ).toBeLessThan(vi.mocked(sendSignupEmails).mock.invocationCallOrder[0]);
 
     expect(sendSignupEmails).toHaveBeenCalledTimes(1);
-    const [, mails] = jest.mocked(sendSignupEmails).mock.calls[0];
+    const [, mails] = vi.mocked(sendSignupEmails).mock.calls[0];
     expect(mails.verify.to).toBe('ada@example.com');
     expect(mails.verify.mail.text).toContain(
       'https://cms.example/admin/users/verify/verify-token'
@@ -251,7 +252,7 @@ describe('POST /api/signup', () => {
   });
 
   it('names the preview app in the notice of a preview', async () => {
-    jest.mocked(getEnv).mockReturnValue({
+    vi.mocked(getEnv).mockReturnValue({
       APP_MODE: { type: 'host' },
       DEPLOY_ENV: 'preview'
     } as ReturnType<typeof getEnv>);
@@ -267,7 +268,7 @@ describe('POST /api/signup', () => {
       else process.env['FLY_APP_NAME'] = previous;
     }
 
-    const [, mails] = jest.mocked(sendSignupEmails).mock.calls[0];
+    const [, mails] = vi.mocked(sendSignupEmails).mock.calls[0];
     expect(mails.notice?.mail.text).toContain(
       '--env preview --preview-app cdwr-cms-pr-123 --workspace'
     );
@@ -280,15 +281,15 @@ describe('POST /api/signup', () => {
 
     expect(response.status).toBe(201);
     await flush();
-    const [, mails] = jest.mocked(sendSignupEmails).mock.calls[0];
+    const [, mails] = vi.mocked(sendSignupEmails).mock.calls[0];
     expect(mails.verify.to).toBe('ada@example.com');
     expect(mails.notice).toBeUndefined();
   });
 
   it('refuses a rejected invite code and leaves nothing behind', async () => {
-    jest
-      .mocked(consumeInviteCode)
-      .mockRejectedValue(new InviteCodeRefused('expired'));
+    vi.mocked(consumeInviteCode).mockRejectedValue(
+      new InviteCodeRefused('expired')
+    );
 
     const response = await post();
 
@@ -302,9 +303,9 @@ describe('POST /api/signup', () => {
   });
 
   it('answers a throttled invite code check with 429', async () => {
-    jest
-      .mocked(consumeInviteCode)
-      .mockRejectedValue(new InviteCodeRefused('throttled'));
+    vi.mocked(consumeInviteCode).mockRejectedValue(
+      new InviteCodeRefused('throttled')
+    );
 
     const response = await post();
 
@@ -414,7 +415,7 @@ describe('POST /api/signup', () => {
         label: 'account exists'
       })
     );
-    const [, options] = jest.mocked(sendPlatformMail).mock.calls[0];
+    const [, options] = vi.mocked(sendPlatformMail).mock.calls[0];
     expect(options.mail.html).toContain('Acme Platform');
   });
 
@@ -430,7 +431,7 @@ describe('POST /api/signup', () => {
   });
 
   it('keeps the 201 when the mails fail', async () => {
-    jest.mocked(sendSignupEmails).mockRejectedValue(new Error('smtp down'));
+    vi.mocked(sendSignupEmails).mockRejectedValue(new Error('smtp down'));
 
     const response = await post();
 

@@ -1,4 +1,5 @@
 import type { BasePayload } from 'payload';
+import { type Mock, vi } from 'vitest';
 
 import {
   type BuildDeps,
@@ -6,8 +7,8 @@ import {
   buildCustomComponent
 } from './build-custom-component.task';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 
 type Doc = {
@@ -33,30 +34,30 @@ const doc = (overrides: Partial<Doc> = {}): Doc => ({
 });
 
 const setup = (docs: Array<Doc | null>) => {
-  const findByID = jest.fn();
+  const findByID = vi.fn();
   for (const d of docs) {
     findByID.mockResolvedValueOnce(d);
   }
   findByID.mockResolvedValue(docs[docs.length - 1]);
-  const update = jest.fn().mockResolvedValue({});
-  const logger = { error: jest.fn() };
+  const update = vi.fn().mockResolvedValue({});
+  const logger = { error: vi.fn() };
   const payload = { findByID, update, logger } as unknown as BasePayload;
   return { payload, update, logger };
 };
 
-const depsWith = (buildLocally: jest.Mock): BuildDeps => ({
+const depsWith = (buildLocally: Mock): BuildDeps => ({
   buildLocally,
   service: () => undefined,
-  fetch: jest.fn()
+  fetch: vi.fn()
 });
 
-const writes = (update: jest.Mock) =>
+const writes = (update: Mock) =>
   update.mock.calls.map(([args]) => args.data.build);
 
 describe('buildCustomComponent', () => {
   it('records a ready bundle and marks the build as running first', async () => {
     const { payload, update } = setup([doc()]);
-    const build = jest.fn().mockResolvedValue({
+    const build = vi.fn().mockResolvedValue({
       ok: true,
       js: 'js',
       css: 'css',
@@ -91,7 +92,7 @@ describe('buildCustomComponent', () => {
       { message: 'unused', line: 3, column: 2, severity: 'warning' },
       { message: 'undeclared', line: 0, column: 0, severity: 'warning' }
     ];
-    const build = jest.fn().mockResolvedValue({
+    const build = vi.fn().mockResolvedValue({
       ok: true,
       js: 'js',
       css: 'css',
@@ -116,7 +117,7 @@ describe('buildCustomComponent', () => {
       column: 0,
       severity: 'error'
     };
-    const build = jest.fn().mockResolvedValue({
+    const build = vi.fn().mockResolvedValue({
       ok: true,
       js: 'js',
       css: 'css',
@@ -141,7 +142,7 @@ describe('buildCustomComponent', () => {
     const diagnostics = [
       { message: 'nope', line: 2, column: 1, severity: 'error' }
     ];
-    const build = jest.fn().mockResolvedValue({ ok: false, diagnostics });
+    const build = vi.fn().mockResolvedValue({ ok: false, diagnostics });
 
     await expect(
       buildCustomComponent(payload, 5, depsWith(build))
@@ -158,7 +159,7 @@ describe('buildCustomComponent', () => {
 
   it('ends in failed when the builder throws', async () => {
     const { payload, update, logger } = setup([doc()]);
-    const build = jest.fn().mockRejectedValue(new Error('boom'));
+    const build = vi.fn().mockRejectedValue(new Error('boom'));
 
     await expect(
       buildCustomComponent(payload, 5, depsWith(build))
@@ -183,7 +184,7 @@ describe('buildCustomComponent', () => {
       buildCustomComponent(
         payload,
         5,
-        depsWith(jest.fn().mockRejectedValue(new Error('no esbuild')))
+        depsWith(vi.fn().mockRejectedValue(new Error('no esbuild')))
       )
     ).resolves.toBe('failed');
 
@@ -192,7 +193,7 @@ describe('buildCustomComponent', () => {
 
   it('flags every write so none queues another build', async () => {
     const { payload, update } = setup([doc()]);
-    const build = jest.fn().mockResolvedValue({
+    const build = vi.fn().mockResolvedValue({
       ok: true,
       js: 'js',
       css: 'css',
@@ -214,7 +215,7 @@ describe('buildCustomComponent', () => {
       doc(),
       doc({ source: 'edited meanwhile' })
     ]);
-    const build = jest.fn().mockResolvedValue({
+    const build = vi.fn().mockResolvedValue({
       ok: true,
       js: 'js',
       css: 'css',
@@ -235,7 +236,7 @@ describe('buildCustomComponent', () => {
       doc({ propsSchema: [{ name: 'a', type: 'text', required: false }] }),
       doc({ propsSchema: [{ name: 'a', type: 'number', required: false }] })
     ]);
-    const build = jest.fn().mockResolvedValue({
+    const build = vi.fn().mockResolvedValue({
       ok: true,
       js: 'js',
       css: 'css',
@@ -254,7 +255,7 @@ describe('buildCustomComponent', () => {
     'skips a component already %s',
     async (status) => {
       const { payload, update } = setup([doc({ build: { status } })]);
-      const build = jest.fn();
+      const build = vi.fn();
 
       await expect(
         buildCustomComponent(payload, 5, depsWith(build))
@@ -281,7 +282,7 @@ describe('buildCustomComponent', () => {
         }
       })
     ]);
-    const build = jest.fn().mockResolvedValue({
+    const build = vi.fn().mockResolvedValue({
       ok: true,
       js: 'js',
       css: 'css',
@@ -298,14 +299,14 @@ describe('buildCustomComponent', () => {
     const { payload, update } = setup([null]);
 
     await expect(
-      buildCustomComponent(payload, 5, depsWith(jest.fn()))
+      buildCustomComponent(payload, 5, depsWith(vi.fn()))
     ).resolves.toBe('skipped');
     expect(update).not.toHaveBeenCalled();
   });
 
   it('rebuilds a component a restart left in building', async () => {
     const { payload } = setup([doc({ build: { status: 'building' } })]);
-    const build = jest.fn().mockResolvedValue({
+    const build = vi.fn().mockResolvedValue({
       ok: true,
       js: 'js',
       css: 'css',

@@ -1,11 +1,12 @@
 import type { User } from '@codeware/shared/util/payload-types';
 import type { Condition } from 'payload';
+import { vi } from 'vitest';
 
 import { showWorkspacesTab } from './show-workspaces-tab';
 
 // ESM-only, and not what is under test
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
 
 type Options = Parameters<Condition<User>>[2];

@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { GET } from './route';
 
 describe('missing asset route', () => {

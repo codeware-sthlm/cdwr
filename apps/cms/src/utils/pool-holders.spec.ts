@@ -1,5 +1,7 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { EventEmitter } from 'node:events';
+
+import { type Mock, vi } from 'vitest';
 
 import {
   type HolderPool,
@@ -10,13 +12,13 @@ import {
   resetPoolHolders
 } from './pool-holders';
 
-type Client = { query: jest.Mock };
+type Client = { query: Mock };
 
 const setup = () => {
   const pool = new EventEmitter();
   installPoolHolders(pool as unknown as HolderPool);
 
-  const checkOut = (query: jest.Mock = jest.fn(async () => ({ rows: [] }))) => {
+  const checkOut = (query: Mock = vi.fn(async () => ({ rows: [] }))) => {
     const client: Client = { query };
     pool.emit('acquire', client);
     return client;
@@ -27,12 +29,12 @@ const setup = () => {
 };
 
 beforeEach(() => {
-  jest.useFakeTimers({ now: 1_000_000 });
+  vi.useFakeTimers({ now: 1_000_000 });
   resetPoolHolders();
 });
 
 afterEach(() => {
-  jest.useRealTimers();
+  vi.useRealTimers();
 });
 
 describe('poolHolders', () => {
@@ -45,9 +47,9 @@ describe('poolHolders', () => {
     const { checkOut } = setup();
     const client = checkOut();
 
-    jest.advanceTimersByTime(1_000);
+    vi.advanceTimersByTime(1_000);
     await client.query({ text: 'select "id" from "tenants"', values: [] });
-    jest.advanceTimersByTime(2_000);
+    vi.advanceTimersByTime(2_000);
 
     expect(poolHolders()).toEqual([
       {
@@ -71,7 +73,7 @@ describe('poolHolders', () => {
 
   it('shows a query that has not answered as running', () => {
     const { checkOut } = setup();
-    const client = checkOut(jest.fn(() => new Promise(() => undefined)));
+    const client = checkOut(vi.fn(() => new Promise(() => undefined)));
 
     void client.query('select pg_sleep(60)');
 
@@ -85,7 +87,7 @@ describe('poolHolders', () => {
     let answer: (value: unknown) => void = () => undefined;
     const { checkOut } = setup();
     const client = checkOut(
-      jest
+      vi
         .fn()
         .mockImplementationOnce(
           () => new Promise((resolve) => (answer = resolve))
@@ -106,10 +108,10 @@ describe('poolHolders', () => {
 
   it('names the oldest query not answered, not one queued behind it', () => {
     const { checkOut } = setup();
-    const client = checkOut(jest.fn(() => new Promise(() => undefined)));
+    const client = checkOut(vi.fn(() => new Promise(() => undefined)));
 
     void client.query('select pg_sleep(60)');
-    jest.advanceTimersByTime(5_000);
+    vi.advanceTimersByTime(5_000);
     void client.query('select 2');
 
     expect(poolHolders()[0]).toMatchObject({
@@ -122,7 +124,7 @@ describe('poolHolders', () => {
   it('counts a transaction boundary only once it succeeded', async () => {
     const { checkOut } = setup();
     const client = checkOut(
-      jest
+      vi
         .fn()
         .mockRejectedValueOnce(new Error('no'))
         .mockResolvedValueOnce({ rows: [] })
@@ -156,9 +158,7 @@ describe('poolHolders', () => {
 
   it('settles a failed query, and the caller still sees the failure', async () => {
     const { checkOut } = setup();
-    const client = checkOut(
-      jest.fn(async () => Promise.reject(new Error('x')))
-    );
+    const client = checkOut(vi.fn(async () => Promise.reject(new Error('x'))));
 
     await expect(client.query('select 1')).rejects.toThrow('x');
 
@@ -168,11 +168,9 @@ describe('poolHolders', () => {
   it('settles a query that answers through a callback', () => {
     const { checkOut } = setup();
     const client = checkOut(
-      jest.fn((_text: string, callback: (error: null) => void) =>
-        callback(null)
-      )
+      vi.fn((_text: string, callback: (error: null) => void) => callback(null))
     );
-    const callback = jest.fn();
+    const callback = vi.fn();
 
     client.query('select 1', callback);
 
@@ -217,7 +215,7 @@ describe('poolHolders', () => {
   });
 
   it('wraps a reused client once', async () => {
-    const query = jest.fn(async () => ({ rows: [] }));
+    const query = vi.fn(async () => ({ rows: [] }));
     const { checkOut, release, pool } = setup();
     const client = checkOut(query);
     const wrapped = client.query;
@@ -242,7 +240,7 @@ describe('poolHolders', () => {
   it('lists the longest held first, at most a pool of them', () => {
     const { checkOut } = setup();
     const clients = Array.from({ length: MAX_HOLDERS + 2 }, (_, index) => {
-      jest.advanceTimersByTime(1_000);
+      vi.advanceTimersByTime(1_000);
       const client = checkOut();
       void client.query(`select ${index}`);
       return client;
@@ -257,7 +255,7 @@ describe('poolHolders', () => {
   });
 
   it('records nothing from a client checked out before it was installed', async () => {
-    const query = jest.fn(async () => ({ rows: [] }));
+    const query = vi.fn(async () => ({ rows: [] }));
     const client: Client = { query };
     setup();
 

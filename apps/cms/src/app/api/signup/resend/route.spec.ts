@@ -1,42 +1,47 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { sendPlatformMail } from '@codeware/app-cms/util/email';
 import { rateLimit } from '@codeware/shared/util/human-check';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPayload } from 'payload';
+import { vi } from 'vitest';
 
 import { refuseUnlessHuman } from '../../../../security/public-submit';
 
 import { POST } from './route';
 
 // ESM-only packages the data-access barrel pulls in
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('@payloadcms/db-postgres', () => ({ sql: jest.fn() }));
-jest.mock('@payloadcms/email-nodemailer', () => ({
-  nodemailerAdapter: jest.fn()
+vi.mock('@payloadcms/db-postgres', () => ({ sql: vi.fn() }));
+vi.mock('@payloadcms/email-nodemailer', () => ({
+  nodemailerAdapter: vi.fn()
 }));
 // The real error class is ESM-only; the route does not need it
-jest.mock('payload', () => ({
-  getPayload: jest.fn(),
+vi.mock('payload', () => ({
+  getPayload: vi.fn(),
   ValidationError: class ValidationError extends Error {}
 }));
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
-jest.mock('@codeware/app-cms/util/email', () => ({
-  ...jest.requireActual('@codeware/app-cms/util/email'),
-  sendPlatformMail: jest.fn()
+vi.mock('@codeware/app-cms/util/email', async () => ({
+  ...(await vi.importActual<typeof import('@codeware/app-cms/util/email')>(
+    '@codeware/app-cms/util/email'
+  )),
+  sendPlatformMail: vi.fn()
 }));
-jest.mock('@codeware/shared/util/human-check', () => ({
-  ...jest.requireActual('@codeware/shared/util/human-check'),
-  rateLimit: jest.fn()
+vi.mock('@codeware/shared/util/human-check', async () => ({
+  ...(await vi.importActual<typeof import('@codeware/shared/util/human-check')>(
+    '@codeware/shared/util/human-check'
+  )),
+  rateLimit: vi.fn()
 }));
-jest.mock('../../../../security/public-submit', () => ({
-  refuseUnlessHuman: jest.fn()
+vi.mock('../../../../security/public-submit', () => ({
+  refuseUnlessHuman: vi.fn()
 }));
-jest.mock('../../../../payload.config', () => ({}));
+vi.mock('../../../../payload.config', () => ({ default: {} }));
 
 const body = {
   email: 'Ada@Example.com',
@@ -45,8 +50,8 @@ const body = {
 };
 
 const payload = {
-  find: jest.fn(),
-  logger: { error: jest.fn(), info: jest.fn() },
+  find: vi.fn(),
+  logger: { error: vi.fn(), info: vi.fn() },
   config: { serverURL: 'https://cms.example/', routes: { admin: '/admin' } }
 };
 
@@ -66,28 +71,24 @@ const findResult = (user?: Record<string, unknown>) =>
   payload.find.mockResolvedValue({ docs: user ? [user] : [] });
 
 beforeEach(() => {
-  jest.resetAllMocks();
-  jest
-    .mocked(getEnv)
-    .mockReturnValue({ APP_MODE: { type: 'host' } } as ReturnType<
-      typeof getEnv
-    >);
-  jest.mocked(refuseUnlessHuman).mockResolvedValue(null);
-  jest
-    .mocked(rateLimit)
-    .mockReturnValue({ ok: true } as ReturnType<typeof rateLimit>);
-  jest.mocked(getPayload).mockResolvedValue(payload as never);
-  jest.mocked(sendPlatformMail).mockResolvedValue(undefined as never);
+  vi.resetAllMocks();
+  vi.mocked(getEnv).mockReturnValue({
+    APP_MODE: { type: 'host' }
+  } as ReturnType<typeof getEnv>);
+  vi.mocked(refuseUnlessHuman).mockResolvedValue(null);
+  vi.mocked(rateLimit).mockReturnValue({ ok: true } as ReturnType<
+    typeof rateLimit
+  >);
+  vi.mocked(getPayload).mockResolvedValue(payload as never);
+  vi.mocked(sendPlatformMail).mockResolvedValue(undefined as never);
   findResult();
 });
 
 describe('POST /api/signup/resend', () => {
   it('is not found in tenant mode, and does nothing', async () => {
-    jest
-      .mocked(getEnv)
-      .mockReturnValue({ APP_MODE: { type: 'tenant' } } as ReturnType<
-        typeof getEnv
-      >);
+    vi.mocked(getEnv).mockReturnValue({
+      APP_MODE: { type: 'tenant' }
+    } as ReturnType<typeof getEnv>);
 
     const response = await post();
 
@@ -134,11 +135,9 @@ describe('POST /api/signup/resend', () => {
   });
 
   it('passes a human check refusal through', async () => {
-    jest
-      .mocked(refuseUnlessHuman)
-      .mockResolvedValue(
-        NextResponse.json({ error: 'Slow down' }, { status: 429 })
-      );
+    vi.mocked(refuseUnlessHuman).mockResolvedValue(
+      NextResponse.json({ error: 'Slow down' }, { status: 429 })
+    );
 
     const response = await post();
 
@@ -149,9 +148,9 @@ describe('POST /api/signup/resend', () => {
   });
 
   it('answers the same without looking up when over the per-email limit', async () => {
-    jest
-      .mocked(rateLimit)
-      .mockReturnValue({ ok: false } as ReturnType<typeof rateLimit>);
+    vi.mocked(rateLimit).mockReturnValue({ ok: false } as ReturnType<
+      typeof rateLimit
+    >);
 
     const response = await post();
     await flush();
@@ -203,7 +202,7 @@ describe('POST /api/signup/resend', () => {
       })
     );
     expect(sendPlatformMail).toHaveBeenCalledTimes(1);
-    const [, options] = jest.mocked(sendPlatformMail).mock.calls[0];
+    const [, options] = vi.mocked(sendPlatformMail).mock.calls[0];
     expect(options.to).toBe('ada@example.com');
     expect(options.label).toBe('verify again');
     expect(options.mail.text).toContain(

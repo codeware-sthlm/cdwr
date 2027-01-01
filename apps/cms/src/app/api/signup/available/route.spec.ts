@@ -1,29 +1,30 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { resetRateLimits } from '@codeware/shared/util/human-check';
 import { NextRequest } from 'next/server';
 import { getPayload } from 'payload';
+import { vi } from 'vitest';
 
 import { AVAILABLE_RATE_LIMIT, GET } from './route';
 
 // ESM-only packages the data-access barrel pulls in
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('@payloadcms/db-postgres', () => ({ sql: jest.fn() }));
-jest.mock('@payloadcms/email-nodemailer', () => ({
-  nodemailerAdapter: jest.fn()
+vi.mock('@payloadcms/db-postgres', () => ({ sql: vi.fn() }));
+vi.mock('@payloadcms/email-nodemailer', () => ({
+  nodemailerAdapter: vi.fn()
 }));
-jest.mock('payload', () => ({
-  getPayload: jest.fn(),
+vi.mock('payload', () => ({
+  getPayload: vi.fn(),
   ValidationError: class ValidationError extends Error {}
 }));
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
-jest.mock('../../../../payload.config', () => ({}));
+vi.mock('../../../../payload.config', () => ({ default: {} }));
 
-const payload = { count: jest.fn(), find: jest.fn() };
+const payload = { count: vi.fn(), find: vi.fn() };
 
 /** The settings read and the tenant name lookup answer apart */
 const answer = (settings: Record<string, unknown>, names: string[] = []) =>
@@ -43,23 +44,21 @@ const get = (name?: string) =>
   );
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  vi.resetAllMocks();
   resetRateLimits();
-  jest.mocked(getEnv).mockReturnValue({
+  vi.mocked(getEnv).mockReturnValue({
     APP_MODE: { type: 'host' }
   } as ReturnType<typeof getEnv>);
-  jest.mocked(getPayload).mockResolvedValue(payload as never);
+  vi.mocked(getPayload).mockResolvedValue(payload as never);
   payload.count.mockResolvedValue({ totalDocs: 0 });
   answer({ signupOpen: true });
 });
 
 describe('GET /api/signup/available', () => {
   it('is not found in tenant mode, and does nothing', async () => {
-    jest
-      .mocked(getEnv)
-      .mockReturnValue({ APP_MODE: { type: 'tenant' } } as ReturnType<
-        typeof getEnv
-      >);
+    vi.mocked(getEnv).mockReturnValue({
+      APP_MODE: { type: 'tenant' }
+    } as ReturnType<typeof getEnv>);
 
     const response = await get('Ada Engines');
 

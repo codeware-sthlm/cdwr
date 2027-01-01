@@ -1,13 +1,14 @@
 import { useLivePreview } from '@payloadcms/live-preview-react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { vi } from 'vitest';
 
 import { LivePreview } from './LivePreview.client';
 
-jest.mock('@payloadcms/live-preview-react', () => ({
-  useLivePreview: jest.fn()
+vi.mock('@payloadcms/live-preview-react', () => ({
+  useLivePreview: vi.fn()
 }));
 
-const useLivePreviewMock = jest.mocked(useLivePreview);
+const useLivePreviewMock = vi.mocked(useLivePreview);
 
 const initialData = { title: 'initial' };
 

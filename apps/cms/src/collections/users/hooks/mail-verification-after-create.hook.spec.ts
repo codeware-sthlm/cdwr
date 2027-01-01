@@ -1,24 +1,25 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getPlatformEmailName } from '@codeware/app-cms/data-access';
 import type { CollectionAfterChangeHook } from 'payload';
+import { vi } from 'vitest';
 
 import { mailVerificationAfterCreateHook } from './mail-verification-after-create.hook';
 
 // ESM-only packages the email barrel pulls in
-jest.mock('@payloadcms/email-nodemailer', () => ({
-  nodemailerAdapter: jest.fn()
+vi.mock('@payloadcms/email-nodemailer', () => ({
+  nodemailerAdapter: vi.fn()
 }));
-jest.mock('@codeware/app-cms/data-access', () => ({
-  getPlatformEmailName: jest.fn()
+vi.mock('@codeware/app-cms/data-access', () => ({
+  getPlatformEmailName: vi.fn()
 }));
 
 type HookArgs = Parameters<CollectionAfterChangeHook>[0];
 
 const payload = {
   config: { serverURL: 'https://cms.example', routes: { admin: '/admin' } },
-  findByID: jest.fn(),
-  sendEmail: jest.fn(),
-  logger: { error: jest.fn() }
+  findByID: vi.fn(),
+  sendEmail: vi.fn(),
+  logger: { error: vi.fn() }
 };
 
 const doc = { id: 5, name: 'Ada', email: 'ada@example.com' };
@@ -45,8 +46,8 @@ afterAll(() => {
 
 beforeEach(() => {
   delete process.env['TENANT_ID'];
-  jest.resetAllMocks();
-  jest.mocked(getPlatformEmailName).mockResolvedValue('Acme Platform');
+  vi.resetAllMocks();
+  vi.mocked(getPlatformEmailName).mockResolvedValue('Acme Platform');
   payload.findByID.mockResolvedValue({ _verificationToken: 'verify-token' });
   payload.sendEmail.mockResolvedValue(undefined);
 });

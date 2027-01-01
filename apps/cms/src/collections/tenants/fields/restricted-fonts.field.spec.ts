@@ -1,14 +1,19 @@
+import { vi } from 'vitest';
 // The access lib pulls in ESM-only plugin code that Jest cannot load
-jest.mock('@codeware/app-cms/util/access', () => ({
+vi.mock('@codeware/app-cms/util/access', () => ({
   systemUserAccess: () => false
 }));
 // So does the misc index; the access rule runs on the real helpers
-jest.mock('@codeware/app-cms/util/misc', () => ({
-  hasRole: jest.requireActual(
-    '../../../../../../libs/app-cms/util/misc/src/lib/has-role'
+vi.mock('@codeware/app-cms/util/misc', async () => ({
+  hasRole: (
+    await vi.importActual<
+      typeof import('../../../../../../libs/app-cms/util/misc/src/lib/has-role')
+    >('../../../../../../libs/app-cms/util/misc/src/lib/has-role')
   ).hasRole,
-  isTenant: jest.requireActual(
-    '../../../../../../libs/app-cms/util/misc/src/lib/is-tenant'
+  isTenant: (
+    await vi.importActual<
+      typeof import('../../../../../../libs/app-cms/util/misc/src/lib/is-tenant')
+    >('../../../../../../libs/app-cms/util/misc/src/lib/is-tenant')
   ).isTenant
 }));
 

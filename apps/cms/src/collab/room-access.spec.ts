@@ -1,15 +1,16 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { colorFor } from '@codeware/app-cms/util/collab';
 import { fakePayload } from '@codeware/shared/util/testing/payload';
+import { vi } from 'vitest';
 
 import { ACCESS_CACHE_MS, resetRoomAccess, resolveRoom } from './room-access';
 
 // ESM-only package the access and misc barrels pull in
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
 
-const payload = { auth: jest.fn(), findByID: jest.fn() };
+const payload = { auth: vi.fn(), findByID: vi.fn() };
 
 const user = {
   id: 3,
@@ -22,7 +23,7 @@ const resolve = (collection = 'pages', id = '12', now?: number) =>
   resolveRoom(fakePayload(payload), new Headers(), collection, id, now);
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  vi.resetAllMocks();
   resetRoomAccess();
   payload.auth.mockResolvedValue({ user });
   payload.findByID.mockResolvedValue({ tenant: 7 });

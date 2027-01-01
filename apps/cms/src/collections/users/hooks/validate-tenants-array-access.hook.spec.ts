@@ -1,13 +1,14 @@
 import type { CollectionBeforeChangeHook } from 'payload';
+import { vi } from 'vitest';
 
 import { validateTenantsArrayAccessHook } from './validate-tenants-array-access.hook';
 
 // ESM-only, and not what is under test
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('payload', () => ({ APIError: Error }));
-jest.mock('@codeware/app-cms/util/i18n', () => ({
+vi.mock('payload', () => ({ APIError: Error }));
+vi.mock('@codeware/app-cms/util/i18n', () => ({
   customT: () => (key: string) => key
 }));
 
@@ -21,7 +22,7 @@ const run = (context: Record<string, unknown>) =>
     data,
     operation: 'create',
     originalDoc: undefined,
-    req: { t: jest.fn(), user: undefined }
+    req: { t: vi.fn(), user: undefined }
   } as unknown as Args);
 
 describe('validateTenantsArrayAccessHook', () => {
@@ -55,7 +56,7 @@ describe('validateTenantsArrayAccessHook', () => {
         data: partial,
         operation: 'update',
         originalDoc: { tenants: [{ id: 'row', tenant: 7, role: 'admin' }] },
-        req: { t: jest.fn(), user: undefined }
+        req: { t: vi.fn(), user: undefined }
       } as unknown as Args)
     ).toBe(partial);
   });

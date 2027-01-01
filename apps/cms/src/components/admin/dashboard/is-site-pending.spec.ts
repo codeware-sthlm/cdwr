@@ -1,28 +1,29 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest, TypedUser } from 'payload';
+import { vi } from 'vitest';
 
 import { getSingleTenantId } from '../utils/tenant-where';
 
 import { isSitePending } from './is-site-pending';
 
 // The ESM-only helper is pulled in through the tenant utilities
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('@codeware/app-cms/data-access', () => ({
-  // Not a jest.fn, so resetAllMocks leaves it; reads through the request's payload
+vi.mock('@codeware/app-cms/data-access', () => ({
+  // Not a vi.fn, so resetAllMocks leaves it; reads through the request's payload
   readTenant: (
     req: PayloadRequest,
     id: number,
     options: { overrideAccess: boolean; select?: object }
   ) => req.payload.findByID({ collection: 'tenants', id, ...options, req })
 }));
-jest.mock('../utils/tenant-where', () => ({
-  getSingleTenantId: jest.fn()
+vi.mock('../utils/tenant-where', () => ({
+  getSingleTenantId: vi.fn()
 }));
 
-const findByID = jest.fn();
+const findByID = vi.fn();
 const req = fakeReq({ payload: fakePayload({ findByID }) });
 
 const memberOf = (tenant: number) =>
@@ -34,8 +35,8 @@ const memberOf = (tenant: number) =>
   }) as unknown as TypedUser;
 
 beforeEach(() => {
-  jest.resetAllMocks();
-  jest.mocked(getSingleTenantId).mockResolvedValue(5);
+  vi.resetAllMocks();
+  vi.mocked(getSingleTenantId).mockResolvedValue(5);
   findByID.mockResolvedValue({ status: 'pending' });
 });
 

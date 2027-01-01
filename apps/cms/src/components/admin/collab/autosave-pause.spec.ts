@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+
 import {
   PAUSED_AUTOSAVE_MS,
   nudgeAutosave,
@@ -6,7 +8,7 @@ import {
 
 describe('nudgeAutosave', () => {
   it('updates updatedAt without a value, so nothing is marked modified', () => {
-    const dispatch = jest.fn();
+    const dispatch = vi.fn();
     nudgeAutosave({ title: {}, updatedAt: {} }, dispatch);
     expect(dispatch).toHaveBeenCalledTimes(1);
     expect(dispatch).toHaveBeenCalledWith({
@@ -17,13 +19,13 @@ describe('nudgeAutosave', () => {
   });
 
   it('falls back to the first field outside a row', () => {
-    const dispatch = jest.fn();
+    const dispatch = vi.fn();
     nudgeAutosave({ 'layout.0.title': {}, title: {} }, dispatch);
     expect(dispatch).toHaveBeenCalledWith({ type: 'UPDATE', path: 'title' });
   });
 
   it('does nothing without a field', () => {
-    const dispatch = jest.fn();
+    const dispatch = vi.fn();
     nudgeAutosave({ 'layout.0.title': {} }, dispatch);
     expect(dispatch).not.toHaveBeenCalled();
   });

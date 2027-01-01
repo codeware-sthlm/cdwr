@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { createSiteGateToken } from '@codeware/shared/util/site-gate';
 
 import { passesSiteGate } from './site-gated';

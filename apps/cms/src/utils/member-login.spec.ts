@@ -1,7 +1,9 @@
+import { vi } from 'vitest';
+
 import { loginPageStep } from './member-login';
 
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
 
 const member = (extra: Record<string, unknown> = {}) =>

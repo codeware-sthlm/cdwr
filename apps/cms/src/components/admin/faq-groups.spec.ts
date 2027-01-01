@@ -1,4 +1,5 @@
 import { isFaqTopic } from '@codeware/app-cms/util/definitions';
+import { vi } from 'vitest';
 
 import { groupFaqByTopic } from './faq-groups';
 import { OPEN_HELP_EVENT, openHelp } from './help-events';
@@ -42,7 +43,7 @@ describe('isFaqTopic', () => {
 
 describe('openHelp', () => {
   it('dispatches the event with the topic as detail', () => {
-    const listener = jest.fn();
+    const listener = vi.fn();
     window.addEventListener(OPEN_HELP_EVENT, listener);
     openHelp('drafts');
     openHelp();

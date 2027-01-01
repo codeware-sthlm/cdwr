@@ -1,7 +1,6 @@
-/**
- * @jest-environment node
- */
+// @vitest-environment node
 import { cookies } from 'next/headers';
+import { vi } from 'vitest';
 
 import {
   expiredTrustCookie,
@@ -13,7 +12,7 @@ import {
 } from './trust-cookie';
 import { TRUST_TTL_SECONDS } from './trust-token';
 
-jest.mock('next/headers', () => ({ cookies: jest.fn() }));
+vi.mock('next/headers', () => ({ cookies: vi.fn() }));
 
 describe('trust cookie', () => {
   it('is named after the cookie prefix and the user', () => {
@@ -62,8 +61,8 @@ describe('trust cookie', () => {
   });
 
   it('sets a 30-day http-only cookie with the collection flags', async () => {
-    const set = jest.fn();
-    jest.mocked(cookies).mockResolvedValue({ set } as never);
+    const set = vi.fn();
+    vi.mocked(cookies).mockResolvedValue({ set } as never);
 
     const before = Date.now();
     await setTrustCookie({

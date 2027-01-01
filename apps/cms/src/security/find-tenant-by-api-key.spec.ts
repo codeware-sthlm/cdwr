@@ -1,12 +1,12 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
+import { type Mock, vi } from 'vitest';
 
 import { findTenantByApiKey } from './find-tenant-by-api-key';
 
 const tenant = { id: 7, slug: 'moon' };
 
-const payloadWith = (find: jest.Mock) =>
-  fakePayload({ secret: 'secret', find });
+const payloadWith = (find: Mock) => fakePayload({ secret: 'secret', find });
 
 const req = fakeReq({ transactionID: 'tx' });
 
@@ -16,7 +16,7 @@ const nextKey = () => `key-${++n}`;
 
 describe('findTenantByApiKey', () => {
   it('returns a fresh cache entry without querying again', async () => {
-    const find = jest.fn().mockResolvedValue({ docs: [tenant] });
+    const find = vi.fn().mockResolvedValue({ docs: [tenant] });
     const payload = payloadWith(find);
     const key = nextKey();
 
@@ -27,7 +27,7 @@ describe('findTenantByApiKey', () => {
   });
 
   it('runs a cold lookup on the request it was given', async () => {
-    const find = jest.fn().mockResolvedValue({ docs: [tenant] });
+    const find = vi.fn().mockResolvedValue({ docs: [tenant] });
 
     await expect(
       findTenantByApiKey(payloadWith(find), nextKey(), req)
@@ -40,7 +40,7 @@ describe('findTenantByApiKey', () => {
   });
 
   it('never makes a request-bound caller wait on a pending lookup', async () => {
-    const find = jest
+    const find = vi
       .fn()
       .mockReturnValueOnce(new Promise(() => undefined))
       .mockResolvedValue({ docs: [tenant] });
@@ -55,7 +55,7 @@ describe('findTenantByApiKey', () => {
 
   it('shares no pending lookup bound to a request', async () => {
     let settle: (value: unknown) => void = () => undefined;
-    const find = jest
+    const find = vi
       .fn()
       .mockReturnValueOnce(new Promise((resolve) => (settle = resolve)))
       .mockResolvedValue({ docs: [tenant] });
@@ -63,7 +63,7 @@ describe('findTenantByApiKey', () => {
     const key = nextKey();
 
     // Both lookups start within the same millisecond
-    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
 
     const bound = findTenantByApiKey(payload, key, req);
     await expect(findTenantByApiKey(payload, key)).resolves.toBe(tenant);
@@ -84,7 +84,7 @@ describe('findTenantByApiKey', () => {
   });
 
   it('caches the settled tenant of a request-bound lookup', async () => {
-    const find = jest.fn().mockResolvedValue({ docs: [tenant] });
+    const find = vi.fn().mockResolvedValue({ docs: [tenant] });
     const payload = payloadWith(find);
     const key = nextKey();
 
@@ -98,7 +98,7 @@ describe('findTenantByApiKey', () => {
     ['without', undefined],
     ['with', req]
   ])('caches no failed lookup %s a request', async (_, withReq) => {
-    const find = jest
+    const find = vi
       .fn()
       .mockRejectedValueOnce(new Error('timeout exceeded'))
       .mockResolvedValue({ docs: [tenant] });

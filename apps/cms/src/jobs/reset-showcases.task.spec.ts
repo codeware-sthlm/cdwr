@@ -5,17 +5,18 @@ import {
   showcasesResetSince
 } from '@codeware/app-cms/feature/seed';
 import type { BasePayload } from 'payload';
+import { vi } from 'vitest';
 
 import { runShowcaseReset } from './reset-showcases.task';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 
 // The real seed lib is ESM-only
-jest.mock('@codeware/app-cms/feature/seed', () => ({
-  resetShowcases: jest.fn(),
-  showcasesResetSince: jest.fn(),
+vi.mock('@codeware/app-cms/feature/seed', () => ({
+  resetShowcases: vi.fn(),
+  showcasesResetSince: vi.fn(),
   describeShowcaseReset: (result: { slug: string; status: string }) =>
     `${result.slug}: ${result.status}`
 }));
@@ -31,15 +32,15 @@ const env = (
   mode: 'host' | 'tenant',
   deploy: 'development' | 'preview' | 'production'
 ) =>
-  jest.mocked(getEnv).mockReturnValue({
+  vi.mocked(getEnv).mockReturnValue({
     APP_MODE: { type: mode },
     DEPLOY_ENV: deploy,
     SEED_DATA_URL: 'https://seed.example.com'
   } as never);
 
-const reset = jest.mocked(resetShowcases);
-const doneSince = jest.mocked(showcasesResetSince);
-const logger = { info: jest.fn(), error: jest.fn() };
+const reset = vi.mocked(resetShowcases);
+const doneSince = vi.mocked(showcasesResetSince);
+const logger = { info: vi.fn(), error: vi.fn() };
 const payload = { logger } as unknown as BasePayload;
 
 const ok = (slug: string, recorded = true) =>
@@ -67,7 +68,7 @@ const holdsLock = (results: ShowcaseResetResult[]) =>
 
 describe('runShowcaseReset', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     doneSince.mockResolvedValue(false);
   });
 

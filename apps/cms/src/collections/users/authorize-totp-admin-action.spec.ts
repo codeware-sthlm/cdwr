@@ -1,14 +1,15 @@
-/** @jest-environment node */
+// @vitest-environment node
 import {
   type FakeReqOverrides,
   fakePayload,
   fakeReq
 } from '@codeware/shared/util/testing/payload';
+import { vi } from 'vitest';
 
 import { authorizeTotpAdminAction } from './authorize-totp-admin-action';
 
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
 
 type User = FakeReqOverrides['user'];
@@ -45,7 +46,7 @@ const run = async (
   }: { user?: User; target?: unknown; id?: string } = {},
   options?: { allowSelf?: boolean }
 ) => {
-  const findByID = jest.fn().mockResolvedValue(target);
+  const findByID = vi.fn().mockResolvedValue(target);
   const req = fakeReq({
     user,
     routeParams: { id },

@@ -1,12 +1,13 @@
-/** @jest-environment node */
+// @vitest-environment node
 import type { Access, AccessArgs } from 'payload';
+import { vi } from 'vitest';
 
 import { docImagesNeedSecondFactor } from './doc-images-need-second-factor';
 
 // The misc barrel reaches this ESM-only module, which Jest cannot load
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn(),
-  getTenantListFilter: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn(),
+  getTenantListFilter: vi.fn()
 }));
 
 const notDocImage = { filename: { not_like: 'docs-' } };

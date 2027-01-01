@@ -11,6 +11,7 @@ import {
   killTransaction
 } from 'payload';
 import type { BasePayload } from 'payload';
+import { vi } from 'vitest';
 
 import { hasProvisioningTraces } from '../provisioning/provisioning-traces';
 import { workspaceHasPages } from '../security/first-site-tenant';
@@ -20,31 +21,33 @@ import {
   sweepIdleWorkspaces
 } from './clean-up-idle-workspaces.task';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn(() => ({ APP_MODE: { type: 'host' } }))
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn(() => ({ APP_MODE: { type: 'host' } }))
 }));
 
-jest.mock('@codeware/app-cms/util/email', () => ({
-  platformEmailBrand: jest.fn((name?: string) => (name ? { name } : {})),
-  renderIdleWorkspaceSummaryMail: jest.fn(() => ({ subject: 'summary' })),
-  renderIdleWorkspaceWarningMail: jest.fn(() => ({ subject: 'warning' })),
-  sendPlatformMail: jest.fn()
+vi.mock('@codeware/app-cms/util/email', () => ({
+  platformEmailBrand: vi.fn((name?: string) => (name ? { name } : {})),
+  renderIdleWorkspaceSummaryMail: vi.fn(() => ({ subject: 'summary' })),
+  renderIdleWorkspaceWarningMail: vi.fn(() => ({ subject: 'warning' })),
+  sendPlatformMail: vi.fn()
 }));
 
-jest.mock('payload', () => ({
-  commitTransaction: jest.fn(),
-  createLocalReq: jest.fn(async () => ({ transactionID: 'tx' })),
-  initTransaction: jest.fn(),
-  killTransaction: jest.fn()
+vi.mock('payload', () => ({
+  commitTransaction: vi.fn(),
+  createLocalReq: vi.fn(async () => ({ transactionID: 'tx' })),
+  initTransaction: vi.fn(),
+  killTransaction: vi.fn()
 }));
 
-jest.mock('../provisioning/provisioning-traces', () => ({
-  ...jest.requireActual('../provisioning/provisioning-traces'),
-  hasProvisioningTraces: jest.fn()
+vi.mock('../provisioning/provisioning-traces', async () => ({
+  ...(await vi.importActual<
+    typeof import('../provisioning/provisioning-traces')
+  >('../provisioning/provisioning-traces')),
+  hasProvisioningTraces: vi.fn()
 }));
 
-jest.mock('../security/first-site-tenant', () => ({
-  workspaceHasPages: jest.fn()
+vi.mock('../security/first-site-tenant', () => ({
+  workspaceHasPages: vi.fn()
 }));
 
 const NOW = new Date('2026-09-15T03:00:00.000Z');
@@ -60,18 +63,18 @@ const noDetails = {
   failures: []
 };
 
-const hasPages = jest.mocked(workspaceHasPages);
-const traces = jest.mocked(hasProvisioningTraces);
-const send = jest.mocked(sendPlatformMail);
-const renderSummary = jest.mocked(renderIdleWorkspaceSummaryMail);
-const renderWarning = jest.mocked(renderIdleWorkspaceWarningMail);
+const hasPages = vi.mocked(workspaceHasPages);
+const traces = vi.mocked(hasProvisioningTraces);
+const send = vi.mocked(sendPlatformMail);
+const renderSummary = vi.mocked(renderIdleWorkspaceSummaryMail);
+const renderWarning = vi.mocked(renderIdleWorkspaceWarningMail);
 
-const find = jest.fn();
-const findByID = jest.fn();
-const update = jest.fn();
-const remove = jest.fn();
-const create = jest.fn();
-const logger = { error: jest.fn(), warn: jest.fn(), info: jest.fn() };
+const find = vi.fn();
+const findByID = vi.fn();
+const update = vi.fn();
+const remove = vi.fn();
+const create = vi.fn();
+const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn() };
 const payload = {
   find,
   findByID,
@@ -110,7 +113,7 @@ const admin = (
 
 describe('sweepIdleWorkspaces', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     settings = {
       idleWorkspaceDays: 30,
       signupNotifyEmail: 'owner@example.com',
@@ -658,11 +661,9 @@ describe('sweepIdleWorkspaces', () => {
   });
 
   it('is skipped by the task outside host mode', async () => {
-    jest
-      .mocked(getEnv)
-      .mockReturnValueOnce({ APP_MODE: { type: 'tenant' } } as ReturnType<
-        typeof getEnv
-      >);
+    vi.mocked(getEnv).mockReturnValueOnce({
+      APP_MODE: { type: 'tenant' }
+    } as ReturnType<typeof getEnv>);
 
     const handler = cleanUpIdleWorkspacesTask.handler as (args: {
       req: { payload: BasePayload };
@@ -707,8 +708,8 @@ describe('cleanUpIdleWorkspacesTask', () => {
   }) => Promise<{ output: Record<string, unknown> }>;
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    jest.useFakeTimers({ now: NOW });
+    vi.clearAllMocks();
+    vi.useFakeTimers({ now: NOW });
     settings = {
       idleWorkspaceDays: 30,
       signupNotifyEmail: 'owner@example.com'
@@ -734,7 +735,7 @@ describe('cleanUpIdleWorkspacesTask', () => {
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   const pruneCall = () =>
@@ -842,11 +843,9 @@ describe('cleanUpIdleWorkspacesTask', () => {
   });
 
   it('writes nothing outside host mode', async () => {
-    jest
-      .mocked(getEnv)
-      .mockReturnValueOnce({ APP_MODE: { type: 'tenant' } } as ReturnType<
-        typeof getEnv
-      >);
+    vi.mocked(getEnv).mockReturnValueOnce({
+      APP_MODE: { type: 'tenant' }
+    } as ReturnType<typeof getEnv>);
 
     const { output } = await handler({ req: { payload } });
 

@@ -1,11 +1,12 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
+import { vi } from 'vitest';
 
 import { customComponentBundleEndpoint } from './bundle.endpoint';
 
 const HASH = '0123456789abcdef';
 
-const find = jest.fn();
+const find = vi.fn();
 
 const call = (file: unknown) =>
   customComponentBundleEndpoint.handler(
@@ -14,7 +15,7 @@ const call = (file: unknown) =>
 
 describe('customComponentBundleEndpoint', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     find.mockResolvedValue({ docs: [{ build: { js: 'console.log(1)' } }] });
   });
 

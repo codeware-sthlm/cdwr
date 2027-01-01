@@ -1,4 +1,5 @@
 import type { BasePayload } from 'payload';
+import { vi } from 'vitest';
 
 import {
   type OpenJob,
@@ -7,8 +8,8 @@ import {
   staleComponentBuildIds
 } from './recover-component-builds';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 
 const now = new Date('2026-01-01T12:00:00.000Z');
@@ -139,20 +140,18 @@ describe('recoverComponentBuilds', () => {
     jobs: OpenJob[],
     remaining = 0
   ) => {
-    const find = jest
+    const find = vi
       .fn()
       .mockResolvedValueOnce({ docs: components })
       .mockResolvedValueOnce({ docs: jobs });
-    const update = jest
-      .fn()
-      .mockResolvedValue({ docs: [{ id: 1 }, { id: 2 }] });
-    const queue = jest.fn().mockResolvedValue({ id: 99 });
+    const update = vi.fn().mockResolvedValue({ docs: [{ id: 1 }, { id: 2 }] });
+    const queue = vi.fn().mockResolvedValue({ id: 99 });
     let left = remaining;
-    const run = jest.fn().mockImplementation(async () => {
+    const run = vi.fn().mockImplementation(async () => {
       left = Math.max(left - 1, 0);
       return { noJobsRemaining: left === 0 };
     });
-    const logger = { info: jest.fn(), error: jest.fn() };
+    const logger = { info: vi.fn(), error: vi.fn() };
     const payload = {
       find,
       update,
@@ -162,10 +161,10 @@ describe('recoverComponentBuilds', () => {
     return { payload, find, update, queue, run, logger };
   };
 
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => vi.useRealTimers());
 
   it('queues one build per stale component, then drains the queue', async () => {
-    jest.useFakeTimers({ now });
+    vi.useFakeTimers({ now });
     const { payload, queue, run, update } = setup(
       [component(1, 30), component(2, 30), component(3, 1)],
       [job(2)],
@@ -186,7 +185,7 @@ describe('recoverComponentBuilds', () => {
   });
 
   it('retries a failed build and says why', async () => {
-    jest.useFakeTimers({ now });
+    vi.useFakeTimers({ now });
     const { payload, queue, logger } = setup(
       [component(1, 30, 'failed', [finding(true)])],
       []

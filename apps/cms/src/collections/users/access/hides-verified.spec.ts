@@ -2,12 +2,13 @@ import { readFileSync } from 'fs';
 import { join, resolve } from 'path';
 
 import type { User } from '@codeware/shared/util/payload-types';
+import { vi } from 'vitest';
 
 import { hidesVerified } from './hides-verified';
 
 // ESM-only, and not what is under test
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
 
 const withRole = (role: User['role']): User => ({

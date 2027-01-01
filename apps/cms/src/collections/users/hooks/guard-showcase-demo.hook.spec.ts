@@ -1,9 +1,10 @@
-/** @jest-environment node */
+// @vitest-environment node
 import type {
   CollectionBeforeChangeHook,
   CollectionBeforeDeleteHook,
   CollectionBeforeOperationHook
 } from 'payload';
+import { vi } from 'vitest';
 
 import {
   guardShowcaseDemoDeleteHook,
@@ -11,8 +12,8 @@ import {
   guardShowcaseDemoOperationHook
 } from './guard-showcase-demo.hook';
 
-jest.mock('payload', () => ({ APIError: Error }));
-jest.mock('@codeware/app-cms/util/i18n', () => ({
+vi.mock('payload', () => ({ APIError: Error }));
+vi.mock('@codeware/app-cms/util/i18n', () => ({
   customT: () => (key: string) => key
 }));
 
@@ -40,7 +41,7 @@ const change = (
     data,
     operation,
     originalDoc: operation === 'update' ? { id: 4, email } : undefined,
-    req: { t: jest.fn(), user: { id: 1 } }
+    req: { t: vi.fn(), user: { id: 1 } }
   } as unknown as ChangeArgs);
 
 describe('guardShowcaseDemoHook', () => {
@@ -61,7 +62,7 @@ describe('guardShowcaseDemoHook', () => {
         data: { totpSecret: 'JBSWY3DPEHPK3PXP' },
         operation: 'update',
         originalDoc: { id: 4, email: DEMO },
-        req: { t: jest.fn() }
+        req: { t: vi.fn() }
       } as unknown as ChangeArgs)
     ).toThrow(LOCKED);
   });
@@ -84,7 +85,7 @@ describe('guardShowcaseDemoHook', () => {
         data,
         operation: 'update',
         originalDoc: { id: 4, email: DEMO, name: 'Demo', description: null },
-        req: { t: jest.fn(), user: { id: 1 } }
+        req: { t: vi.fn(), user: { id: 1 } }
       } as unknown as ChangeArgs)
     ).toBe(data);
   });
@@ -124,7 +125,7 @@ describe('guardShowcaseDemoOperationHook', () => {
     guardShowcaseDemoOperationHook({
       args: { data: { email } },
       operation,
-      req: { t: jest.fn() }
+      req: { t: vi.fn() }
     } as unknown as OperationArgs);
 
   it('refuses a demo login its reset mail', () => {
@@ -141,10 +142,10 @@ describe('guardShowcaseDemoOperationHook', () => {
 
 describe('guardShowcaseDemoDeleteHook', () => {
   const remove = (email: string | undefined, user: unknown = { id: 1 }) => {
-    const findByID = jest.fn(async () => (email ? { id: 4, email } : null));
+    const findByID = vi.fn(async () => (email ? { id: 4, email } : null));
     return guardShowcaseDemoDeleteHook({
       id: 4,
-      req: { t: jest.fn(), user, payload: { findByID } }
+      req: { t: vi.fn(), user, payload: { findByID } }
     } as unknown as DeleteArgs);
   };
 

@@ -1,18 +1,19 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { nextTrustEpoch } from '@codeware/app-cms/data-access';
 import type { User } from '@codeware/shared/util/payload-types';
 import type { CollectionBeforeChangeHook } from 'payload';
+import { vi } from 'vitest';
 
 import { forgetTrustOnPasswordChangeHook } from './forget-trust-on-password-change.hook';
 
 // The draw itself is covered in data-access; the barrel is ESM-heavy
-jest.mock('@codeware/app-cms/data-access', () => ({
-  nextTrustEpoch: jest.fn()
+vi.mock('@codeware/app-cms/data-access', () => ({
+  nextTrustEpoch: vi.fn()
 }));
 
 type HookArgs = Parameters<CollectionBeforeChangeHook<User>>[0];
 
-const draw = jest.mocked(nextTrustEpoch);
+const draw = vi.mocked(nextTrustEpoch);
 
 const run = (
   operation: 'create' | 'update',

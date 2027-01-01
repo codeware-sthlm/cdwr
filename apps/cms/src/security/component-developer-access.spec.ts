@@ -1,15 +1,16 @@
 import type { UserAny } from '@codeware/shared/util/payload-types';
 import type { AccessArgs } from 'payload';
+import { vi } from 'vitest';
 
 import { componentDeveloperAccess } from './component-developer-access';
 import { userOnlyAccess } from './user-only-access';
 
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('./user-only-access', () => ({ userOnlyAccess: jest.fn() }));
+vi.mock('./user-only-access', () => ({ userOnlyAccess: vi.fn() }));
 
-const scope = jest.mocked(userOnlyAccess);
+const scope = vi.mocked(userOnlyAccess);
 
 const member = (tenant: number, componentDeveloper: boolean) => ({
   tenant,

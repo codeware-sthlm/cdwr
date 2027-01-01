@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 

@@ -1,9 +1,10 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { canManageOtherUser } from '@codeware/app-cms/util/access';
 import type {
   CollectionBeforeChangeHook,
   CollectionBeforeDeleteHook
 } from 'payload';
+import { vi } from 'vitest';
 
 import { adminAccessToAllDocTenants } from '../access/admin-access-to-all-doc-tenants';
 
@@ -12,25 +13,25 @@ import {
   guardUserManagementHook
 } from './guard-user-management.hook';
 
-jest.mock('payload', () => ({
+vi.mock('payload', () => ({
   Forbidden: class extends Error {
     constructor() {
       super('forbidden');
     }
   }
 }));
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('@codeware/app-cms/util/access', () => ({
-  canManageOtherUser: jest.fn()
+vi.mock('@codeware/app-cms/util/access', () => ({
+  canManageOtherUser: vi.fn()
 }));
 
 type ChangeArgs = Parameters<CollectionBeforeChangeHook>[0];
 type DeleteArgs = Parameters<CollectionBeforeDeleteHook>[0];
 type AccessArgs = Parameters<ReturnType<typeof adminAccessToAllDocTenants>>[0];
 
-const manages = jest.mocked(canManageOtherUser);
+const manages = vi.mocked(canManageOtherUser);
 
 const member = {
   id: 1,
@@ -47,7 +48,7 @@ const admin = {
 const system = { id: 3, collection: 'users', role: 'system-user', tenants: [] };
 const target = { id: 10, role: 'user', tenants: [{ tenant: 7, role: 'user' }] };
 
-const findByID = jest.fn(async () => target);
+const findByID = vi.fn(async () => target);
 
 beforeEach(() => {
   manages.mockReset();
