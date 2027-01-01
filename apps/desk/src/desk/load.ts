@@ -53,7 +53,9 @@ const failure = (error: unknown): DataFailure =>
   typeof error.code === 'string' &&
   'message' in error &&
   typeof error.message === 'string'
-    ? { code: error.code, message: error.message }
+    ? 'resetAt' in error && typeof error.resetAt === 'number'
+      ? { code: error.code, message: error.message, resetAt: error.resetAt }
+      : { code: error.code, message: error.message }
     : { code: 'bad_response', message: String(error) };
 
 /** The ticket's first cdwr PR attachment and when Linear last synced it, in ms */

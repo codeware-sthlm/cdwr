@@ -71,11 +71,13 @@ export type CallOptions = { cache?: { staleTime?: number } };
 /** What a failed `callTool` throws; `code` is what the page reads. */
 export class AdapterError extends Error {
   readonly code: string;
+  readonly resetAt?: number;
 
-  constructor({ code, message }: DataFailure) {
+  constructor({ code, message, resetAt }: DataFailure) {
     super(message);
     this.name = 'AdapterError';
     this.code = code;
+    if (resetAt !== undefined) this.resetAt = resetAt;
   }
 }
 
@@ -351,6 +353,13 @@ export const createAdapter = ({
       server,
       server === LINEAR
         ? async () => {
+            // Every read waits out the hold, whichever path asked for it
+            if (linearHeld())
+              throw new LinearError(
+                'rate_limited',
+                'Linear rate limit reached',
+                holdUntil
+              );
             try {
               const result = await fetch();
               holdStep = 0;
