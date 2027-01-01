@@ -30,13 +30,56 @@ export type LinearErrorCode =
 
 export class LinearError extends Error {
   readonly code: LinearErrorCode;
+  /** When a rate limit lifts (ms epoch), when Linear said so */
+  readonly resetAt: number | null;
 
-  constructor(code: LinearErrorCode, message: string) {
+  constructor(
+    code: LinearErrorCode,
+    message: string,
+    resetAt: number | null = null
+  ) {
     super(message);
     this.name = 'LinearError';
     this.code = code;
+    this.resetAt = resetAt;
   }
 }
+
+type RateLimit = { resetAt: number | null; limit: string | null };
+
+/**
+ * When Linear lets the key back in, and which limit ran out: `Retry-After` (seconds or an
+ * HTTP date) first, else the earliest `X-RateLimit-*-Reset` (epoch ms) of a limit at 0.
+ */
+export const readRateLimit = (headers: Headers, now: number): RateLimit => {
+  const retryAfter = headers.get('Retry-After');
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    const at = Number.isFinite(seconds)
+      ? now + seconds * 1000
+      : Date.parse(retryAfter);
+    if (Number.isFinite(at)) return { resetAt: at, limit: null };
+  }
+  const spent = (['requests', 'complexity'] as const).flatMap((limit) => {
+    const name = limit === 'requests' ? 'Requests' : 'Complexity';
+    const remaining = headers.get(`X-RateLimit-${name}-Remaining`);
+    const reset = Number(headers.get(`X-RateLimit-${name}-Reset`));
+    return remaining?.trim() && Number(remaining) <= 0 && reset > 0
+      ? [{ limit, resetAt: reset }]
+      : [];
+  });
+  if (spent.length === 0) return { resetAt: null, limit: null };
+  return spent.reduce((a, b) => (b.resetAt < a.resetAt ? b : a));
+};
+
+const rateLimited = (headers: Headers, now: number, message: string) => {
+  const { resetAt, limit } = readRateLimit(headers, now);
+  return new LinearError(
+    'rate_limited',
+    limit ? `${message} (${limit})` : message,
+    resetAt
+  );
+};
 
 /** What a Linear error means to the person, for the settings sheet and the row notes alike */
 export const linearMessage = (error: LinearError): string =>
@@ -306,7 +349,11 @@ export const createLinear = ({
       throw new LinearError('unauthorized', 'Linear rejected the API key');
     }
     if (res.status === 429) {
-      throw new LinearError('rate_limited', 'Linear rate limit reached');
+      throw rateLimited(
+        res.headers,
+        now().getTime(),
+        'Linear rate limit reached'
+      );
     }
 
     let json: unknown;
@@ -332,7 +379,7 @@ export const createLinear = ({
         throw new LinearError('unauthorized', message);
       }
       if (codes.includes('RATELIMITED')) {
-        throw new LinearError('rate_limited', message);
+        throw rateLimited(res.headers, now().getTime(), message);
       }
       // A read-only key on a write: "Invalid scope: `write` or `issues:create` required"
       if (errors.some((e) => /invalid scope/i.test(e.message))) {

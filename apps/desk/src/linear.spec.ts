@@ -598,6 +598,79 @@ describe('errors', () => {
   });
 });
 
+describe('rate limit reset', () => {
+  const limited = (headers: Record<string, string>, status = 429) =>
+    new Response(
+      status === 429
+        ? '{}'
+        : JSON.stringify({
+            errors: [
+              { message: 'slow down', extensions: { code: 'RATELIMITED' } }
+            ]
+          }),
+      { status, headers: { 'Content-Type': 'application/json', ...headers } }
+    );
+
+  const reject = async (response: Response) => {
+    const { linear } = setup(response);
+    return (await linear.listOpen().catch((e: unknown) => e)) as LinearError;
+  };
+
+  it('reads Retry-After in seconds', async () => {
+    const error = await reject(limited({ 'Retry-After': '30' }));
+    expect(error).toMatchObject({
+      code: 'rate_limited',
+      resetAt: NOW.getTime() + 30_000
+    });
+  });
+
+  it('reads Retry-After as an HTTP date', async () => {
+    const at = new Date(NOW.getTime() + 120_000);
+    const error = await reject(limited({ 'Retry-After': at.toUTCString() }));
+    expect(error.resetAt).toBe(Math.floor(at.getTime() / 1000) * 1000);
+  });
+
+  it('takes the reset of the spent limit and names it', async () => {
+    const reset = NOW.getTime() + 600_000;
+    const error = await reject(
+      limited(
+        {
+          'X-RateLimit-Requests-Remaining': '40',
+          'X-RateLimit-Requests-Reset': String(NOW.getTime() + 60_000),
+          'X-RateLimit-Complexity-Remaining': '0',
+          'X-RateLimit-Complexity-Reset': String(reset)
+        },
+        200
+      )
+    );
+    expect(error).toMatchObject({
+      code: 'rate_limited',
+      resetAt: reset,
+      message: 'slow down (complexity)'
+    });
+  });
+
+  it('takes the earliest reset when both limits are spent', async () => {
+    const error = await reject(
+      limited({
+        'X-RateLimit-Requests-Remaining': '0',
+        'X-RateLimit-Requests-Reset': String(NOW.getTime() + 60_000),
+        'X-RateLimit-Complexity-Remaining': '0',
+        'X-RateLimit-Complexity-Reset': String(NOW.getTime() + 600_000)
+      })
+    );
+    expect(error).toMatchObject({
+      resetAt: NOW.getTime() + 60_000,
+      message: 'Linear rate limit reached (requests)'
+    });
+  });
+
+  it('has no reset without headers', async () => {
+    const error = await reject(limited({}));
+    expect(error).toMatchObject({ code: 'rate_limited', resetAt: null });
+  });
+});
+
 describe('linearMessage', () => {
   it.each<[LinearErrorCode, string]>([
     ['unauthorized', 'Linear rejected this key.'],
