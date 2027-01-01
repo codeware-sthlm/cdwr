@@ -13998,6 +13998,26 @@ describe('requests', () => {
       ]);
     });
 
+    // Linear stores a ticket id it links as a Markdown link
+    it('reads a linked ticket id as the bare id', () => {
+      expect(
+        items(
+          REQ(
+            'attend [COD-2](https://linear.app/codeware/issue/COD-2/a-title) · once [COD-3](https://linear.app/x) merges',
+            'label [COD-4](https://linear.app/codeware/issue/COD-4/b) agent:ready'
+          )
+        )
+      ).toMatchObject([
+        {
+          kind: 'attend',
+          target: 'COD-2',
+          readable: true,
+          action: 'attend COD-2'
+        },
+        { kind: 'label', target: 'COD-4', label: 'agent:ready', readable: true }
+      ]);
+    });
+
     it('stops at the first line that is not an item', () => {
       expect(
         items('Requests:\n- [ ] attend COD-2\nnote\n- [ ] attend COD-3')
@@ -14274,6 +14294,14 @@ describe('requests', () => {
       expect(
         kinds([], [one([agent(REQ('bogus'), d(1))], { type: 'completed' })])
       ).toEqual([]);
+    });
+
+    it('request-unread: not for an unread item already ticked', () => {
+      const ticked = REQ('bogus', 'attend COD-2').replace(
+        '- [ ] bogus',
+        '- [X] bogus'
+      );
+      expect(kinds([], [one([agent(ticked, d(1))])])).toEqual([]);
     });
 
     it('reads the agent tickets too, once per ticket', () => {
