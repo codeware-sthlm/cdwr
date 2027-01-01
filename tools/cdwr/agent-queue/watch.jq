@@ -1278,7 +1278,8 @@ def request_items:
           | (.value | capture("^\\s*[-*] \\[(?<box>[ xX])\\] (?<t>.*)$")) as $m
           | ($m.t | trim) as $t
           | ($t | capture("^(?<a>.*?) · (?<r>.*)$"; "s")? // { a: $t, r: null }) as $sp
-          | ($sp.a | trim) as $action
+          # Linear stores a ticket id it links as `[COD-1](https://linear.app/…)`: read it as the bare id
+          | ($sp.a | trim | gsub("\\[(?<id>COD-[0-9]+)\\]\\([^)]*\\)"; "\(.id)")) as $action
           | ($sp.r | if . == null then null else trim | if . == "" then null else . end end) as $reason
           | ($action
              | if test("^label COD-[0-9]+ agent:[a-z-]+$") then capture("^label (?<target>COD-[0-9]+) (?<label>agent:[a-z-]+)$") + { kind: "label", text: null }
@@ -2178,7 +2179,8 @@ def request_gaps:
   | (([ $cs[] | select(is_agent | not) | .createdAt | epoch ] | max) as $h
      | $h != null and $last != null and $h > ($last.createdAt | epoch)) as $human_after
   | [ if is_open and $req != null
-         and (($req.body // "" | request_items) as $i | ($i | length) == 0 or any($i[]; .readable | not))
+         # A ticked item asks nothing any more, so only an open one is unread
+         and (($req.body // "" | request_items) as $i | ($i | length) == 0 or any($i[]; (.readable | not) and (.ticked | not)))
       then gap($t; "request-unread"; "\($t)'s request has no item the desk can read";
                "Rewrite the request in the Requests: form the desk reads") else empty end,
       if is_open and $last != null and ($human_after | not)
