@@ -149,16 +149,25 @@ export const SingleTour: Story = {
 
 /**
  * A tour with a queue is not sold out, and the card has to keep those two
- * apart — a visitor decides whether to click from here
+ * apart — a visitor decides whether to click from here. A tour with few seats
+ * left says how many, so the visitor knows to hurry
  */
 export const CapacityStates: Story = {
   name: 'Capacity states',
   args: {
     blockType: 'tours',
     title: 'Guided wine tours',
-    limit: 3,
+    limit: 4,
     tours: [
       tours[0],
+      fixtureTour({
+        ...tours[0],
+        id: 4,
+        title: 'Chianti Classico Autumn',
+        slug: 'chianti-classico-autumn',
+        destination: 'Tuscany, Italy',
+        seatsLeft: 2
+      }),
       fixtureTour({ ...tours[1], signupsQueueOnly: true }),
       fixtureTour({ ...tours[2], signupsFull: true })
     ]
