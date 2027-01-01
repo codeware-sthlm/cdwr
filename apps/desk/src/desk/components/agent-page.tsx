@@ -13,7 +13,8 @@ import { cn } from '@codeware/shared/util/ui';
 import { Bot } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { NONE, elapsed } from '../format';
+import { RUN_COST_WARN_USD } from '../constants';
+import { NONE, elapsed, usd } from '../format';
 import type { Model } from '../model';
 import {
   AGENT_TABS,
@@ -138,6 +139,8 @@ const RunsTable = ({
         <TableHead>Outcome</TableHead>
         <TableHead>Ticket</TableHead>
         <TableHead>Took</TableHead>
+        <TableHead className="text-right max-lg:hidden">Cost</TableHead>
+        <TableHead className="text-right max-lg:hidden">Turns</TableHead>
       </TableRow>
     </TableHeader>
     <TableBody>
@@ -169,6 +172,23 @@ const RunsTable = ({
               : runOpen(r, now)
                 ? 'running'
                 : NONE}
+          </TableCell>
+          <TableCell
+            className={cn(
+              'text-right font-mono text-xs tabular-nums max-lg:hidden',
+              r.costUsd !== null && r.costUsd > RUN_COST_WARN_USD
+                ? 'text-warn-text'
+                : 'text-muted-foreground'
+            )}
+            data-cost=""
+          >
+            {r.costUsd === null ? NONE : usd(r.costUsd, 2)}
+          </TableCell>
+          <TableCell
+            className="text-right font-mono text-xs text-muted-foreground tabular-nums max-lg:hidden"
+            data-turns=""
+          >
+            {r.turns === null ? NONE : r.turns}
           </TableCell>
         </OpenRow>
       ))}

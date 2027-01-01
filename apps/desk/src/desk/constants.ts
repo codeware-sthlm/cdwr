@@ -62,6 +62,7 @@ export const HOST_LOAD_PER_CORE_MAX = 1; // average load per core above this is 
 export const HOST_MEM_USED_MAX = 0.9; // memory used (total minus available) above this share is bad
 export const HOST_DISK_FREE_MIN = 0.1; // disk free below this share is bad
 export const HOST_SWAP_GROWTH_BYTES = 1024 * 1024; // swap in use must grow by more than this over the window to count as growing
+export const RUN_COST_WARN_USD = 10; // a run costing more than this shows its cost in the warning colour
 
 export const SESSION_ATTENDED_MIN = 5; // the Mac's attended session seen within this is attended
 export const SESSION_HANDBACK_MIN = 30; // seen within this it is handing back; also how long a session counts as live
