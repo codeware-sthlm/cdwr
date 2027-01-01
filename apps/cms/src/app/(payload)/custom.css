@@ -141,6 +141,19 @@ div[role='dialog'][data-slot='sheet-content'] {
   }
 }
 
+/* Named grid templates of the admin (`grid-cols-*`) */
+@theme {
+  --grid-template-columns-home-split: 1.55fr 1fr;
+  --grid-template-columns-content-cards: repeat(auto-fill, minmax(244px, 1fr));
+  --grid-template-columns-label-value: auto 1fr;
+}
+
+/* Payload's toolbar metrics as spacing steps (`h-app-header`, `left-gutter-h`) */
+@theme inline {
+  --spacing-app-header: var(--app-header-height);
+  --spacing-gutter-h: var(--gutter-h);
+}
+
 /*
  * Payload's toolbar is transparent by default. Paint it with the theme
  * canvas so it reads as one surface with the page in both modes.

@@ -334,7 +334,7 @@ export function FirstSite({
               <h2 className="text-sm font-medium">
                 {t('firstSite:summaryTitle')}
               </h2>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+              <dl className="grid-cols-label-value grid gap-x-6 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">
                   {t('firstSite:summarySite')}
                 </dt>

@@ -8,7 +8,7 @@ export default function MaintenancePage() {
         alt=""
         width={400}
         height={400}
-        className="pointer-events-none absolute mask-[radial-gradient(ellipse_at_center,black_30%,transparent_75%)] opacity-[0.06] dark:invert"
+        className="pointer-events-none absolute mask-[radial-gradient(ellipse_at_center,black_30%,transparent_75%)] opacity-6 dark:invert"
         aria-hidden
       />
       <h1 className="relative text-2xl font-bold">Under Maintenance</h1>

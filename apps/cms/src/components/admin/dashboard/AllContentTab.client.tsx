@@ -77,7 +77,7 @@ export function AllContentTab({
           <h2 className="mb-3 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
             {groupName}
           </h2>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(244px,1fr))] gap-4">
+          <div className="grid-cols-content-cards grid gap-4">
             {collections.map((col) => {
               const href = `/admin/collections/${col.slug}`;
               const count = counts[col.slug];

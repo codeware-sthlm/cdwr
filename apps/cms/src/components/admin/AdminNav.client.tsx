@@ -655,7 +655,7 @@ function AdminNavContent({
        * would be clobbered on press by its own `active:translate-y-px`, which
        * rewrites the same `--tw-translate-y` and drops the button half its
        * height (animated, since the Button also sets `transition-all`). */}
-      <div className="fixed top-0 left-(--gutter-h) z-50 flex h-[var(--app-header-height)] items-center md:hidden">
+      <div className="left-gutter-h h-app-header fixed top-0 z-50 flex items-center md:hidden">
         <Button
           onClick={toggleSidebar}
           variant="outline"
