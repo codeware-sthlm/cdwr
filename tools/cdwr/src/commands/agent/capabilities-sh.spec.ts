@@ -1755,7 +1755,8 @@ describe('capabilities.sh', () => {
       expect(widened.filter((w) => w.startsWith('unreadable'))).toEqual([]);
       // Each claude invocation and budget default of both scripts
       for (const entry of [
-        'implement.sh $BUDGET_USD: new invocation',
+        'implement.sh $cap: new invocation',
+        'budget AGENT_QUEUE_LOOP_BUDGET_USD new (80)',
         'run.sh $BUDGET_USD: new invocation',
         'daily.sh $SUGGEST_BUDGET_USD: new invocation',
         'daily.sh $DEVLOG_BUDGET_USD: new invocation',

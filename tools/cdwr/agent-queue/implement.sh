@@ -1,7 +1,11 @@
 #!/bin/zsh
 # Scheduled implement-only /work-queue session for the cdwr repo, started by run.sh when approved
-# work waits and no session is alive (watch.jq `launch`). It resumes approved or answered work
+# work waits and the implement lock is free (watch.jq `launch`). It resumes approved or answered work
 # only; it never approves a plan and never claims a new ticket.
+# It loops (COD-1338): after its launch key it parks, takes the next key `wait.sh --loop` gives it and
+# comes back to a parked ticket whose wait resolved, until AGENT_QUEUE_LOOP_TICKETS tickets (4) reached
+# review or a gate, nothing was runnable for AGENT_QUEUE_LOOP_IDLE_MIN minutes (20), or the usage hold
+# stops implement work. AGENT_QUEUE_LOOP_TICKETS=0 runs the old `once` session.
 # Deny by default: dontAsk denies anything not listed. Edit and Write reach only the ticket
 # worktrees beside the agent worktree. No `cd`: a `cd … && git …` compound always prompts, which
 # dontAsk turns into a denial, so the skill uses `git -C` and `pnpm -C … exec` in this mode.
@@ -18,8 +22,17 @@ unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE
 
 HOME_DIR="${AGENT_QUEUE_HOME:?set by cdwr agent install}"
 REPO="${AGENT_QUEUE_REPO:?set by cdwr agent install}"
-# API-equivalent cost cap per session; on Max it guards the usage allowance, nothing is billed.
+# API-equivalent cost cap per session; on Max it guards the usage allowance, nothing is billed. A
+# loop's is a backstop against a runaway session, four once runs' worth: the usage hold stops it
+# between tickets
 BUDGET_USD="${AGENT_QUEUE_IMPLEMENT_BUDGET_USD:-20}"
+LOOP_BUDGET_USD="${AGENT_QUEUE_LOOP_BUDGET_USD:-80}"
+LOOP_TICKETS="${AGENT_QUEUE_LOOP_TICKETS:-4}"
+[[ "$LOOP_TICKETS" == <-> ]] || LOOP_TICKETS=4
+LOOP_IDLE_MIN="${AGENT_QUEUE_LOOP_IDLE_MIN:-20}"
+[[ "$LOOP_IDLE_MIN" == <-> ]] || LOOP_IDLE_MIN=20
+LOOP=true
+(( LOOP_TICKETS > 0 )) || LOOP=false
 KEY="${1:-}"
 TICKET="${KEY%% *}"
 LOGS="$HOME_DIR/logs"
@@ -63,7 +76,8 @@ if ! mkdir "$LOCK" 2>/dev/null; then note "busy: a session is running"; exit 0; 
 # The session's wait.sh writes its `waiting` marker here, under the other user
 chgrp queue "$LOCK" 2>/dev/null && chmod 2770 "$LOCK" || true
 print -r -- "$$" > "$LOCK/pid"
-# The launch key beside the pid, for a deploy that names what it would interrupt
+# The launch key beside the pid, for a deploy that names what it would interrupt; a loop's
+# wait.sh rewrites it with each key it takes
 [[ -n "$KEY" ]] && print -r -- "$KEY" > "$LOCK/key"
 trap '[[ "$(cat "$LOCK/pid" 2>/dev/null)" == "$$" ]] && rm -rf "$LOCK"' EXIT
 
@@ -192,7 +206,14 @@ trap '$claude_done || { [[ -n "$claude_pid" ]] && ! ps -p "$claude_pid" >/dev/nu
 export AGENT_QUEUE_SESSION_KIND=implement
 # and which ticket it was launched for, so its row names it before it registers (a Renovate key has none)
 if [[ "$TICKET" == COD-<-> ]]; then export AGENT_QUEUE_SESSION_TICKET="$TICKET"; else unset AGENT_QUEUE_SESSION_TICKET; fi
-prompt="/work-queue implement-only once"
+# sudo keeps only the env its sudoers file lists, so the loop's numbers go in the prompt
+if $LOOP; then
+  prompt="/work-queue implement-only loop tickets=$LOOP_TICKETS idle=$LOOP_IDLE_MIN"
+  cap="$LOOP_BUDGET_USD"
+else
+  prompt="/work-queue implement-only once"
+  cap="$BUDGET_USD"
+fi
 [[ -n "$KEY" ]] && prompt+=" key=\"$KEY\""
 # The session runs as its own user (claude_launch in lib.sh): sudo keeps only what the sudoers file
 # lists, and the launcher sets the rest (the session's home, the queue home it reads, its clone,
@@ -205,7 +226,7 @@ prompt="/work-queue implement-only once"
     "${DENY[@]}" \
   --permission-mode dontAsk \
   --permission-prompts none \
-  --max-budget-usd "$BUDGET_USD" \
+  --max-budget-usd "$cap" \
   --output-format json \
   --allowedTools \
     Skill Read Grep Glob Agent \
@@ -233,6 +254,11 @@ wait $claude_pid || rc=$?
 ps -p $claude_pid >/dev/null 2>&1 && { wait $claude_pid || rc=$?; }
 claude_done=true
 claude_pid=
+# The ticket in hand when it ended: a loop's wait.sh rewrites the key with each take, and clears it
+# between tickets
+inhand="$(cat "$LOCK/key" 2>/dev/null)" || inhand=""
+inhand="${inhand%% *}"
+[[ -n "$inhand" ]] || inhand="$TICKET"
 
 jq -r '.result // empty, (.errors // [])[]' "$result" >> "$log" 2>/dev/null || cat "$result" >> "$log"
 cost="$(jq -r '.total_cost_usd // empty' "$result" 2>/dev/null || true)"
@@ -250,6 +276,26 @@ fi
 last=
 (( rc == 0 )) && last="$({ jq -r '.result // empty' "$result" 2>/dev/null || true; } | awk 'NF {l = $0} END {print l}')"
 
+# A loop ends with `loop ended: <key> <outcome>, <key> <outcome> · <why>`, its keys in the order it
+# took them. Its launch key alone and not tried reads as the once run's `not tried` (given back);
+# each review failed is noticed as the once run's is, and the rest is one implemented record
+loop_why= loop_keys= loop_failed=()
+if [[ "$last" == "loop ended: "* ]]; then
+  loop_keys="${${last#loop ended: }% · *}"
+  loop_why="${last##* · }"
+  [[ "$last" == *" · "* ]] || loop_why="no reason given"
+  for entry in "${(@s:, :)loop_keys}"; do
+    [[ "$entry" == *" review failed" ]] && loop_failed+=("${entry% review failed}")
+  done
+  if [[ -n "$KEY" && "$loop_keys" == "$KEY not tried" ]]; then
+    last="not tried: $KEY · $loop_why"
+  elif [[ -n "$KEY" && "$loop_keys" == "$KEY review failed" ]]; then
+    # The loop line carries no reason per key; the ticket's Next line names it
+    last="review failed: $KEY · see its Next line"
+    loop_failed=()
+  fi
+fi
+
 # Every ending but an interrupt, the session limit or a crash counts: launch.json is marked ended
 # below, so the key waits for a change to its ticket (watch.jq launch). A crash may be transient, so
 # its key is launched once more and meets the two-miss stop.
@@ -260,7 +306,7 @@ if $interrupted && [[ -e "$LOCK/stop" ]]; then
   read -r reason < "$LOCK/stop" || true
   [[ -n "$reason" ]] || reason="its PR had ended"
   note "stopped: $KEY · $reason$spent"
-  notify action "Agent queue: stopped the implementing session on $TICKET: $reason. Its PR had ended, so it had nothing left to do. Log: $log"
+  notify action "Agent queue: stopped the implementing session on $inhand: $reason. Its PR had ended, so it had nothing left to do. Log: $log"
   record stopped "$KEY · stopped: $reason$spent · log $log"
   telemetry stopped "$KEY · stopped: $reason$spent · log $log"
 elif $interrupted; then
@@ -311,19 +357,29 @@ elif (( rc != 0 )) && limit_hold "$result"; then
   $LIMIT_NEW && notify info "Agent queue: session limit reached, launches held until $(limit_held || print 'the reset')"
   record limited "$KEY · $LIMIT_TEXT$spent · log $log"
   telemetry limited "$KEY · $LIMIT_TEXT$spent · log $log"
+elif (( rc == 0 )) && [[ -n "$loop_keys" ]]; then
+  for k in "${loop_failed[@]}"; do
+    note "fail: review could not run on $k"
+    notify action "Agent queue: the code review could not run on ${k%% *}, so no PR was opened. Log: $log"
+    TICKET="${k%% *}" record failed "$k · review could not run · log $log"
+    TICKET="${k%% *}" telemetry failed "$k · review could not run · log $log"
+  done
+  note "done: loop $loop_keys · $loop_why$spent"
+  record implemented "$KEY · loop: $loop_keys · $loop_why$spent · log $log"
+  telemetry implemented "$KEY · loop: $loop_keys · $loop_why$spent · log $log"
 elif (( rc == 0 )); then
   note "done: $KEY$spent"
   record implemented "$KEY$spent · log $log"
   telemetry implemented "$KEY$spent · log $log"
 elif [[ "$(jq -r '.subtype // empty' "$result" 2>/dev/null)" == error_max_budget_usd ]]; then
-  note "cap: stopped at the \$$BUDGET_USD budget (see $log)"
-  notify urgent "Agent queue: an implementing session on $TICKET hit the \$$BUDGET_USD cap and stopped. Log: $log" run_failed
-  record cap "$KEY · stopped at the \$$BUDGET_USD budget, log $log"
-  telemetry cap "$KEY · stopped at the \$$BUDGET_USD budget, log $log"
+  note "cap: stopped at the \$$cap budget (see $log)"
+  notify urgent "Agent queue: an implementing session on $inhand hit the \$$cap cap and stopped. Log: $log" run_failed
+  record cap "$KEY · stopped at the \$$cap budget, log $log"
+  telemetry cap "$KEY · stopped at the \$$cap budget, log $log"
 else
   counts=false
   note "fail: claude exited $rc (see $log)"
-  notify urgent "Agent queue: an implementing session on $TICKET failed (exit $rc). Log: $log" run_failed
+  notify urgent "Agent queue: an implementing session on $inhand failed (exit $rc). Log: $log" run_failed
   record failed "$KEY · claude exited $rc$spent · log $log"
   telemetry failed "$KEY · claude exited $rc$spent · log $log"
 fi

@@ -820,17 +820,214 @@ describe('implement.sh', () => {
       });
     });
 
-    it('hands the session its key in the prompt', () => {
-      const argv = join(dir, 'argv');
-      writeFileSync(
-        join(bin, 'claude'),
-        `#!/bin/sh\nprintf '%s\\n' "$@" > "${argv}"\nprintf '%s' '{}'\n`
-      );
-      chmodSync(join(bin, 'claude'), 0o755);
-      expect(start().status).toBe(0);
-      expect(readFileSync(argv, 'utf8').split('\n')).toContain(
-        '/work-queue implement-only once key="COD-1 answered"'
-      );
+    describe('the prompt and the budget', () => {
+      const argvOf = (extraEnv: Record<string, string> = {}): string[] => {
+        const argv = join(dir, 'argv');
+        writeFileSync(
+          join(bin, 'claude'),
+          `#!/bin/sh\nprintf '%s\\n' "$@" > "${argv}"\nprintf '%s' '{}'\n`
+        );
+        chmodSync(join(bin, 'claude'), 0o755);
+        expect(start(extraEnv).status).toBe(0);
+        return readFileSync(argv, 'utf8').split('\n');
+      };
+
+      it('hands the session its key in a loop prompt by default, with the loop backstop', () => {
+        const argv = argvOf();
+        expect(argv).toContain(
+          '/work-queue implement-only loop tickets=4 idle=20 key="COD-1 answered"'
+        );
+        expect(argv[argv.indexOf('--max-budget-usd') + 1]).toBe('80');
+      });
+
+      it('takes the loop backstop from the env', () => {
+        const argv = argvOf({ AGENT_QUEUE_LOOP_BUDGET_USD: '40' });
+        expect(argv[argv.indexOf('--max-budget-usd') + 1]).toBe('40');
+      });
+
+      it('puts the loop numbers from the env in the prompt', () => {
+        expect(
+          argvOf({
+            AGENT_QUEUE_LOOP_TICKETS: '2',
+            AGENT_QUEUE_LOOP_IDLE_MIN: '5'
+          })
+        ).toContain(
+          '/work-queue implement-only loop tickets=2 idle=5 key="COD-1 answered"'
+        );
+      });
+
+      it('falls back to the defaults for numbers that are not whole', () => {
+        expect(
+          argvOf({
+            AGENT_QUEUE_LOOP_TICKETS: 'many',
+            AGENT_QUEUE_LOOP_IDLE_MIN: '1.5'
+          })
+        ).toContain(
+          '/work-queue implement-only loop tickets=4 idle=20 key="COD-1 answered"'
+        );
+      });
+
+      it('runs the old once session with its dollar budget when the loop is off', () => {
+        const argv = argvOf({ AGENT_QUEUE_LOOP_TICKETS: '0' });
+        expect(argv).toContain(
+          '/work-queue implement-only once key="COD-1 answered"'
+        );
+        expect(argv[argv.indexOf('--max-budget-usd') + 1]).toBe('20');
+      });
+
+      it('takes the once budget from the env', () => {
+        const argv = argvOf({
+          AGENT_QUEUE_LOOP_TICKETS: '0',
+          AGENT_QUEUE_IMPLEMENT_BUDGET_USD: '7'
+        });
+        expect(argv[argv.indexOf('--max-budget-usd') + 1]).toBe('7');
+      });
+    });
+
+    describe('a loop that ended', () => {
+      const launchFile = (): string => join(queueHome, 'launch.json');
+      const seed = (): void => {
+        mkdirSync(queueHome, { recursive: true });
+        writeFileSync(
+          launchFile(),
+          JSON.stringify({ key: 'COD-1 answered', launches: 1 })
+        );
+      };
+      const launches = (): unknown =>
+        JSON.parse(readFileSync(launchFile(), 'utf8'));
+      const ended = (line: string): string =>
+        JSON.stringify({
+          total_cost_usd: 2,
+          num_turns: 30,
+          result: `worked a while\n\n${line}\n`
+        });
+      let sent: string;
+
+      beforeEach(() => {
+        sent = join(dir, 'notices');
+        mkdirSync(queueHome, { recursive: true });
+        writeFileSync(
+          join(queueHome, 'notify.sh'),
+          `#!/bin/sh\necho "$@" >> "${sent}"\n`
+        );
+        chmodSync(join(queueHome, 'notify.sh'), 0o755);
+      });
+
+      it('reads its launch key alone as not tried like a once run: given back and untried', () => {
+        seed();
+        fakeClaude(
+          0,
+          ended(
+            'loop ended: COD-1 answered not tried · held by another session'
+          )
+        );
+        expect(start().status).toBe(0);
+        expect(launches()).toEqual({
+          key: 'COD-1 answered',
+          launches: 0,
+          refunded: true,
+          ended: true
+        });
+        const last = rows('runs.jsonl').at(-1);
+        expect(last).toMatchObject({ outcome: 'untried', ticket: 'COD-1' });
+        expect(last?.['detail']).toContain(
+          'COD-1 answered · held by another session'
+        );
+        expect(rows('runs.jsonl').map((r) => r['outcome'])).not.toContain(
+          'implemented'
+        );
+      });
+
+      it('reads its launch key alone as review failed like a once run', () => {
+        seed();
+        fakeClaude(
+          0,
+          ended('loop ended: COD-1 answered review failed · diff read denied')
+        );
+        expect(start().status).toBe(0);
+        expect(launches()).toEqual({
+          key: 'COD-1 answered',
+          launches: 1,
+          ended: true
+        });
+        const failed = rows('runs.jsonl').filter(
+          (r) => r['outcome'] === 'failed'
+        );
+        expect(failed).toHaveLength(1);
+        expect(failed[0]).toMatchObject({ ticket: 'COD-1' });
+        expect(failed[0]?.['detail']).toContain(
+          'COD-1 answered · review could not run: see its Next line'
+        );
+        expect(rows('runs.jsonl').map((r) => r['outcome'])).not.toContain(
+          'implemented'
+        );
+      });
+
+      it('records one implemented row naming the keys and the reason', () => {
+        seed();
+        fakeClaude(
+          0,
+          ended(
+            'loop ended: COD-1 answered in review, COD-2 approved in review · no more runnable work'
+          )
+        );
+        expect(start().status).toBe(0);
+        const outcomes = rows('runs.jsonl').map((r) => r['outcome']);
+        expect(outcomes).toEqual(['launched', 'implemented']);
+        const last = rows('runs.jsonl').at(-1);
+        expect(last).toMatchObject({ ticket: 'COD-1' });
+        expect(last?.['detail']).toContain(
+          'COD-1 answered · loop: COD-1 answered in review, COD-2 approved in review · no more runnable work'
+        );
+        expect(launches()).toEqual({
+          key: 'COD-1 answered',
+          launches: 1,
+          ended: true
+        });
+        expect(existsSync(join(queueHome, 'implement.lock'))).toBe(false);
+      });
+
+      it('records a failed row and an action notice for each other key whose review failed', () => {
+        seed();
+        fakeClaude(
+          0,
+          ended(
+            'loop ended: COD-1 answered in review, COD-2 approved review failed, COD-3 answered review failed · idle 20 min'
+          )
+        );
+        expect(start().status).toBe(0);
+        const failed = rows('runs.jsonl').filter(
+          (r) => r['outcome'] === 'failed'
+        );
+        expect(failed.map((r) => r['ticket'])).toEqual(['COD-2', 'COD-3']);
+        expect(failed[0]?.['detail']).toContain(
+          'COD-2 approved · review could not run'
+        );
+        expect(rows('runs.jsonl').at(-1)).toMatchObject({
+          outcome: 'implemented',
+          ticket: 'COD-1'
+        });
+        const text = readFileSync(sent, 'utf8');
+        expect(text.match(/--level action/g)).toHaveLength(2);
+        expect(text).toContain('code review could not run on COD-2');
+        expect(text).toContain('code review could not run on COD-3');
+      });
+
+      it('records no reason given when the loop line has none', () => {
+        seed();
+        fakeClaude(0, ended('loop ended: COD-1 answered in review'));
+        expect(start().status).toBe(0);
+        expect(rows('runs.jsonl').at(-1)?.['detail']).toContain(
+          'loop: COD-1 answered in review · no reason given'
+        );
+      });
+
+      it('takes a line that does not start the loop format for a plain implemented run', () => {
+        seed();
+        fakeClaude(0, ended('the loop ended: COD-1 answered in review · x'));
+        expect(start().status).toBe(0);
+        expect(rows('runs.jsonl').at(-1)?.['detail']).not.toContain('loop:');
+      });
     });
 
     it.each([
@@ -1234,9 +1431,9 @@ describe('implement.sh', () => {
       };
 
       it('tags a hit cap as run_failed', () => {
-        fakeClaude(1, '{"subtype":"error_max_budget_usd","total_cost_usd":20}');
+        fakeClaude(1, '{"subtype":"error_max_budget_usd","total_cost_usd":80}');
         expect(told()).toMatch(
-          /--level urgent --source implement --push run_failed Agent queue: an implementing session on COD-1 hit the \$20 cap and stopped/
+          /--level urgent --source implement --push run_failed Agent queue: an implementing session on COD-1 hit the \$80 cap and stopped/
         );
       });
 
