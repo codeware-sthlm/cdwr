@@ -181,11 +181,13 @@ const setup = () => {
   };
   let focus: () => void = () => undefined;
   const stopFocus = vi.fn();
+  let hidden = false;
   const events = {
     onFocus: (onFocus: () => void) => {
       focus = onFocus;
       return stopFocus;
-    }
+    },
+    hidden: () => hidden
   };
   const onLive = vi.fn();
   const adapter = createAdapter({ linear, supabase, events, onLive });
@@ -207,6 +209,9 @@ const setup = () => {
         updated_at: '2026-10-28T12:00:00.000Z'
       }),
     stopFocus,
+    setHidden: (value: boolean) => {
+      hidden = value;
+    },
     fireChange: () => changed(),
     fireHostMetrics: () => hostEvent(),
     firePlanUsage: () => planEvent(),
@@ -1099,7 +1104,119 @@ describe('createAdapter', () => {
       );
       h.fireIssue('uuid-1', 'COD-1');
       await settle();
+      expect(h.linear.listOpen).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5000);
       expect(h.linear.listOpen).toHaveBeenCalledTimes(2);
+    });
+
+    it('refreshes the lists once for a burst of failed lookups', async () => {
+      const h = setup();
+      await watchAll(h);
+      h.linear.getIssueSummary.mockRejectedValue(
+        new LinearError('network', 'offline')
+      );
+      for (const id of ['a', 'b', 'c', 'd']) h.fireIssue(id, null);
+      await settle();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(h.linear.getIssueSummary).toHaveBeenCalledTimes(4);
+      expect(h.linear.listOpen).toHaveBeenCalledTimes(2);
+      expect(h.linear.listIdeas).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(h.linear.listOpen).toHaveBeenCalledTimes(2);
+    });
+
+    it('holds Linear after a rate limit and reads only the lists when it ends', async () => {
+      const h = setup();
+      await watchAll(h);
+      h.adapter.watchTool(
+        'Linear',
+        'get_issue',
+        { id: 'COD-1' },
+        () => undefined
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      const resetAt = Date.now() + 90_000;
+      h.linear.getIssueSummary.mockRejectedValue(
+        new LinearError('rate_limited', 'slow down', resetAt)
+      );
+      h.fireIssue('uuid-1', 'COD-1');
+      await settle();
+      expect(h.linear.getIssueSummary).toHaveBeenCalledTimes(1);
+
+      // During the hold nothing reaches Linear: events, focus, reconnect
+      h.fireIssue('uuid-2', 'COD-2');
+      h.fireFocus();
+      h.fireStatus(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(h.linear.getIssueSummary).toHaveBeenCalledTimes(1);
+      expect(h.linear.listOpen).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(30_000 - 500);
+      expect(h.linear.listOpen).toHaveBeenCalledTimes(2);
+      expect(h.linear.listIdeas).toHaveBeenCalledTimes(2);
+      expect(h.linear.getIssue).toHaveBeenCalledTimes(1);
+      expect(h.linear.listComments).not.toHaveBeenCalled();
+    });
+
+    it('backs off 60 s, doubling per refusal, capped at 10 minutes', async () => {
+      const h = setup();
+      watchOpen(h.adapter);
+      await vi.advanceTimersByTimeAsync(0);
+      h.linear.listOpen.mockRejectedValue(
+        new LinearError('rate_limited', 'slow down')
+      );
+      h.adapter.invalidate('Linear');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.linear.listOpen).toHaveBeenCalledTimes(2);
+
+      // Each hold ends in a list read that is refused again: 60, 120, 240, 480, 600, 600
+      let calls = 2;
+      for (const wait of [60, 120, 240, 480, 600, 600]) {
+        await vi.advanceTimersByTimeAsync(wait * 1000 - 1);
+        expect(h.linear.listOpen).toHaveBeenCalledTimes(calls);
+        await vi.advanceTimersByTimeAsync(1);
+        calls += 1;
+        expect(h.linear.listOpen).toHaveBeenCalledTimes(calls);
+      }
+    });
+
+    it('tells the watcher when the desk reads again, capped at 10 minutes', async () => {
+      const h = setup();
+      const events: WatchEvent[] = [];
+      watchOpen(h.adapter, events);
+      await vi.advanceTimersByTimeAsync(0);
+      h.linear.listOpen.mockRejectedValue(
+        new LinearError('rate_limited', 'slow down', Date.now() + 3_600_000)
+      );
+      h.adapter.invalidate('Linear');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(events.at(-1)).toEqual({
+        type: 'error',
+        error: {
+          code: 'rate_limited',
+          message: 'slow down',
+          resetAt: Date.now() + 600_000
+        }
+      });
+    });
+
+    it('starts over at 60 s after a list read succeeds', async () => {
+      const h = setup();
+      watchOpen(h.adapter);
+      await vi.advanceTimersByTimeAsync(0);
+      h.linear.listOpen.mockRejectedValueOnce(
+        new LinearError('rate_limited', 'slow down')
+      );
+      h.adapter.invalidate('Linear');
+      await vi.advanceTimersByTimeAsync(60_000);
+      // The post-hold read succeeded, so the next refusal waits 60 s again
+      expect(h.linear.listOpen).toHaveBeenCalledTimes(3);
+      h.linear.listOpen.mockRejectedValueOnce(
+        new LinearError('rate_limited', 'slow down')
+      );
+      h.adapter.invalidate('Linear');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(h.linear.listOpen).toHaveBeenCalledTimes(5);
     });
 
     it('coalesces events of one issue into one lookup', async () => {
@@ -1194,6 +1311,7 @@ describe('createAdapter', () => {
     watchOpen(adapter);
     await vi.advanceTimersByTimeAsync(0);
 
+    await vi.advanceTimersByTimeAsync(60_000);
     fireStatus(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(linear.listOpen).toHaveBeenCalledTimes(2);
@@ -1201,9 +1319,41 @@ describe('createAdapter', () => {
     fireStatus(false);
     await vi.advanceTimersByTimeAsync(0);
     expect(linear.listOpen).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60_000);
     fireStatus(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(linear.listOpen).toHaveBeenCalledTimes(3);
+  });
+
+  it('skips the Linear refresh on a join right after a list read', async () => {
+    const { adapter, linear, fireStatus } = setup();
+    watchOpen(adapter);
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    fireStatus(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(linear.listOpen).toHaveBeenCalledTimes(1);
+
+    // A read made before the channel went down misses what changed while it was down
+    fireStatus(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    fireStatus(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(linear.listOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not poll Linear on the 5-minute timer while the desk is hidden', async () => {
+    const { adapter, linear, setHidden } = setup();
+    watchOpen(adapter);
+    await vi.advanceTimersByTimeAsync(0);
+
+    setHidden(true);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(linear.listOpen).toHaveBeenCalledTimes(1);
+
+    setHidden(false);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(linear.listOpen).toHaveBeenCalledTimes(2);
   });
 
   it('reports the channel health through onLive', async () => {

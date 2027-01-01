@@ -29,6 +29,14 @@ export const REFRESH_MS = 5 * 60 * 1000;
 export const ISSUE_COALESCE_MS = 500;
 export const FOCUS_DEBOUNCE_MS = 10 * 1000;
 export const BACKOFF_MS = [15 * 1000, 30 * 1000, 60 * 1000];
+/** The longest Linear is left alone after a rate limit, whatever its reset says */
+export const LINEAR_HOLD_MAX_MS = 10 * 60 * 1000;
+/** The first hold when Linear names no reset; it doubles per consecutive refusal */
+export const LINEAR_BACKOFF_MS = 60 * 1000;
+/** A failed summary lookup refreshes the lists at most once per this window */
+export const SUMMARY_FAIL_COALESCE_MS = 5 * 1000;
+/** A reconnect skips the Linear refresh when the lists were read this recently */
+export const RECONNECT_FRESH_MS = 60 * 1000;
 
 /** What each request answers with, by server and tool */
 export type Requests = {
@@ -43,7 +51,12 @@ export type Requests = {
 type Server = keyof Requests;
 type Tool<S extends Server> = keyof Requests[S] & string;
 
-export type DataFailure = { code: string; message: string };
+export type DataFailure = {
+  code: string;
+  message: string;
+  /** When a Linear rate limit lifts (ms epoch), when Linear said so */
+  resetAt?: number;
+};
 
 export type DataResult<T = unknown> = {
   payload: T;
@@ -70,6 +83,8 @@ export class AdapterError extends Error {
 export type DataEvents = {
   /** Calls `onFocus` when the window regains focus; returns the way to stop. */
   onFocus: (onFocus: () => void) => () => void;
+  /** Whether the desk is out of sight; absent means it is not */
+  hidden?: () => boolean;
 };
 
 export type AdapterOptions = {
@@ -142,11 +157,17 @@ const browserEvents: DataEvents = {
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }
+  },
+  hidden: () =>
+    typeof document !== 'undefined' && document.visibilityState === 'hidden'
 };
 
 const toFailure = (error: unknown): DataFailure => {
-  if (error instanceof LinearError || error instanceof SupabaseError)
+  if (error instanceof LinearError)
+    return error.resetAt === null
+      ? { code: error.code, message: error.message }
+      : { code: error.code, message: error.message, resetAt: error.resetAt };
+  if (error instanceof SupabaseError)
     return { code: error.code, message: error.message };
   return {
     code: 'bad_response',
@@ -288,9 +309,71 @@ export const createAdapter = ({
   onLive,
   onIssue
 }: AdapterOptions) => {
+  let stopped = false;
+  const stopFns: (() => void)[] = [];
+
+  // After a rate limit Linear is left alone until the hold ends; one timer then reads the lists
+  let holdUntil = 0;
+  let holdStep = 0;
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastLinearOk = -Infinity;
+  let lastDownAt = -Infinity;
+  stopFns.push(() => clearTimeout(holdTimer));
+
+  const linearHeld = (): boolean => now() < holdUntil;
+
+  const startHold = (error: LinearError): void => {
+    if (stopped) return;
+    const at = now();
+    const known = error.resetAt !== null && error.resetAt > at;
+    // Refusals of one burst count once
+    if (!known && linearHeld()) return;
+    let wait: number;
+    if (known && error.resetAt !== null) wait = error.resetAt - at;
+    else {
+      wait = LINEAR_BACKOFF_MS * 2 ** Math.min(holdStep, 16);
+      holdStep += 1;
+    }
+    const until = at + Math.min(wait, LINEAR_HOLD_MAX_MS);
+    if (until <= holdUntil) return;
+    holdUntil = until;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      holdTimer = undefined;
+      // A timer may fire a little before the clock reaches the end
+      holdUntil = 0;
+      refreshLists();
+    }, until - at);
+  };
+
   const sources: Tracked[] = [];
   const track = <T>(server: Server, fetch: () => Promise<T>): Source<T> => {
-    const source = createSource(server, fetch, now);
+    const source = createSource(
+      server,
+      server === LINEAR
+        ? async () => {
+            try {
+              const result = await fetch();
+              holdStep = 0;
+              return result;
+            } catch (error) {
+              if (
+                !(error instanceof LinearError) ||
+                error.code !== 'rate_limited'
+              )
+                throw error;
+              startHold(error);
+              // The notice names when the desk reads again, not Linear's uncapped reset
+              throw new LinearError(
+                error.code,
+                error.message,
+                holdUntil > now() ? holdUntil : error.resetAt
+              );
+            }
+          }
+        : fetch,
+      now
+    );
     sources.push(source);
     return source;
   };
@@ -299,9 +382,11 @@ export const createAdapter = ({
   let listFetches = 0;
   const listed =
     <T>(fetch: () => Promise<T>) =>
-    () => {
+    async () => {
       listFetches += 1;
-      return fetch();
+      const result = await fetch();
+      lastLinearOk = now();
+      return result;
     };
   const open = track(
     LINEAR,
@@ -440,9 +525,6 @@ export const createAdapter = ({
     message: `Unknown request ${server}.${tool}`
   });
 
-  let stopped = false;
-  const stopFns: (() => void)[] = [];
-
   const refreshWatched = (server: Server): Promise<void> =>
     Promise.all(
       sources
@@ -451,7 +533,7 @@ export const createAdapter = ({
     ).then(() => undefined);
 
   const refreshLinear = () => {
-    if (!stopped) void refreshWatched(LINEAR);
+    if (!stopped && !linearHeld()) void refreshWatched(LINEAR);
   };
   const refreshHostMetrics = () => {
     if (!stopped && hostMetrics.watching()) void hostMetrics.refresh();
@@ -550,8 +632,20 @@ export const createAdapter = ({
   });
 
   const refreshLists = (): void => {
+    if (stopped || linearHeld()) return;
     for (const s of [open, ideas, closed, closedSentry])
       if (s.watching()) void s.refresh();
+  };
+
+  // A burst of failed lookups asks for one list refresh, not one each
+  let soonTimer: ReturnType<typeof setTimeout> | undefined;
+  stopFns.push(() => clearTimeout(soonTimer));
+  const refreshListsSoon = (): void => {
+    if (stopped || soonTimer !== undefined) return;
+    soonTimer = setTimeout(() => {
+      soonTimer = undefined;
+      refreshLists();
+    }, SUMMARY_FAIL_COALESCE_MS);
   };
 
   const applyIssue = async (
@@ -559,6 +653,8 @@ export const createAdapter = ({
     identifier: string | null,
     removed: boolean
   ): Promise<void> => {
+    // Held: the lists read when the hold ends cover this change
+    if (!removed && linearHeld()) return;
     const lookup = ++lookups;
     latest.set(issueId, lookup);
     const listsAtStart = listFetches;
@@ -566,9 +662,10 @@ export const createAdapter = ({
     try {
       // A removed issue is still readable from Linear, with its last state
       summary = removed ? null : await linear.getIssueSummary(issueId);
-    } catch {
-      if (!stopped && latest.get(issueId) === lookup)
-        void refreshWatched(LINEAR);
+    } catch (error) {
+      if (error instanceof LinearError && error.code === 'rate_limited')
+        startHold(error);
+      else if (!stopped && latest.get(issueId) === lookup) refreshListsSoon();
       return;
     }
     if (stopped || latest.get(issueId) !== lookup) return;
@@ -649,7 +746,7 @@ export const createAdapter = ({
   let backoffTimer: ReturnType<typeof setTimeout> | undefined;
 
   const timer = setInterval(() => {
-    refreshLinear();
+    if (!events.hidden?.()) refreshLinear();
     if (!subscribed) refreshSupabase();
     else {
       refreshGuard();
@@ -711,12 +808,17 @@ export const createAdapter = ({
             connection.retries += 1;
             connection.upSince = null;
             connection.downSince ??= now();
+            lastDownAt = now();
           }
         }
         subscribed = healthy;
         if (healthy) {
-          // Events may have been missed before the channel joined or while it was down
-          refreshLinear();
+          // Events may have been missed before the channel joined or while it was down;
+          // a recent read made since it went down already has them
+          const fresh =
+            lastLinearOk > lastDownAt &&
+            now() - lastLinearOk < RECONNECT_FRESH_MS;
+          if (!fresh) refreshLinear();
           resetBackoff();
         } else {
           scheduleBackoff();
