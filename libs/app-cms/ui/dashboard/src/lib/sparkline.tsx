@@ -8,7 +8,7 @@ import {
 
 export type SparklineProps = {
   values: readonly number[];
-  /** Read by assistive tech in place of the drawing */
+  /** Read by assistive tech in place of the drawing; empty hides it from them */
   label: string;
   /** Tint the area under the line, faintly */
   area?: boolean;
@@ -24,8 +24,9 @@ export function Sparkline({ values, label, area, className }: SparklineProps) {
   const points = sparklinePoints(values);
   return (
     <svg
-      role="img"
-      aria-label={label}
+      {...(label
+        ? { role: 'img', 'aria-label': label }
+        : { 'aria-hidden': true })}
       viewBox={`0 0 ${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT}`}
       preserveAspectRatio="none"
       className={cn('h-12 w-full overflow-visible', className)}

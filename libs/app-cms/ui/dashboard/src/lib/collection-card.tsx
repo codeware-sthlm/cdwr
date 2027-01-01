@@ -9,6 +9,7 @@ import {
 import { PlusIcon, StarIcon } from '@heroicons/react/24/outline';
 import { StarIcon as StarSolidIcon } from '@heroicons/react/24/solid';
 
+import { Sparkline } from './sparkline';
 import type { IconComponent, LinkComponent } from './types';
 
 export type CollectionCardProps = {
@@ -33,6 +34,18 @@ export type CollectionCardProps = {
   onStarredChange?: (starred: boolean) => void;
   /** Localized label for the star toggle, e.g. `Show in sidebar`. */
   starLabel?: string;
+  /**
+   * Edits per day, oldest first and today last. Shows a sparkline in the
+   * footer, also when every count is zero. Omit to hide it.
+   */
+  activity?: readonly number[];
+  /** Footer text beside the sparkline, e.g. `4 edits this week`. */
+  activityLabel?: string;
+  /**
+   * The sparkline's label for assistive tech, e.g. `Edits per day, last 14
+   * days`. Falls back to `activityLabel`.
+   */
+  activityAriaLabel?: string;
 };
 
 /**
@@ -51,7 +64,10 @@ export function CollectionCard({
   linkComponent: LinkComp = 'a',
   starred = false,
   onStarredChange,
-  starLabel
+  starLabel,
+  activity,
+  activityLabel,
+  activityAriaLabel
 }: CollectionCardProps) {
   return (
     <Card variant="bordered" interactive className="relative h-full gap-3 py-4">
@@ -94,7 +110,25 @@ export function CollectionCard({
         )}
       </CardContent>
       <CardFooter className="justify-between py-3">
-        <span className="text-xs text-muted-foreground">{countLabel}</span>
+        {activity ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {countLabel}
+            </span>
+            <Sparkline
+              values={activity}
+              label={activityAriaLabel ?? activityLabel ?? ''}
+              className="h-4 w-12 shrink-0 text-muted-foreground"
+            />
+            {activityLabel && (
+              <span className="truncate text-xs text-muted-foreground">
+                {activityLabel}
+              </span>
+            )}
+          </div>
+        ) : (
+          <span className="text-xs text-muted-foreground">{countLabel}</span>
+        )}
         {createHref && (
           <Button asChild variant="brand" size="sm" className="relative z-10">
             <LinkComp href={createHref}>

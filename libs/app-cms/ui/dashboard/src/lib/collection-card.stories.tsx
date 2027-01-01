@@ -98,6 +98,46 @@ export const Starred: StoryObj = {
   )
 };
 
+/** A 14-day edit sparkline beside the count; today is the last value. */
+export const BusyActivity: StoryObj = {
+  render: () => (
+    <div className="w-72">
+      <CollectionCard
+        href="#"
+        createHref="#new"
+        label="Posts"
+        description="Articles and news published to the blog."
+        countLabel="47 items"
+        newLabel="New"
+        icon={getSlugIcon('posts')}
+        activity={[0, 2, 1, 0, 0, 3, 5, 1, 0, 4, 2, 6, 3, 8]}
+        activityLabel="24 edits this week"
+        activityAriaLabel="Edits per day, last 14 days"
+      />
+    </div>
+  )
+};
+
+/** No edits in 14 days still shows the (flat) sparkline. */
+export const QuietActivity: StoryObj = {
+  render: () => (
+    <div className="w-72">
+      <CollectionCard
+        href="#"
+        createHref="#new"
+        label="Navigation"
+        description="A single, editable menu."
+        countLabel="Open to edit"
+        newLabel="New"
+        icon={getSlugIcon('navigation')}
+        activity={[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+        activityLabel="No edits this week"
+        activityAriaLabel="Edits per day, last 14 days"
+      />
+    </div>
+  )
+};
+
 export const Grid: StoryObj = {
   render: () => (
     <div className="grid max-w-3xl grid-cols-[repeat(auto-fill,minmax(244px,1fr))] gap-4">
