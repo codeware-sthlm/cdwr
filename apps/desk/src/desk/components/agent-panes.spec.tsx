@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WINDOW_DAYS } from '../../supabase';
 import { type Model, model } from '../model';
 import type { DeskState, Detail } from '../state';
 import {
@@ -156,19 +157,111 @@ describe('RunPane', () => {
         if (r && row) r.rows = [{ ...row, ticket: 'COD-30' }];
       })
     );
-    expect(container.querySelector('[data-section="cost"]')?.textContent).toBe(
+    expect(container.querySelector('[data-section="usage"]')?.textContent).toBe(
       '$6 for COD-30 over the last 30 days'
     );
     expect(
-      screen.getByText(/The ticket's spend, simulated on Max/)
+      screen.getByText(/The usage figure is simulated on Max/)
     ).toBeTruthy();
   });
 
   it('says no usage is recorded for a ticket without a row', () => {
     const { container } = mountRun(runOf());
-    expect(container.querySelector('[data-section="cost"]')?.textContent).toBe(
+    expect(container.querySelector('[data-section="usage"]')?.textContent).toBe(
       'No usage is recorded for this run’s ticket.'
     );
+  });
+
+  it('reads the cost as this run, the ticket total and the usage window', () => {
+    const { container } = mountRun(
+      runOf((s) => {
+        const r = s.data.runs;
+        const row = r?.rows[0];
+        if (r && row)
+          r.rows = [
+            { ...row, ticket: 'COD-30', detail: 'x · $10.88 in 157 turns' },
+            {
+              ...row,
+              ticket: 'COD-30',
+              started: 'b',
+              detail: 'x · $12.56 in 90 turns'
+            }
+          ];
+      })
+    );
+    const text = (section: string) =>
+      container.querySelector(`[data-section="${section}"]`)?.textContent;
+    expect(text('cost')).toBe('$10.88 in 157 turns');
+    expect(text('ticket-cost')).toBe(
+      `$10.88 of $23.44 for COD-30 over 2 runs in the last ${WINDOW_DAYS} days`
+    );
+    expect(text('usage')).toBe('$6 for COD-30 over the last 30 days');
+  });
+
+  it('reads the ticket total alone when this run records no cost', () => {
+    const { container } = mountRun(
+      runOf((s) => {
+        const r = s.data.runs;
+        const row = r?.rows[0];
+        if (r && row)
+          r.rows = [
+            { ...row, detail: 'no cost' },
+            {
+              ...row,
+              started: 'b',
+              detail: 'x · $10.88 in 1 turns'
+            },
+            {
+              ...row,
+              started: 'c',
+              detail: 'x · $12.56 in 90 turns'
+            }
+          ];
+      })
+    );
+    const text = (section: string) =>
+      container.querySelector(`[data-section="${section}"]`)?.textContent;
+    expect(text('cost')).toBe('This run records no cost.');
+    expect(text('ticket-cost')).toBe(
+      `$23.44 for COD-1 over 2 runs in the last ${WINDOW_DAYS} days`
+    );
+  });
+
+  it('says 1 turn for a single turn', () => {
+    const { container } = mountRun(
+      runOf((s) => {
+        const r = s.data.runs;
+        const row = r?.rows[0];
+        if (r && row) r.rows = [{ ...row, detail: 'x · $2 in 1 turns' }];
+      })
+    );
+    expect(container.querySelector('[data-section="cost"]')?.textContent).toBe(
+      '$2.00 in 1 turn'
+    );
+  });
+
+  it('words the total for a ticket with one run, and drops the turns when unknown', () => {
+    const { container } = mountRun(
+      runOf((s) => {
+        const r = s.data.runs;
+        const row = r?.rows[0];
+        if (r && row) r.rows = [{ ...row, detail: 'x · $10.88 in ? turns' }];
+      })
+    );
+    expect(container.querySelector('[data-section="cost"]')?.textContent).toBe(
+      '$10.88'
+    );
+    expect(
+      container.querySelector('[data-section="ticket-cost"]')?.textContent
+    ).toBe(`$10.88 for COD-1 over 1 run in the last ${WINDOW_DAYS} days`);
+  });
+
+  it('says the run records no cost, and draws no ticket total', () => {
+    const { container } = mountRun(runOf());
+    expect(container.querySelector('[data-section="cost"]')?.textContent).toBe(
+      'This run records no cost.'
+    );
+    expect(container.querySelector('[data-section="ticket-cost"]')).toBeNull();
   });
 
   it('opens the ticket from Open COD-n', () => {
