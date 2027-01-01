@@ -938,6 +938,30 @@ describe('implement.sh', () => {
         );
       });
 
+      it('gives back a launch key not tried before other keys, beside their implemented row', () => {
+        seed();
+        fakeClaude(
+          0,
+          ended(
+            'loop ended: COD-1 answered not tried, COD-2 approved in review · idle 20 min'
+          )
+        );
+        expect(start().status).toBe(0);
+        expect(launches()).toEqual({
+          key: 'COD-1 answered',
+          launches: 0,
+          refunded: true,
+          ended: true
+        });
+        expect(rows('runs.jsonl').map((r) => r['outcome'])).toEqual([
+          'launched',
+          'implemented'
+        ]);
+        expect(rows('runs.jsonl').at(-1)?.['detail']).toContain(
+          'loop: COD-1 answered not tried, COD-2 approved in review · idle 20 min'
+        );
+      });
+
       it('reads its launch key alone as review failed like a once run', () => {
         seed();
         fakeClaude(
