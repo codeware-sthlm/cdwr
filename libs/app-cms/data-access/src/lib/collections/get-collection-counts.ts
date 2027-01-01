@@ -3,25 +3,7 @@ import type { CollectionSlug, Where } from 'payload';
 import type { PayloadRuntime } from '../payload-runtime.types';
 
 import { countDocs } from './count-docs';
-
-/**
- * A collection is tenant-scoped iff its config declares a top-level `tenant`
- * field (added by the multi-tenant plugin). Detected from config rather than a
- * hardcoded list so it stays in sync with the plugin's `collections` map.
- */
-function isTenantScoped(
-  runtime: PayloadRuntime,
-  slug: CollectionSlug
-): boolean {
-  const collection = runtime.payload.config.collections.find(
-    (c) => c.slug === slug
-  );
-  return Boolean(
-    collection?.fields.some(
-      (field) => 'name' in field && field.name === 'tenant'
-    )
-  );
-}
+import { isTenantScoped } from './is-tenant-scoped';
 
 /**
  * Count documents across multiple collections, respecting access control.
