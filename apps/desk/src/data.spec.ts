@@ -1158,6 +1158,28 @@ describe('createAdapter', () => {
       expect(h.linear.listComments).not.toHaveBeenCalled();
     });
 
+    it('answers a read asked for during the hold without calling Linear', async () => {
+      const h = setup();
+      watchOpen(h.adapter);
+      await vi.advanceTimersByTimeAsync(0);
+      const resetAt = Date.now() + 90_000;
+      h.linear.listOpen.mockRejectedValue(
+        new LinearError('rate_limited', 'slow down', resetAt)
+      );
+      h.adapter.invalidate('Linear');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.linear.listOpen).toHaveBeenCalledTimes(2);
+
+      h.adapter.invalidate('Linear');
+      const error = await h.adapter
+        .callTool('Linear', 'get_issue', { id: 'COD-9' })
+        .catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.linear.listOpen).toHaveBeenCalledTimes(2);
+      expect(h.linear.getIssue).not.toHaveBeenCalled();
+      expect(error).toMatchObject({ code: 'rate_limited', resetAt });
+    });
+
     it('backs off 60 s, doubling per refusal, capped at 10 minutes', async () => {
       const h = setup();
       watchOpen(h.adapter);
