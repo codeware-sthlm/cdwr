@@ -36,8 +36,8 @@ function addPayloadPlugin(tree: Tree) {
 describe('delete-env-serve migration', () => {
   let tree: Tree;
 
-  console.log = jest.fn();
-  console.warn = jest.fn();
+  console.log = vi.fn();
+  console.warn = vi.fn();
 
   beforeEach(() => {
     tree = createTreeWithEmptyWorkspace({ layout: 'apps-libs' });

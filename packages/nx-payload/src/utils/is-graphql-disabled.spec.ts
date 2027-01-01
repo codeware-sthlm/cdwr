@@ -2,17 +2,17 @@ import { readFile } from 'fs/promises';
 
 import { isGraphQLDisabled } from './is-graphql-disabled';
 
-jest.mock('fs/promises');
+vi.mock('fs/promises');
 
 describe('isGraphQLDisabled', () => {
-  const mockReadFile = jest.mocked(readFile);
+  const mockReadFile = vi.mocked(readFile);
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('should return true when graphQL.disable is true (basic format)', async () => {
@@ -157,11 +157,9 @@ describe('isGraphQLDisabled', () => {
   });
 
   it('should return false when file read fails', async () => {
-    const consoleWarnSpy = jest
-      .spyOn(console, 'warn')
-      .mockImplementation(() => {
-        // Suppress console output during tests
-      });
+    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {
+      // Suppress console output during tests
+    });
     mockReadFile.mockRejectedValue(new Error('File not found'));
 
     const result = await isGraphQLDisabled('/path/to/config.ts');
@@ -176,11 +174,9 @@ describe('isGraphQLDisabled', () => {
   });
 
   it('should return false when file read throws non-Error', async () => {
-    const consoleWarnSpy = jest
-      .spyOn(console, 'warn')
-      .mockImplementation(() => {
-        // Suppress console output during tests
-      });
+    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {
+      // Suppress console output during tests
+    });
     mockReadFile.mockRejectedValue('Some string error');
 
     const result = await isGraphQLDisabled('/path/to/config.ts');

@@ -1,6 +1,6 @@
-// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`remove-serve-target migration should not remove serve targets when payload plugin is not installed: normal project 1`] = `
+exports[`remove-serve-target migration > should not remove serve targets when payload plugin is not installed > normal project 1`] = `
 "{
   "name": "test-normal",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
@@ -20,7 +20,7 @@ exports[`remove-serve-target migration should not remove serve targets when payl
 "
 `;
 
-exports[`remove-serve-target migration should not remove serve targets when payload plugin is not installed: payload project 1`] = `
+exports[`remove-serve-target migration > should not remove serve targets when payload plugin is not installed > payload project 1`] = `
 "{
   "name": "test-payload",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
@@ -40,7 +40,7 @@ exports[`remove-serve-target migration should not remove serve targets when payl
 "
 `;
 
-exports[`remove-serve-target migration should remove serve target from payload projects: normal project 1`] = `
+exports[`remove-serve-target migration > should remove serve target from payload projects > normal project 1`] = `
 "{
   "name": "test-normal",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
@@ -60,7 +60,7 @@ exports[`remove-serve-target migration should remove serve target from payload p
 "
 `;
 
-exports[`remove-serve-target migration should remove serve target from payload projects: payload project 1`] = `
+exports[`remove-serve-target migration > should remove serve target from payload projects > payload project 1`] = `
 "{
   "name": "test-payload",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",

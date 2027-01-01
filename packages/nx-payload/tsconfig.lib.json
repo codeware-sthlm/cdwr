@@ -6,5 +6,10 @@
     "types": []
   },
   "include": ["**/*.ts"],
-  "exclude": ["jest.config.ts", "test-setup.ts", "**/*.spec.ts", "**/*.test.ts"]
+  "exclude": [
+    "vitest.config.mts",
+    "test-setup.ts",
+    "**/*.spec.ts",
+    "**/*.test.ts"
+  ]
 }

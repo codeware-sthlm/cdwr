@@ -1,6 +1,6 @@
-// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`remove-inferred-targets migration should not remove inferred targets when payload plugin is not installed: normal project 1`] = `
+exports[`remove-inferred-targets migration > should not remove inferred targets when payload plugin is not installed > normal project 1`] = `
 "{
   "name": "test-normal",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
@@ -24,7 +24,7 @@ exports[`remove-inferred-targets migration should not remove inferred targets wh
 "
 `;
 
-exports[`remove-inferred-targets migration should not remove inferred targets when payload plugin is not installed: payload project 1`] = `
+exports[`remove-inferred-targets migration > should not remove inferred targets when payload plugin is not installed > payload project 1`] = `
 "{
   "name": "test-payload",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
@@ -48,7 +48,7 @@ exports[`remove-inferred-targets migration should not remove inferred targets wh
 "
 `;
 
-exports[`remove-inferred-targets migration should only log when app is already migrated: migrated project 1`] = `
+exports[`remove-inferred-targets migration > should only log when app is already migrated > migrated project 1`] = `
 "{
   "name": "test-migrated",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
@@ -64,7 +64,7 @@ exports[`remove-inferred-targets migration should only log when app is already m
 "
 `;
 
-exports[`remove-inferred-targets migration should remove inferred targets from payload projects: normal project 1`] = `
+exports[`remove-inferred-targets migration > should remove inferred targets from payload projects > normal project 1`] = `
 "{
   "name": "test-normal",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
@@ -88,7 +88,7 @@ exports[`remove-inferred-targets migration should remove inferred targets from p
 "
 `;
 
-exports[`remove-inferred-targets migration should remove inferred targets from payload projects: payload project 1`] = `
+exports[`remove-inferred-targets migration > should remove inferred targets from payload projects > payload project 1`] = `
 "{
   "name": "test-payload",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
