@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { WINDOW_DAYS } from '../../supabase';
 import type { Run } from '../model';
 import { model } from '../model';
 import type { DeskState, Detail } from '../state';
@@ -76,6 +77,63 @@ describe('runRow', () => {
     expect(r.finishedAt).toBeNull();
     expect(r.durationMs).toBeNull();
     expect(r.startedAt).toBe(Date.parse('2026-10-29T11:50:00.000Z'));
+  });
+
+  it('reads the cost and turns, leaving the detail as it is', () => {
+    const detail = 'COD-1 · pr #5 · $10.88 in 157 turns';
+    const r = runRow(run({ detail }));
+    expect(r.costUsd).toBe(10.88);
+    expect(r.turns).toBe(157);
+    expect(r.detail).toBe(detail);
+  });
+
+  it('takes the last cost segment, never model text before it, and reads past a log path', () => {
+    const r = runRow(
+      run({
+        detail:
+          'loop · spent $5 in 3 turns on it · $7 budget · $10.88 in 157 turns · log /tmp/x.log'
+      })
+    );
+    expect(r.costUsd).toBe(10.88);
+    expect(r.turns).toBe(157);
+    const decoy = runRow(
+      run({
+        detail: 'model said · $5 in 3 turns · and then · $2.50 in 4 turns'
+      })
+    );
+    expect(decoy.costUsd).toBe(2.5);
+    expect(decoy.turns).toBe(4);
+  });
+
+  it('keeps the cost of a run with an unknown, empty or zero turn count', () => {
+    for (const turns of ['?', '', '0']) {
+      const r = runRow(run({ detail: `done · $3 in ${turns} turns` }));
+      expect(r.costUsd).toBe(3);
+      expect(r.turns).toBeNull();
+    }
+  });
+
+  it('keeps the cost of a segment without turns', () => {
+    const r = runRow(run({ detail: 'done · $3.20' }));
+    expect(r.costUsd).toBe(3.2);
+    expect(r.turns).toBeNull();
+  });
+
+  it('reads the cap as the cost of a run it stopped, when no cost is recorded', () => {
+    const r = runRow(run({ detail: 'COD-1 · stopped at the $15 budget' }));
+    expect(r.costUsd).toBe(15);
+    expect(r.turns).toBeNull();
+    const spent = runRow(
+      run({ detail: 'stopped at the $15 budget · $14.90 in 80 turns' })
+    );
+    expect(spent.costUsd).toBe(14.9);
+    expect(spent.turns).toBe(80);
+  });
+
+  it('has no cost or turns when the detail records none', () => {
+    const r = runRow(run({ detail: 'limited' }));
+    expect(r.costUsd).toBeNull();
+    expect(r.turns).toBeNull();
   });
 
   it('has no duration when a time does not parse, and none below zero', () => {
@@ -155,6 +213,50 @@ describe('runPane', () => {
       spend: null,
       spendDays: null
     });
+  });
+
+  it("sums the cost of the ticket's runs that record one, and ignores other tickets", () => {
+    const s = filled();
+    s.data.runs = {
+      ...(s.data.runs as NonNullable<typeof s.data.runs>),
+      rows: [
+        run({ started: 'a', detail: 'x · $10.88 in 157 turns' }),
+        run({ started: 'b', detail: 'x · $12.56 in 90 turns' }),
+        run({ started: 'c', detail: 'no cost' }),
+        run({ started: 'd', ticket: 'COD-2', detail: 'x · $50 in 9 turns' })
+      ]
+    };
+    const p = runPane(modelOf(s), s.details, usage, 'a');
+    expect(p?.ticketCost?.runs).toBe(2);
+    expect(p?.ticketCost?.total).toBeCloseTo(23.44);
+    expect(p?.ticketCost?.days).toBe(WINDOW_DAYS);
+  });
+
+  it('totals the ticket even when this run records no cost', () => {
+    const s = filled();
+    s.data.runs = {
+      ...(s.data.runs as NonNullable<typeof s.data.runs>),
+      rows: [
+        run({ started: 'a', detail: 'no cost' }),
+        run({ started: 'b', detail: 'x · $1 in 2 turns' })
+      ]
+    };
+    const p = runPane(modelOf(s), s.details, usage, 'a');
+    expect(p?.run.costUsd).toBeNull();
+    expect(p?.ticketCost).toMatchObject({ total: 1, runs: 1 });
+  });
+
+  it('has no ticket cost when no run of the ticket records one, or it has no ticket', () => {
+    const s = filled();
+    s.data.runs = {
+      ...(s.data.runs as NonNullable<typeof s.data.runs>),
+      rows: [
+        run({ started: 'a', detail: 'no cost' }),
+        run({ started: 'c', ticket: '–', detail: 'x · $1 in 2 turns' })
+      ]
+    };
+    expect(runPane(modelOf(s), s.details, usage, 'a')?.ticketCost).toBeNull();
+    expect(runPane(modelOf(s), s.details, usage, 'c')?.ticketCost).toBeNull();
   });
 
   it('has neither steps nor spend for a run on no ticket', () => {

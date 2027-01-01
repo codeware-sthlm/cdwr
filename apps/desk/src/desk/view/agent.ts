@@ -1,3 +1,4 @@
+import { WINDOW_DAYS } from '../../supabase';
 import type { UsagePayload } from '../../supabase';
 import {
   HOST_DISK_FREE_MIN,
@@ -28,6 +29,30 @@ export type RunRow = {
   finishedAt: number | null;
   /** Null while the run is open, or when a time does not parse */
   durationMs: number | null;
+  /** What the run cost in USD, as its detail records it; null when it records none */
+  costUsd: number | null;
+  /** The turns the run took, as its detail records them; null when it records none or a `?` */
+  turns: number | null;
+};
+
+/** `implement.sh` appends ` · $<cost> in <turns> turns` to a run's detail, `?` or nothing for an unknown count; a log path may follow, and model text may precede, so the last one counts */
+const COST_IN_DETAIL = /\s·\s\$(\d+(?:\.\d+)?)(?: in (\d*|\?) turns)?/g;
+
+/** A run stopped by its cap writes `stopped at the $<cap> budget` and no cost; it spent its cap */
+const CAP_IN_DETAIL = /stopped at the \$(\d+(?:\.\d+)?) budget/;
+
+const costOf = (detail: string): Pick<RunRow, 'costUsd' | 'turns'> => {
+  const last = [...detail.matchAll(COST_IN_DETAIL)].at(-1);
+  if (last) {
+    // Zero turns is chat's fallback; a real run has at least one
+    const turns = Number(last[2]);
+    return {
+      costUsd: Number(last[1]),
+      turns: Number.isInteger(turns) && turns > 0 ? turns : null
+    };
+  }
+  const cap = CAP_IN_DETAIL.exec(detail);
+  return { costUsd: cap ? Number(cap[1]) : null, turns: null };
 };
 
 const time = (iso: string | null): number | null => {
@@ -55,7 +80,8 @@ export const runRow = (r: Run): RunRow => {
     durationMs:
       startedAt !== null && finishedAt !== null
         ? Math.max(0, finishedAt - startedAt)
-        : null
+        : null,
+    ...costOf(r.detail)
   };
 };
 
@@ -80,6 +106,8 @@ export type RunPane = {
   spend: number | null;
   /** The days that spend covers */
   spendDays: number | null;
+  /** What the loaded runs of this run's ticket recorded, this one included, over the `days` the desk loads runs for; null without a ticket or when none records a cost */
+  ticketCost: { total: number; runs: number; days: number } | null;
 };
 
 /** The pane of the run started at `id`; null when no run has that start */
@@ -96,11 +124,24 @@ export const runPane = (
   const cost = run.ticket
     ? usage?.tickets.find((t) => t.ticket === run.ticket)
     : undefined;
+  const costed = run.ticket
+    ? (m.runs?.rows ?? [])
+        .filter((r) => r.ticket === run.ticket)
+        .map(runRow)
+        .filter((r) => r.costUsd !== null)
+    : [];
   return {
     run,
     steps: steps?.length ? steps : null,
     spend: cost ? cost.total : null,
-    spendDays: cost && usage ? usage.windowDays : null
+    spendDays: cost && usage ? usage.windowDays : null,
+    ticketCost: costed.length
+      ? {
+          total: costed.reduce((sum, r) => sum + (r.costUsd ?? 0), 0),
+          runs: costed.length,
+          days: WINDOW_DAYS
+        }
+      : null
   };
 };
 
