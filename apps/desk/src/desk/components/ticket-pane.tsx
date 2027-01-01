@@ -416,7 +416,7 @@ const Steps = ({ steps }: { steps: readonly PlanStep[] }) => (
  * The button under the title that settles the ticket, and the rest behind a ⋯ on the header
  * line, so the ⋯ never sits alone on a row
  */
-const paneActions = ({
+export const paneActions = ({
   m,
   state,
   now,

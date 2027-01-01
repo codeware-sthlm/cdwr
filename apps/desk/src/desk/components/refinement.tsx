@@ -1,9 +1,15 @@
+import { Badge } from '@codeware/shared/ui/shadcn/components/badge';
 import { Button } from '@codeware/shared/ui/shadcn/components/button';
 import {
   Card,
   CardContent,
   CardHeader
 } from '@codeware/shared/ui/shadcn/components/card';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger
+} from '@codeware/shared/ui/shadcn/components/collapsible';
 import { Label } from '@codeware/shared/ui/shadcn/components/label';
 import {
   Popover,
@@ -30,11 +36,13 @@ import {
 } from '@codeware/shared/ui/shadcn/components/table';
 import { cn } from '@codeware/shared/util/ui';
 import { cva } from 'class-variance-authority';
-import { CircleHelp } from 'lucide-react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import { ChevronRight, CircleHelp, MessageCircle } from 'lucide-react';
+import { type KeyboardEvent, type ReactNode, useEffect, useState } from 'react';
 
 import { dayTime, plural } from '../format';
 import { REFINE_PROJECTS, type RefineFilter, isRefineProject } from '../state';
+import type { Press } from '../view/needs-buttons';
+import type { PaneView } from '../view/pane';
 import type { StatusTone } from '../view/queue';
 import {
   BAND_TONE,
@@ -64,7 +72,7 @@ import { DetailPane, PaneList, PaneRow } from './detail-pane';
 import { HIDE_BELOW } from './hide-below';
 import { IdLink } from './links';
 import { Loading, Nothing } from './states';
-import { StatusBadge, textTone, toneDot } from './status-badge';
+import { PrMark, StatusBadge, textTone, toneDot } from './status-badge';
 
 // The Refinement page: the open tickets ranked by their weekly score, and the pane of one with its
 // parts, its evidence and the newest run's proposals on it. Accepting a proposal sends the desk's
@@ -232,6 +240,15 @@ export const refineColumns: DeskColumn<RefineRow>[] = [
     cell: (r) => <IdLink id={r.ticket} inline />
   },
   {
+    key: 'status',
+    label: 'Status',
+    hideBelow: 'xl',
+    cell: (r) =>
+      r.status ? (
+        <StatusBadge tone={r.status.tone}>{r.status.name}</StatusBadge>
+      ) : null
+  },
+  {
     key: 'title',
     label: 'Title',
     // Never narrower than a few words, held by the cell since max-w-0 drops a child's minimum
@@ -289,6 +306,8 @@ export const refineColumns: DeskColumn<RefineRow>[] = [
       if (summary === null) return null;
       return summary.kind === 'open' ? (
         <StatusBadge tone="info">{summary.count} open</StatusBadge>
+      ) : summary.kind === 'dismiss' ? (
+        <StatusBadge tone="info">{summary.count} to dismiss</StatusBadge>
       ) : (
         <StatusBadge tone={STATE_TONE[summary.state]}>
           {STATE_LABEL[summary.state]}
@@ -330,6 +349,73 @@ const RankRow = ({
     >
       {cells(refineColumns, r)}
     </TableRow>
+  );
+};
+
+type RankProps = {
+  rows: readonly RefineRow[];
+  selected: string | null;
+  onSelect: (ticket: string) => void;
+};
+
+/** The ranked rows as a table of their own card */
+const RankTable = ({
+  rows,
+  label,
+  selected,
+  onSelect
+}: RankProps & { label: string }) => (
+  <Card className="gap-0 py-0 ring-border">
+    <Table label={label}>
+      <TableHeader>
+        <TableRow>{heads(refineColumns)}</TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <RankRow
+            key={r.ticket}
+            r={r}
+            selected={selected === r.ticket}
+            onSelect={onSelect}
+          />
+        ))}
+      </TableBody>
+    </Table>
+  </Card>
+);
+
+/** The tickets Linear closed since the run, folded away unless the selected ticket is one of them: their scores stay readable, their proposals cannot be accepted */
+const ClosedGroup = ({ rows, selected, onSelect }: RankProps) => {
+  const holdsSelected = rows.some((r) => r.ticket === selected);
+  const [open, setOpen] = useState(holdsSelected);
+  useEffect(() => {
+    if (holdsSelected) setOpen(true);
+  }, [holdsSelected]);
+  if (!rows.length) return null;
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} data-closed-group>
+      <CollapsibleTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground"
+        >
+          <ChevronRight
+            className={cn('transition-transform', open && 'rotate-90')}
+          />
+          Closed since the run ({rows.length})
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <RankTable
+          rows={rows}
+          label="Tickets closed since the run"
+          selected={selected}
+          onSelect={onSelect}
+        />
+      </CollapsibleContent>
+    </Collapsible>
   );
 };
 
@@ -394,9 +480,11 @@ const Header = ({ view, now }: { view: RefineView; now: Date }) =>
       <span data-run="proposals">
         {view.run.open
           ? `${view.run.open} of ${plural(view.run.proposals, 'proposal', 'proposals')} open`
-          : view.run.proposals
-            ? `${plural(view.run.proposals, 'proposal', 'proposals')}, all answered`
-            : 'No proposals'}
+          : view.run.closedOpen
+            ? `none to accept · ${view.run.closedOpen} on closed tickets`
+            : view.run.proposals
+              ? `${plural(view.run.proposals, 'proposal', 'proposals')}, all answered`
+              : 'No proposals'}
       </span>
     </p>
   );
@@ -429,7 +517,7 @@ export const RefinementPage = ({
         <Loading />
       </Card>
     );
-  if (!view.all.length)
+  if (!view.all.length && !view.closed.length)
     return (
       <Card className="gap-0 py-0 ring-border">
         <Nothing title="No refinement yet">
@@ -446,29 +534,31 @@ export const RefinementPage = ({
           <Help />
         </div>
         <Filters view={view} filter={filter} onFilter={onFilter} />
-        <Card className="gap-0 py-0 ring-border">
-          {view.rows.length ? (
-            <Table label="Open tickets by score">
-              <TableHeader>
-                <TableRow>{heads(refineColumns)}</TableRow>
-              </TableHeader>
-              <TableBody>
-                {view.rows.map((r) => (
-                  <RankRow
-                    key={r.ticket}
-                    r={r}
-                    selected={selected === r.ticket}
-                    onSelect={onSelect}
-                  />
-                ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <Nothing title="No ticket matches">
-              Turn a filter off to see the rest.
-            </Nothing>
-          )}
-        </Card>
+        {view.rows.length ? (
+          <RankTable
+            rows={view.rows}
+            label="Open tickets by score"
+            selected={selected}
+            onSelect={onSelect}
+          />
+        ) : (
+          <Card className="gap-0 py-0 ring-border">
+            {view.all.length ? (
+              <Nothing title="No ticket matches">
+                Turn a filter off to see the rest.
+              </Nothing>
+            ) : (
+              <Nothing title="No open ticket in the index">
+                Every ticket in it was closed since the run.
+              </Nothing>
+            )}
+          </Card>
+        )}
+        <ClosedGroup
+          rows={view.closed}
+          selected={selected}
+          onSelect={onSelect}
+        />
       </PaneList>
       {open ? pane : null}
     </PaneRow>
@@ -485,6 +575,15 @@ export type RefinementActions = {
 
 type PaneProps = {
   row: RefineRow;
+  /** The ticket pane's primary button and its notes, for the ticket's queue row */
+  buttons: ReactNode;
+  /** The ticket pane's ⋯ menu */
+  menu: ReactNode;
+  /** The ticket's PR, as the ticket pane marks it */
+  pr: PaneView['pr'];
+  /** The Ask press: a new chat about the ticket, or the open thread */
+  ask: Press;
+  onPress: (press: Press) => void;
   /** The desk can send: it has a control token and a host to send to */
   can: boolean;
   actions: RefinementActions;
@@ -521,13 +620,26 @@ const PartCard = ({ part }: { part: PartBar }) => (
 
 const ProposalCard = ({
   p,
+  status,
   can,
   actions,
   accepting,
   dismissing,
   acceptNotes,
   dismissNotes
-}: { p: ProposalView } & Omit<PaneProps, 'row' | 'onClose'>) => {
+}: {
+  p: ProposalView;
+  /** The ticket's status name, for the note on a closed ticket */
+  status: string | undefined;
+} & Pick<
+  PaneProps,
+  | 'can'
+  | 'actions'
+  | 'accepting'
+  | 'dismissing'
+  | 'acceptNotes'
+  | 'dismissNotes'
+>) => {
   const busy = accepting.has(p.id) || dismissing.has(p.id);
   return (
     <Card
@@ -557,24 +669,32 @@ const ProposalCard = ({
         <Note text={p.note ? `refused: ${p.note}` : undefined} />
         <Note text={acceptNotes.get(p.id)} />
         <Note text={dismissNotes.get(p.id)} />
+        {p.ticketClosed && p.dismissable ? (
+          <p className="text-xs text-muted-foreground" data-ticket-closed>
+            The ticket is closed{status ? ` (${status})` : ''}, so there is
+            nothing to accept.
+          </p>
+        ) : null}
         {p.acceptable ? (
           <p className="text-xs" data-accept-line>
             <span className="text-muted-foreground">Accept: </span>
             {acceptLine(p)}
           </p>
         ) : null}
-        {p.acceptable ? (
+        {p.dismissable ? (
           <span className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              data-cmd="refine-accept"
-              aria-label={`Accept the ${p.kind} proposal`}
-              disabled={!can || busy}
-              onClick={() => actions.accept(p.id, p.ticket, p.action)}
-            >
-              Accept
-            </Button>
+            {p.acceptable ? (
+              <Button
+                type="button"
+                size="sm"
+                data-cmd="refine-accept"
+                aria-label={`Accept the ${p.kind} proposal`}
+                disabled={!can || busy}
+                onClick={() => actions.accept(p.id, p.ticket, p.action)}
+              >
+                Accept
+              </Button>
+            ) : null}
             <Button
               type="button"
               size="sm"
@@ -594,18 +714,54 @@ const ProposalCard = ({
 };
 
 /** The pane of a ticket: its score, each part with its evidence, and the newest run's proposals on it */
-export const RefinementPane = ({ row, onClose, ...rest }: PaneProps) => (
+export const RefinementPane = ({
+  row,
+  buttons,
+  menu,
+  pr,
+  ask,
+  onPress,
+  onClose,
+  ...rest
+}: PaneProps) => (
   <DetailPane
     label={`Refinement of ${row.ticket}`}
     header={
       <>
         <IdLink id={row.ticket} inline />
-        <StatusBadge tone="muted">#{row.rank}</StatusBadge>
+        {row.status ? (
+          <StatusBadge tone={row.status.tone}>{row.status.name}</StatusBadge>
+        ) : null}
+        {pr ? (
+          <Badge variant="muted">
+            <PrMark number={pr.number} tone={pr.tone} />
+          </Badge>
+        ) : null}
+        {row.rank === null ? null : (
+          <StatusBadge tone="muted">#{row.rank}</StatusBadge>
+        )}
         <ValidityPill r={row} />
         <Score r={row} className="ml-1 text-sm" />
       </>
     }
     title={row.title}
+    menu={menu}
+    actions={
+      <>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="ask"
+          aria-label={`Ask about ${row.ticket}`}
+          onClick={() => onPress(ask)}
+        >
+          <MessageCircle />
+          Ask
+        </Button>
+        {buttons}
+      </>
+    }
     onClose={onClose}
   >
     <Card className="gap-2 py-3 ring-border" data-section="score">
@@ -648,7 +804,9 @@ export const RefinementPane = ({ row, onClose, ...rest }: PaneProps) => (
       </CardContent>
     </Card>
     {row.proposals.length ? (
-      row.proposals.map((p) => <ProposalCard key={p.id} p={p} {...rest} />)
+      row.proposals.map((p) => (
+        <ProposalCard key={p.id} p={p} status={row.status?.name} {...rest} />
+      ))
     ) : (
       <Card className="gap-0 py-0 ring-border" data-section="proposals">
         <Nothing title="No proposals">
