@@ -2,6 +2,7 @@ import type { DataFailure } from '../data';
 import type { Payloads } from '../supabase';
 
 import { RETRACT } from './constants';
+import { hhmm } from './format';
 
 /** The prefix of an error key whose failure the pane shows */
 const PANE_ERROR = 'note:';
@@ -110,8 +111,13 @@ export const errorCopy = (
     case 'approval_required':
       return "Your organization's policy blocks this page from reading Linear.";
     case 'server_unavailable':
-    case 'rate_limited':
       return source + " didn't answer. Showing the last data.";
+    case 'rate_limited':
+      return (
+        source +
+        ' is rate-limiting the desk. Showing the last data; it retries ' +
+        (e.resetAt === undefined ? 'shortly.' : 'at ' + hhmm(e.resetAt) + '.')
+      );
     case 'tool_error':
       return (
         source + ' refused the request: ' + (e.message || 'no reason given')
