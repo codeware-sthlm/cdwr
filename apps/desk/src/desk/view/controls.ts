@@ -15,6 +15,31 @@ export const STEP_RANGE = {
 
 export type StepControl = keyof typeof STEP_RANGE;
 
+/** The range the scheduler accepts for each usage hold threshold, in whole percents */
+export const HOLD_RANGE = { min: 10, max: 100, step: 5 } as const;
+
+/** The two thresholds of the usage hold, each with its own stepper and draft */
+export const HOLD_FIELDS = ['background', 'work'] as const;
+export type HoldField = (typeof HOLD_FIELDS)[number];
+
+export type HoldThresholds = Record<HoldField, number>;
+
+/** Why a pair of thresholds can't be applied, or null when the scheduler would take it */
+export const holdRefusal = (draft: HoldThresholds): string | null => {
+  if (
+    HOLD_FIELDS.some(
+      (f) =>
+        !Number.isInteger(draft[f]) ||
+        draft[f] < HOLD_RANGE.min ||
+        draft[f] > HOLD_RANGE.max
+    )
+  )
+    return `Each threshold is a whole percent from ${HOLD_RANGE.min} to ${HOLD_RANGE.max}.`;
+  return draft.background > draft.work
+    ? "Background can't be above work."
+    : null;
+};
+
 /** A control with a command in flight or waiting for the host takes no new one */
 export const busy = (view: ControlView): boolean =>
   view.state === 'pending' || view.state === 'sending';

@@ -2619,8 +2619,6 @@ describe('usageBurn', () => {
     expect(b.hourly[23].hour).toBe(top);
     expect(b.hourly[0].hour).toBe(top - 23 * HOUR);
     expect(b.hourly.every((h) => h.cost === 0)).toBe(true);
-    expect(b.fiveHour.total).toBe(0);
-    expect(b.sevenDay.total).toBe(0);
   });
 
   it('sums every host and model into the hour, and leaves older hours out', () => {
@@ -2637,61 +2635,6 @@ describe('usageBurn', () => {
     expect(b.hourly[23].cost).toBe(3);
     expect(b.hourly[18].cost).toBe(4);
     expect(b.hourly.reduce((n, h) => n + h.cost, 0)).toBe(7);
-  });
-
-  it('totals roles over the last 5 hours without a window, and over 7 days', () => {
-    const b = usageBurn(
-      [
-        row(0, 1),
-        row(4, 2, { role: 'implementing' }),
-        row(5, 4, { role: 'other' }),
-        row(3, 64, { role: 'chat' }),
-        row(6, 32),
-        row(24 * 6, 8, { role: 'orchestrating' }),
-        row(24 * 8, 16)
-      ],
-      NOW
-    );
-    // The hour that ends at the window's edge is still inside, the one before it is not
-    expect(b.fiveHour).toEqual({
-      planning: 1,
-      orchestrating: 0,
-      implementing: 2,
-      chat: 64,
-      other: 4,
-      total: 71
-    });
-    expect(b.sevenDay).toMatchObject({
-      planning: 33,
-      orchestrating: 8,
-      implementing: 2,
-      chat: 64,
-      other: 4,
-      total: 111
-    });
-  });
-
-  it('starts the 5-hour totals at the window when it is known', () => {
-    const plan = planUsage(
-      [
-        {
-          kind: 'five_hour',
-          resets_at: new Date(NOW.getTime() + 1 * HOUR).toISOString(),
-          used_percentage: 10,
-          sampled_at: NOW.toISOString(),
-          host: 'mac'
-        }
-      ],
-      NOW
-    );
-    // The window began four hours before NOW, so the row from five hours ago is out
-    const b = usageBurn([row(0, 1), row(3, 2), row(5, 4)], NOW, plan.five_hour);
-    expect(b.fiveHour.total).toBe(3);
-  });
-
-  it('counts an unknown role as other', () => {
-    const b = usageBurn([row(0, 5, { role: 'mystery' })], NOW);
-    expect(b.fiveHour.other).toBe(5);
   });
 
   describe('usageKinds', () => {
@@ -2722,11 +2665,16 @@ describe('usageBurn', () => {
       expect(k.sevenDay).toMatchObject({ implement: 131, total: 255 });
     });
 
-    it('totals the same as the roles do', () => {
-      const b = usageBurn(rows, NOW);
+    it('totals what the kinds add up to', () => {
       const k = usageKinds(rows, 'nuc', NOW);
-      expect(k.fiveHour.total).toBe(b.fiveHour.total);
-      expect(k.sevenDay.total).toBe(b.sevenDay.total);
+      const sum = (kinds: typeof k.fiveHour) =>
+        kinds.implement +
+        kinds.attended +
+        kinds.chat +
+        kinds.background +
+        kinds.other;
+      expect(k.fiveHour.total).toBe(sum(k.fiveHour));
+      expect(k.sevenDay.total).toBe(sum(k.sevenDay));
     });
 
     it('counts orchestrating and implementing as other without a NUC host', () => {
@@ -2741,7 +2689,7 @@ describe('usageBurn', () => {
       });
     });
 
-    it('starts the 5-hour totals at the window, as usageBurn does', () => {
+    it('starts the 5-hour totals at the window when it is known', () => {
       const plan = planUsage(
         [
           {
@@ -2769,7 +2717,7 @@ describe('usageBurn', () => {
 });
 
 describe('model planHold', () => {
-  it('passes the view’s thresholds through, the defaults as unread without one', () => {
+  it('passes the view’s thresholds through, null when the host reports none', () => {
     const planHold = { background: 60, work: 90, read: true };
     const state = withState((s) => {
       s.data.runs = runsPayload({ qv: view({ planHold }) });
@@ -2778,12 +2726,23 @@ describe('model planHold', () => {
     const bare = withState((s) => {
       s.data.runs = runsPayload({ qv: view() });
     });
-    expect(model(bare, NOW).planHold).toEqual({
-      background: 80,
-      work: 95,
+    expect(model(bare, NOW).planHold).toBeNull();
+    expect(model(createState(), NOW).planHold).toBeNull();
+  });
+
+  it('steps from the defaults, unread, in the controls when the host reports none', () => {
+    const bare = withState((s) => {
+      s.data.runs = runsPayload({ qv: view() });
+      s.controls.target = {
+        supabaseUrl: 'https://x.supabase.co',
+        controlToken: 't'
+      };
+    });
+    expect(model(bare, NOW).controls?.hold).toEqual({
+      current: { background: 80, work: 95 },
+      draft: { background: 80, work: 95 },
       read: false
     });
-    expect(model(createState(), NOW).planHold.read).toBe(false);
   });
 });
 

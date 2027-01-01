@@ -67,6 +67,7 @@ const actions = () =>
     run: vi.fn(),
     step: vi.fn(),
     apply: vi.fn(),
+    hold: { step: vi.fn(), apply: vi.fn() },
     notifications: vi.fn()
   }) satisfies HealthActions;
 

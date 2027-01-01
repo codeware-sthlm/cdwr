@@ -65,7 +65,6 @@ export type PlatformCommandKind = 'restart' | 'rollback' | 'gate';
 /** The kinds behind a control; snooze, wake, copilot, merge, rerun, dismiss, gap-dismiss, gap-restore, drop, done, triage, idea-accept, idea-decline, sentry-dismiss and refine-accept belong to a ticket, finding, gap or Sentry issue, review to the Review panel, restart, rollback and gate to a tenant, and guard and guard-decline to the Guard page, seen moves the Activity mark, and chat-file and chat-edit file a chat thread's draft and apply its ticket edit, so they stay in no control's state */
 export type ControlKind = Exclude<
   CommandKind,
-  | 'plan-hold'
   | 'seen'
   | 'chat-file'
   | 'chat-edit'
@@ -102,7 +101,7 @@ export type ControlKind = Exclude<
 export type CommandStatus = 'pending' | 'applied' | 'refused';
 
 /**
- * `value` for limit; `thread` (its id) with `event` (the ticket-draft's id) for chat-file, and `thread` with `event` (the ticket-edit's id) for chat-edit; `session` for abandon, the session the desk showed; `ticket` for
+ * `value` for limit; `background` and `work` (whole percents) for plan-hold; `thread` (its id) with `event` (the ticket-draft's id) for chat-file, and `thread` with `event` (the ticket-edit's id) for chat-edit; `session` for abandon, the session the desk showed; `ticket` for
  * snooze, wake, copilot, merge and rerun, and `kind` (a waiting row's kind) with `eventAt` (ISO, or
  * null) for snooze; `pr` (the number) for copilot, merge and rerun; `finding` (its id) with an
  * optional `note` for dismiss; `gap` (its id, `COD-n:kind`) with an optional `note` for gap-dismiss, and `gap` alone for gap-restore; `ticket` with `item` (an open hand-off or Apply list line's text after its box)
@@ -124,6 +123,8 @@ export type CommandArgs = {
   item?: string;
   section?: DoneSection;
   value?: number;
+  background?: number;
+  work?: number;
   session?: string;
   ticket?: string;
   kind?: string;
@@ -281,7 +282,8 @@ export const sendCommand = async (
 };
 
 /** The controls the desk shows; pause and resume share one */
-export type Control = 'pause' | 'run' | 'limit' | 'abandon' | 'notify';
+export type Control =
+  'pause' | 'run' | 'limit' | 'abandon' | 'notify' | 'plan-hold';
 
 const CONTROL: Record<ControlKind, Control> = {
   pause: 'pause',
@@ -289,7 +291,8 @@ const CONTROL: Record<ControlKind, Control> = {
   run: 'run',
   limit: 'limit',
   abandon: 'abandon',
-  notify: 'notify'
+  notify: 'notify',
+  'plan-hold': 'plan-hold'
 };
 
 /** The fields of a `desk_commands` row the state reads */
@@ -317,6 +320,8 @@ export type Reported = {
   limit: number | null;
   /** The host's notification dial; undefined when it reports none */
   notify: NotifyDial | undefined;
+  /** The thresholds the gate reads; null while it reads none and runs on the defaults */
+  planHold: { background: number; work: number } | null;
 };
 
 const valueOf = (args: unknown): number | null =>
@@ -326,6 +331,19 @@ const valueOf = (args: unknown): number | null =>
   typeof args.value === 'number'
     ? args.value
     : null;
+
+/** Whether the gate reads the thresholds a plan-hold asked for */
+const planHoldTookEffect = (
+  args: unknown,
+  read: Reported['planHold']
+): boolean =>
+  typeof args === 'object' &&
+  args !== null &&
+  read !== null &&
+  'background' in args &&
+  'work' in args &&
+  args.background === read.background &&
+  args.work === read.work;
 
 /** Whether the host's dial shows the level and mute a notify asked for; a mute that has passed reads as none */
 const notifyTookEffect = (
@@ -364,7 +382,33 @@ const tookEffect = (
       return reported.limit === valueOf(args);
     case 'notify':
       return notifyTookEffect(args, reported.notify, now);
+    case 'plan-hold':
+      return planHoldTookEffect(args, reported.planHold);
   }
+};
+
+/** The thresholds the host's newest plan-hold row asked for; null without a valid one */
+export const askedPlanHold = (
+  rows: readonly CommandRowLike[],
+  host: string
+): { background: number; work: number } | null => {
+  let newest: CommandRowLike | null = null;
+  for (const row of rows)
+    if (
+      row.host === host &&
+      row.kind === 'plan-hold' &&
+      (!newest || row.id > newest.id)
+    )
+      newest = row;
+  const args = newest?.args;
+  return typeof args === 'object' &&
+    args !== null &&
+    'background' in args &&
+    'work' in args &&
+    typeof args.background === 'number' &&
+    typeof args.work === 'number'
+    ? { background: args.background, work: args.work }
+    : null;
 };
 
 /** A pending row older than this is one the scheduler expires (its DESK_STALE_SECS) */
@@ -393,7 +437,8 @@ export const controlStates = (
     run: { state: 'idle' },
     limit: { state: 'idle' },
     abandon: { state: 'idle' },
-    notify: { state: 'idle' }
+    notify: { state: 'idle' },
+    'plan-hold': { state: 'idle' }
   };
   const newest = new Map<Control, { row: CommandRowLike; kind: ControlKind }>();
   for (const row of rows) {

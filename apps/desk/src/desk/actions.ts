@@ -86,7 +86,14 @@ import {
   viewOfQueue
 } from './state';
 import { createStore } from './store';
-import { STEP_RANGE, type StepControl, muteUntil } from './view/controls';
+import {
+  HOLD_RANGE,
+  type HoldField,
+  STEP_RANGE,
+  type StepControl,
+  holdRefusal,
+  muteUntil
+} from './view/controls';
 import { BATCH_MAX, deckFromData } from './view/deck';
 import { guardKey } from './view/guard';
 import { canonicalId, isTicketId } from './view/ids';
@@ -855,6 +862,24 @@ function applyDraft(control: StepControl): void {
     sendControl(control, m.host, STEP_KIND[control], { value: draft });
 }
 
+/** Moves one of the usage hold's drafts within its range */
+function stepHold(field: HoldField, delta: number): void {
+  const m = controlsNow();
+  if (!m) return;
+  state.controls.holdDrafts[field] = Math.min(
+    HOLD_RANGE.max,
+    Math.max(HOLD_RANGE.min, m.hold.draft[field] + delta)
+  );
+  render();
+}
+
+/** Sends both thresholds; a pair the scheduler would refuse stays on the page */
+function applyHold(): void {
+  const m = controlsNow();
+  if (!m || holdRefusal(m.hold.draft) !== null) return;
+  sendControl('plan-hold', m.host, 'plan-hold', m.hold.draft);
+}
+
 /** Mutes Slack until the next 08:00, or lifts the mute; the host's level stays as it is */
 export function muteSlack(on: boolean): void {
   const m = controlsNow();
@@ -882,6 +907,7 @@ export const healthActions: HealthActions = {
   run: runNow,
   step: stepDraft,
   apply: applyDraft,
+  hold: { step: stepHold, apply: applyHold },
   notifications: openNotificationSettings
 };
 
@@ -2064,8 +2090,11 @@ export function sendControl(
         at: Date.now()
       });
       // A refused value stays in the stepper to adjust; an accepted one shows once the host reports it
+      // (a pending plan-hold keeps its asked values in the steppers meanwhile)
       if (reply.status !== 'refused' && control === 'limit')
         delete c.drafts[control];
+      if (reply.status !== 'refused' && control === 'plan-hold')
+        c.holdDrafts = {};
     })
     .catch((error: unknown) => {
       c.failed.set(control, {

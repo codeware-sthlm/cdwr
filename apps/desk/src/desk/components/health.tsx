@@ -12,7 +12,12 @@ import {
   problemOf
 } from '../live';
 import type { Model, VersionState } from '../model';
-import { LIMIT_RANGE, type StepControl, muteEndText } from '../view/controls';
+import {
+  type HoldField,
+  LIMIT_RANGE,
+  type StepControl,
+  muteEndText
+} from '../view/controls';
 import { health } from '../view/header';
 import type { StatusTone } from '../view/queue';
 
@@ -40,6 +45,11 @@ export type HealthActions = {
   run: () => void;
   step: (control: StepControl, delta: number) => void;
   apply: (control: StepControl) => void;
+  /** The Plan tab's usage hold steppers: move one threshold's draft, send both */
+  hold: {
+    step: (field: HoldField, delta: number) => void;
+    apply: () => void;
+  };
   /** The Slack row's Open: Settings › Notifications */
   notifications: () => void;
 };
