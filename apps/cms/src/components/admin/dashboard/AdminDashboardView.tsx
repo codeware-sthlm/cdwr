@@ -89,7 +89,7 @@ const getTenantSites = async (
   const ids = [
     ...new Set(
       docs
-        .filter((doc) => doc._status === 'published')
+        .filter((doc) => doc._status !== 'draft')
         .map(tenantIdOf)
         .filter((id): id is number => typeof id === 'number')
     )

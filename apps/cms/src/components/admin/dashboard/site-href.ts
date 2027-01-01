@@ -72,7 +72,8 @@ export const siteHref = ({
   landingPageId,
   defaultLocale
 }: Args): string | undefined => {
-  if (doc._status !== 'published' || !doc.slug || origin === null) {
+  // A doc without a status predates drafts and is live, as the access rules say
+  if (doc._status === 'draft' || !doc.slug || origin === null) {
     return undefined;
   }
 
