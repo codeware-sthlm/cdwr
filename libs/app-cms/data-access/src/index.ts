@@ -37,6 +37,11 @@ export {
   countUnreadSubmissions,
   UNREAD_SUBMISSION_WHERE
 } from './lib/collections/count-unread-submissions';
+export {
+  ACTIVITY_DAYS,
+  bucketDailyActivity,
+  getCollectionActivity
+} from './lib/collections/get-collection-activity';
 export { getCollectionCounts } from './lib/collections/get-collection-counts';
 export { getCountableSlugs } from './lib/collections/get-countable-slugs';
 
