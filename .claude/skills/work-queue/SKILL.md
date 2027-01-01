@@ -24,8 +24,10 @@ resumes. One ticket is active at a time; others may be parked on a Copilot or CI
 - `once`: stop after one ticket reaches review or a gate, so each ticket gets a fresh context
 - `limit=N`: how much may wait on Håkan before no new ticket starts (default: the `limit` file in the
   queue home, else 5). See **The limit** below.
-- `implement-only` (launched by the scheduler, with `once`): resume approved, answered or
+- `implement-only` (launched by the scheduler, with `loop` or `once`): resume approved, answered or
   reviewed work only, never a new ticket. See **Implement-only runs** below.
+- `loop tickets=N idle=M` (with `implement-only`): keep taking runnable keys after the first,
+  parking and coming back as an attended session does. See **The loop** below.
 - `key="COD-123 answered"` (with `implement-only`): the scheduler's launch key, the work it
   launched this run for. See **Implement-only runs**, step 1.
 - `plan-only` (scheduled runs): investigate one ticket and write its plan, nothing else.
@@ -926,11 +928,12 @@ to weigh code paths, functions or files; name a file only as the place a change 
 
 ## Implement-only runs
 
-The scheduler starts `claude -p "/work-queue implement-only once key=\"<key>\""` when work that only an
-implementing session can do waits (an approved plan, an answer, review feedback, a review PR that conflicts with main or that
-the merge queue refused, a stale claim)
-and no session is alive. Nobody is at the terminal, and the permissions deny anything not
-listed.
+The scheduler starts `claude -p "/work-queue implement-only loop tickets=4 idle=20 key=\"<key>\""` when work
+that only an implementing session can do waits (an approved plan, an answer, review feedback, a review PR that
+conflicts with main or that the merge queue refused, a stale claim) and the implement lock is free. A live Mac
+session holds back only the tickets it names or has claimed. Nobody is at the terminal, and the permissions deny
+anything not listed. With `AGENT_QUEUE_LOOP_TICKETS=0` it starts the older `implement-only once key=…` instead,
+which ends at the first park or gate (step 9).
 
 1. Start and claim as usual. In **What to take next**, take only the steps before **The limit**,
    and a Renovate PR whose checks fail (`run now: PR 754 renovate`, the ticket-only path in
@@ -956,7 +959,8 @@ listed.
 
    The scheduler reads that line and gives the launch back, once per key. A run that took the
    key and changed nothing still counts. When `--runnable` fails (Linear did not answer), end
-   the run without that line: the launch counts.
+   the run without that line: the launch counts. In a loop the key's outcome is `not tried`
+   instead, and the loop goes on to its next key (**The loop**).
 
 2. Edit and Write work only inside the ticket worktrees. Read reaches anything. There is no
    `rm` or `mv`: delete a file with `git -C <worktree> rm <path>` and rename with `git mv`.
@@ -987,9 +991,9 @@ listed.
    at most 10 minutes each, never as a background task.
 8. When a tool is denied, find out why first (**A denied tool** below). When the work needs a
    production action, money or Håkan's judgement, or a denial is not a fix waiting for a
-   deploy, post it as a `gate:question` gate (see **How a gate asks**) and stop.
+   deploy, post it as a `gate:question` gate (see **How a gate asks**) and stop that ticket.
 9. With `once`, stop when the ticket reaches review or a gate. Don't go to **Nothing workable**,
-   and don't start `wait.sh`.
+   and don't start `wait.sh`. With `loop`, go on as in **The loop**.
 10. The review has to run before the PR. When neither `/code-review` over the diff file nor the
     `Agent` fallback could review (**Per ticket** step 5), open no PR: set the ticket's
     **Next:** line to `review could not run: <why>`, keep `agent:working`, and end the run with
@@ -1000,7 +1004,45 @@ listed.
     ```
 
     `implement.sh` records the run `failed` with that reason and sends one notice, so the gap
-    shows on the desk, and the two-miss stop keeps the scheduler from looping on it.
+    shows on the desk, and the two-miss stop keeps the scheduler from looping on it. In a loop
+    the key's outcome is `review failed` in the `loop ended:` line instead, and the loop goes on.
+
+### The loop
+
+With `loop`, the session is the NUC's one long-lived implementer: it works its `key` first, as
+above, and then keeps going the way an attended session does, in the same turn, with the same
+permissions and gates. One ticket is in hand at a time.
+
+1. **Between tickets**, always in this order, so nothing of one ticket carries into the next:
+   - `tools/cdwr/agent-queue/session.sh ticket -`
+   - `pnpm cdwr agent worktree prune` (merged or closed worktrees with nothing uncommitted)
+   - `tools/cdwr/agent-queue/wait.sh --loop --idle-min <idle>` in the foreground, and read its one line:
+     - `take: <key>`: take that key's ticket by the matching step of **What to take next**,
+       reading the ticket fresh (`RetrieveEntities`). Decisions come from its description, never
+       from the ticket before. Claim, read the claim back, use its own worktree, and run
+       `session.sh ticket COD-n`. A claim read back with another id means the other side won:
+       the key's outcome is `not tried`, and back to step 1.
+     - `wait: idle since <epoch>`: run it again with `--idle-since <epoch>` added.
+     - `idle`: end (step 3, `idle`).
+     - `hold: <why>`: the plan's usage windows hold implement work: end (step 3, `window`).
+     - a non-zero exit (Linear did not answer): run it again, at most three times in a row, then
+       end (step 3, `offline`).
+2. **A ticket ends** for this session when it reaches review, a gate, a park (**Parking**), or
+   `not tried` / `review failed`. A parked ticket is not done: `wait.sh --loop` offers it again as
+   `take: COD-n parked wait resolved` once its wait resolves, and this session carries on from its
+   Status table and **Next:** line. Count each ticket that reached review or a gate; when the
+   count reaches `tickets`, end (step 3, `tickets`), even with tickets parked: the claim and the
+   **Next:** line carry them, and the next launch resumes them. Claude Code compacts the context
+   in between; Linear holds everything that matters.
+3. **End** with this result line, last: every key taken, in order, with its outcome, then why:
+
+   ```text
+   loop ended: COD-1 answered review, COD-2 parked wait resolved gate, COD-3 plan approved parked · idle
+   ```
+
+   The outcomes are `review`, `gate`, `parked`, `not tried` and `review failed`; the reasons are
+   `idle`, `tickets`, `window` and `offline`. `implement.sh` reads it: the launch key alone and
+   `not tried` gives the launch back, and each `review failed` gets its notice.
 
 ### A denied tool
 
