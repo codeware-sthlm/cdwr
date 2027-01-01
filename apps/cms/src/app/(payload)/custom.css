@@ -13,10 +13,14 @@
 /* Scan classes from libs not resolvable via path aliases */
 @source '../../../../../libs/shared/ui';
 @source '../../../../../libs/app-cms/ui/auth';
+@source '../../../../../libs/app-cms/ui/blocks';
+@source '../../../../../libs/app-cms/ui/components';
 @source '../../../../../libs/app-cms/ui/dashboard';
 @source '../../../../../libs/app-cms/ui/domains';
 @source '../../../../../libs/app-cms/ui/fields';
+@source '../../../../../libs/app-cms/ui/provisioning';
 @source '../../../../../libs/app-cms/ui/submissions';
+@source '../../../../../libs/app-cms/ui/tour-signups';
 
 /* Use Payload Admin theme — single source of truth for shadcn tokens */
 @import '../../../../../libs/shared/theme/src/lib/payload-admin/tailwind-base.css';
