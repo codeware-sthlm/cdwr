@@ -53,6 +53,7 @@ const mount = (s: DeskState, pane = false, frozen = false) => {
     run: vi.fn(),
     step: vi.fn(),
     apply: vi.fn(),
+    hold: { step: vi.fn(), apply: vi.fn() },
     notifications: vi.fn()
   } satisfies HealthActions;
   const on = { onTab: vi.fn(), onSelect: vi.fn(), onFlight: vi.fn() };

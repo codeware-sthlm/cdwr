@@ -298,7 +298,7 @@ const TabBody = ({
     case 'plan':
       return (
         <BodyCard>
-          <PlanBody m={m} state={state} now={now} />
+          <PlanBody m={m} state={state} now={now} actions={actions.hold} />
         </BodyCard>
       );
     case 'effort':

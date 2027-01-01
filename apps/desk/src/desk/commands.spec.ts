@@ -10,6 +10,7 @@ import {
   RESENDABLE,
   type Reported,
   applyRetryStates,
+  askedPlanHold,
   chatFileCommandStates,
   chatFileKey,
   checkToken,
@@ -217,6 +218,7 @@ describe('controlStates', () => {
         paused: true,
         limit: 5,
         notify: undefined,
+        planHold: null,
         ...reported
       },
       now
@@ -257,6 +259,59 @@ describe('controlStates', () => {
     ];
     expect(states(limit, LATER).limit.state).toBe('pending');
     expect(states(limit, LATER, NOW, { limit: 8 }).limit.state).toBe('idle');
+  });
+
+  describe('plan-hold', () => {
+    const asked = [
+      row(1, 'plan-hold', 'applied', {
+        applied_at: AT,
+        args: { background: 70, work: 90 }
+      })
+    ];
+
+    it('waits for the gate to read the thresholds asked for', () => {
+      expect(states(asked, LATER)['plan-hold'].state).toBe('pending');
+      expect(
+        states(asked, LATER, NOW, { planHold: { background: 80, work: 95 } })[
+          'plan-hold'
+        ].state
+      ).toBe('pending');
+      expect(
+        states(asked, LATER, NOW, { planHold: { background: 70, work: 90 } })[
+          'plan-hold'
+        ].state
+      ).toBe('idle');
+    });
+
+    it('names what the newest plan-hold of the host asked for', () => {
+      const newer = row(3, 'plan-hold', 'pending', {
+        args: { background: 60, work: 85 }
+      });
+      expect(askedPlanHold([...asked, newer], 'nuc')).toEqual({
+        background: 60,
+        work: 85
+      });
+      expect(askedPlanHold([newer, ...asked], 'nuc')).toEqual({
+        background: 60,
+        work: 85
+      });
+      expect(askedPlanHold(asked, 'mac')).toBeNull();
+      expect(askedPlanHold([row(4, 'plan-hold', 'pending')], 'nuc')).toBeNull();
+    });
+
+    it('shows a refusal with its note', () => {
+      const refused = [
+        row(2, 'plan-hold', 'refused', {
+          at: AT,
+          note: 'plan-hold takes background at most work'
+        })
+      ];
+      expect(states(refused)['plan-hold']).toEqual({
+        state: 'refused',
+        kind: 'plan-hold',
+        note: 'plan-hold takes background at most work'
+      });
+    });
   });
 
   describe('notify', () => {

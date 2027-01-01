@@ -50,7 +50,7 @@ import type {
   ReviewRecord,
   SentryReport
 } from './types';
-import type { StepControl } from './view/controls';
+import type { HoldField, StepControl } from './view/controls';
 import { canonicalId, isTicketId } from './view/ids';
 
 /** What the page keeps of a ticket's description and relations */
@@ -837,6 +837,8 @@ export type ControlsUi = {
   target: CommandTarget | null;
   /** Stepper values not yet applied */
   drafts: Partial<Record<StepControl, number>>;
+  /** The usage hold's thresholds not yet applied */
+  holdDrafts: Partial<Record<HoldField, number>>;
   /** Controls whose request is in flight */
   sending: Set<Control>;
   /** A failure that stored no row (network, token), shown until the control is used again */
@@ -1096,6 +1098,7 @@ export const emptyChat = (): ChatUi => ({
 export const emptyControls = (target: ControlsUi['target']): ControlsUi => ({
   target,
   drafts: {},
+  holdDrafts: {},
   sending: new Set(),
   failed: new Map(),
   awaiting: new Map(),

@@ -1,4 +1,11 @@
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle
+} from '@codeware/shared/ui/shadcn/components/alert';
+import { Button } from '@codeware/shared/ui/shadcn/components/button';
+import { Progress } from '@codeware/shared/ui/shadcn/components/progress';
+import {
   Table,
   TableBody,
   TableCell,
@@ -8,6 +15,7 @@ import {
 } from '@codeware/shared/ui/shadcn/components/table';
 import { shortAge } from '@codeware/shared/util/platform-problems';
 import { cn } from '@codeware/shared/util/ui';
+import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { REFRESH_MS } from '../../data';
@@ -16,14 +24,31 @@ import { ACTIVITY_STALE_MIN, GH_COMMIT, LIMIT, STUCK_MIN } from '../constants';
 import { NONE, ageText, hhmm, planWhen, seenAgo, usd } from '../format';
 import type { LiveSession } from '../live';
 import { DETAIL_STALE_MS, HANDOFF_STALE_MS, REASON_STALE_MS } from '../load';
-import { BURN_ROLES, type Model, type PlanWindow } from '../model';
+import {
+  type Limits,
+  type Model,
+  type PlanWindow,
+  USAGE_KINDS,
+  type UsageKind,
+  projectionCounts
+} from '../model';
 import type { DeskState } from '../state';
-import type { Job } from '../types';
+import type { Job, PlanHold } from '../types';
+import {
+  HOLD_FIELDS,
+  HOLD_RANGE,
+  type HoldField,
+  busy,
+  holdRefusal
+} from '../view/controls';
 import { hostName, sessionLabel } from '../view/labels';
 import { type Part, headline } from '../view/session';
 
+import { percent } from './capacity';
 import { Gauge, Sparkline } from './charts';
+import { ControlStatus, StepGroup } from './controls';
 import { type DeskColumn, OpenRow, cells, heads } from './desk-table';
+import type { HealthActions } from './health';
 import { IdLink, Inline, PrLink, Prn } from './links';
 import { Loading, Nothing } from './states';
 import { StatusBadge } from './status-badge';
@@ -723,7 +748,104 @@ const FigureHead = ({
   </div>
 );
 
-const PlanWindowFigure = ({ w, now }: { w: PlanWindow; now: Date }) => {
+const HOLD_LABEL = {
+  background: 'Background holds at',
+  work: 'Work holds at'
+} as const satisfies Record<HoldField, string>;
+
+/** Thresholds this close (in points) share one label */
+const LABEL_GAP = 8;
+/** A label this close to the right end of the bar sits against that edge, so it can't overflow */
+const LABEL_EDGE = 5;
+
+/** The numbers under the bar: one per threshold, one for both when they are close */
+const tickLabels = (
+  hold: PlanHold
+): { key: string; at: number; text: string }[] =>
+  hold.work - hold.background > LABEL_GAP
+    ? HOLD_FIELDS.map((f) => ({ key: f, at: hold[f], text: `${hold[f]}` }))
+    : [
+        {
+          key: 'both',
+          at: (hold.background + hold.work) / 2,
+          text:
+            hold.background === hold.work
+              ? `${hold.work}`
+              : `${hold.background} · ${hold.work}`
+        }
+      ];
+
+/** A window's bar with a tick and a number under it at each threshold; bare when the host reports none */
+const ThresholdGauge = ({
+  share,
+  bad,
+  projected,
+  hold
+}: {
+  share: number;
+  bad: boolean;
+  /** Percent at the reset; null while it doesn't count */
+  projected: number | null;
+  hold: PlanHold | null;
+}) => (
+  <div className="grid gap-1">
+    <div className="relative">
+      <Gauge
+        share={share}
+        bad={bad}
+        projected={
+          projected === null
+            ? undefined
+            : {
+                share: projected / 100,
+                warn:
+                  hold !== null &&
+                  projected >= Math.min(hold.background, hold.work)
+              }
+        }
+      />
+      {hold
+        ? HOLD_FIELDS.map((f) => (
+            <span
+              key={f}
+              className="absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded-full bg-muted-foreground"
+              style={{ left: `${hold[f]}%` }}
+              data-tick={f}
+              title={`${HOLD_LABEL[f]} ${hold[f]}%`}
+              aria-hidden="true"
+            />
+          ))
+        : null}
+    </div>
+    {hold ? (
+      <div className="relative h-4 text-xs text-muted-foreground tabular-nums">
+        {tickLabels(hold).map(({ key, at, text }) => (
+          <span
+            key={key}
+            className={cn(
+              'absolute whitespace-nowrap',
+              at >= 100 - LABEL_EDGE ? 'right-0' : '-translate-x-1/2'
+            )}
+            style={at < 100 - LABEL_EDGE ? { left: `${at}%` } : undefined}
+            data-tick-label={key}
+          >
+            {text}
+          </span>
+        ))}
+      </div>
+    ) : null}
+  </div>
+);
+
+const PlanWindowFigure = ({
+  w,
+  now,
+  hold
+}: {
+  w: PlanWindow;
+  now: Date;
+  hold: PlanHold | null;
+}) => {
   const title = WINDOW_TITLE[w.kind];
   if (w.reset)
     return (
@@ -733,7 +855,7 @@ const PlanWindowFigure = ({ w, now }: { w: PlanWindow; now: Date }) => {
           value={NONE}
           label={`reset ${planWhen(w.resetsAt, now)}`}
         />
-        <Gauge share={0} bad={false} />
+        <ThresholdGauge share={0} bad={false} projected={null} hold={hold} />
         <Rule>
           The window has reset. The next sample from an interactive session
           starts a new one.
@@ -755,7 +877,12 @@ const PlanWindowFigure = ({ w, now }: { w: PlanWindow; now: Date }) => {
         label={`resets ${planWhen(w.resetsAt, now)}`}
         bad={bad}
       />
-      <Gauge share={w.used / 100} bad={bad} />
+      <ThresholdGauge
+        share={w.used / 100}
+        bad={bad}
+        projected={projectionCounts(w) ? w.projected : null}
+        hold={hold}
+      />
       <Rule>
         {`${projection}. `}
         <span className={w.stale ? 'font-semibold text-warn-text' : undefined}>
@@ -786,7 +913,7 @@ const PlanWindows = ({ m, state, now }: BodyProps) => {
   return (
     <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
       {windows.map((w) => (
-        <PlanWindowFigure key={w.kind} w={w} now={now} />
+        <PlanWindowFigure key={w.kind} w={w} now={now} hold={m.planHold} />
       ))}
     </div>
   );
@@ -806,7 +933,8 @@ const PlanBurn = ({ m, state }: Pick<BodyProps, 'm' | 'state'>) => {
         run.
       </Nothing>
     );
-  const { hourly, fiveHour, sevenDay } = m.burn;
+  const { hourly } = m.burn;
+  const { fiveHour, sevenDay, nucKnown } = m.usageKinds;
   const day = hourly.reduce((n, h) => n + h.cost, 0);
   const peak = Math.max(0, ...hourly.map((h) => h.cost));
   const max = Math.max(1, peak); // the chart's scale keeps a floor of 1
@@ -827,35 +955,246 @@ const PlanBurn = ({ m, state }: Pick<BodyProps, 'm' | 'state'>) => {
           label="API-equivalent dollars per hour, last 24 hours"
         />
       </div>
-      <Table label="Cost by role">
+      <Table label="Use by kind">
         <TableHeader>
           <TableRow>
-            <TableHead>Role</TableHead>
-            <TableHead className="text-right">5-hour window</TableHead>
-            <TableHead className="text-right">7 days</TableHead>
+            <TableHead>Kind</TableHead>
+            <TableHead className="text-right">
+              <span className="sm:hidden">5 h</span>
+              <span className="max-sm:hidden">5-hour window</span>
+            </TableHead>
+            <TableHead className="max-sm:hidden">share</TableHead>
+            <TableHead className="text-right">
+              <span className="sm:hidden">7 d</span>
+              <span className="max-sm:hidden">7 days</span>
+            </TableHead>
+            <TableHead className="max-sm:hidden">share</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {[...BURN_ROLES, 'total' as const].map((r) => (
-            <TableRow key={r}>
-              <TableCell>{r}</TableCell>
-              <TableCell className="text-right tabular-nums">
-                {usd(fiveHour[r], 2)}
+          {[...USAGE_KINDS, 'total' as const].map((k) => (
+            <TableRow key={k} data-kind={k}>
+              <TableCell className={cn(k === 'total' && 'font-semibold')}>
+                {k}
+                {k !== 'total' && KIND_NOTE[k] ? (
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    {KIND_NOTE[k]}
+                  </span>
+                ) : null}
               </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {usd(sevenDay[r], 2)}
-              </TableCell>
+              <UsageCells
+                value={fiveHour[k]}
+                total={fiveHour.total}
+                kind={k}
+                span="5-hour window"
+              />
+              <UsageCells
+                value={sevenDay[k]}
+                total={sevenDay.total}
+                kind={k}
+                span="7 days"
+              />
             </TableRow>
           ))}
         </TableBody>
       </Table>
+      {nucKnown ? null : (
+        <Rule>
+          Implement and attended can&apos;t be told apart yet: no NUC host has
+          reported.
+        </Rule>
+      )}
+      <Rule>
+        Background includes planning runs: telemetry can&apos;t tell them apart.
+      </Rule>
     </>
   );
 };
 
-export const PlanBody = ({ m, state, now }: BodyProps) => (
+/** The kinds that need saying where they run */
+const KIND_NOTE: Record<UsageKind, string | null> = {
+  implement: 'NUC sessions',
+  attended: 'Mac sessions',
+  chat: null,
+  background: null,
+  other: null
+};
+
+/** A window's dollars and, but for the total, its share of the window's spend with a thin bar */
+const UsageCells = ({
+  value,
+  total,
+  kind,
+  span
+}: {
+  value: number;
+  total: number;
+  kind: UsageKind | 'total';
+  span: string;
+}) => {
+  const share = total > 0 ? Math.min(1, value / total) : 0;
+  return (
+    <>
+      <TableCell
+        className={cn(
+          'text-right tabular-nums',
+          kind === 'total' && 'font-semibold'
+        )}
+      >
+        {usd(value, 2)}
+      </TableCell>
+      <TableCell className="max-sm:hidden">
+        {kind === 'total' ? null : (
+          <div className="flex items-center gap-2">
+            <Progress
+              value={share * 100}
+              aria-label={`${kind} share of ${span}`}
+              className="h-1.5 w-24 *:bg-muted-foreground"
+            />
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {percent(share)}
+            </span>
+          </div>
+        )}
+      </TableCell>
+    </>
+  );
+};
+
+/** What the usage hold holds now, in words; a quiet line when it holds nothing */
+const HOLD_GROUP = {
+  background: {
+    title: 'Background launches wait',
+    goesOn: 'Implementing, planning and chat go on.'
+  },
+  work: { title: 'Work and background wait', goesOn: null },
+  all: { title: 'All launches wait', goesOn: null }
+} as const satisfies Record<
+  NonNullable<Limits['hold']>['group'],
+  { title: string; goesOn: string | null }
+>;
+
+const HoldBlock = ({ hold }: { hold: Limits['hold'] }) => {
+  if (!hold)
+    return (
+      <p
+        className="flex items-center gap-2 text-sm text-muted-foreground"
+        data-plan-hold="none"
+      >
+        <i className="size-2 rounded-full bg-ok" aria-hidden="true" />
+        Nothing held
+      </p>
+    );
+  const { title, goesOn } = HOLD_GROUP[hold.group];
+  return (
+    <Alert
+      role="status"
+      className="border-warn/30 bg-warn/5"
+      data-plan-hold={hold.group}
+    >
+      <TriangleAlert className="text-warn-text" />
+      <AlertTitle className="font-semibold">{title}</AlertTitle>
+      <AlertDescription className="text-xs">
+        {goesOn ? `${hold.text}. ${goesOn}` : `${hold.text}.`}
+      </AlertDescription>
+    </Alert>
+  );
+};
+
+/** The two thresholds: steppers with one Apply when the desk can send, else their values */
+const HoldThresholds = ({
+  m,
+  actions
+}: {
+  m: Model;
+  actions: HealthActions['hold'];
+}) => {
+  const c = m.controls;
+  const reported = m.planHold;
+  return (
+    <Group title="Thresholds">
+      {c ? (
+        <HoldSteppers c={c} actions={actions} readOnly={reported === null} />
+      ) : reported ? (
+        <Facts
+          rows={HOLD_FIELDS.map((f): [string, ReactNode] => [
+            HOLD_LABEL[f],
+            `${reported[f]}%`
+          ])}
+        />
+      ) : null}
+      {reported === null ? (
+        <Rule>The host doesn&apos;t report its thresholds yet.</Rule>
+      ) : reported.read ? null : (
+        <Rule>Defaults: none set yet.</Rule>
+      )}
+      <Rule>
+        Thresholds are projected use at the window&apos;s reset. Background
+        holds suggestions, reviews, refinement, devlog and triage; work holds
+        implementing, planning and chat. Either window used up holds everything.
+      </Rule>
+    </Group>
+  );
+};
+
+const HoldSteppers = ({
+  c,
+  actions,
+  readOnly
+}: {
+  c: NonNullable<Model['controls']>;
+  actions: HealthActions['hold'];
+  /** The host reports no thresholds, so there is nothing to change */
+  readOnly: boolean;
+}) => {
+  const view = c.states['plan-hold'];
+  const off = busy(view) || readOnly;
+  const refusal = holdRefusal(c.hold.draft);
+  // Unread defaults can be written as they are
+  const same =
+    c.hold.read &&
+    HOLD_FIELDS.every((f) => c.hold.draft[f] === c.hold.current[f]);
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-6">
+      {HOLD_FIELDS.map((f) => (
+        <div key={f} className="flex flex-col gap-1.5">
+          <span className="text-sm font-semibold">{HOLD_LABEL[f]}</span>
+          <StepGroup
+            control={`hold-${f}`}
+            label={HOLD_LABEL[f]}
+            range={HOLD_RANGE}
+            draft={c.hold.draft[f]}
+            disabled={off}
+            fmt={(n) => `${n}%`}
+            onStep={(delta) => actions.step(f, delta)}
+          />
+        </div>
+      ))}
+      <Button
+        size="sm"
+        className="ctl-apply max-sm:w-full"
+        data-apply="plan-hold"
+        disabled={off || same || refusal !== null}
+        onClick={actions.apply}
+      >
+        Apply
+      </Button>
+      <ControlStatus view={view} />
+      {refusal ? <Warning>{refusal}</Warning> : null}
+    </div>
+  );
+};
+
+export const PlanBody = ({
+  m,
+  state,
+  now,
+  actions
+}: BodyProps & { actions: HealthActions['hold'] }) => (
   <>
+    <HoldBlock hold={m.limits.hold} />
     <PlanWindows m={m} state={state} now={now} />
+    <HoldThresholds m={m} actions={actions} />
     <PlanBurn m={m} state={state} />
     <Rule>
       Hourly figures are API-equivalent dollars across every Claude project on

@@ -424,8 +424,19 @@ const SPARK = { w: 240, h: 40 };
 /** One point of a sparkline: a time in ms and a value */
 export type SparkPoint = { at: number; value: number };
 
-/** A bar filled to `share` of the track, in the warning colour when `bad` */
-export const Gauge = ({ share, bad }: { share: number; bad: boolean }) => (
+/**
+ * A bar filled to `share` of the track, in the warning colour when `bad`. `projected` draws a lighter
+ * fill behind it, amber when `warn`
+ */
+export const Gauge = ({
+  share,
+  bad,
+  projected
+}: {
+  share: number;
+  bad: boolean;
+  projected?: { share: number; warn: boolean };
+}) => (
   <svg
     className="gauge h-2 w-full"
     viewBox={`0 0 ${GAUGE.w} ${GAUGE.h}`}
@@ -433,6 +444,18 @@ export const Gauge = ({ share, bad }: { share: number; bad: boolean }) => (
     aria-hidden="true"
   >
     <rect className="fill-muted" width={GAUGE.w} height={GAUGE.h} rx="4" />
+    {projected ? (
+      <rect
+        className={
+          projected.warn
+            ? 'projected fill-warn/35'
+            : 'projected fill-foreground/15'
+        }
+        width={Math.max(0, Math.min(1, projected.share)) * GAUGE.w}
+        height={GAUGE.h}
+        rx="4"
+      />
+    ) : null}
     <rect
       className={bad ? 'fill bad fill-bad' : 'fill fill-ok'}
       width={Math.max(0, Math.min(1, share)) * GAUGE.w}

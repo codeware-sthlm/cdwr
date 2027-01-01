@@ -19,6 +19,7 @@ import {
   type PrCommandState,
   type Reported,
   applyRetryStates,
+  askedPlanHold,
   controlStates,
   dismissedCommandIds,
   ideaCommandStates,
@@ -122,7 +123,7 @@ import type {
   Suggested,
   WatchEntry
 } from './types';
-import { liveMute } from './view/controls';
+import { type HoldThresholds, liveMute } from './view/controls';
 
 // The model: everything the renderers read, computed from the state. Nothing here touches the DOM.
 
@@ -169,6 +170,8 @@ export type ControlsModel = {
   host: string;
   states: Record<Control, ControlView>;
   limit: { current: number | null; draft: number | null };
+  /** The usage hold's thresholds as the gate reads them, the steppers' values, and whether the host read them from its file */
+  hold: { current: HoldThresholds; draft: HoldThresholds; read: boolean };
   /** The host's dial, with a mute that has passed read as none */
   notify: { current: NotifyDial | undefined };
   paused: boolean;
@@ -347,8 +350,8 @@ export type Model = {
   burn: UsageBurn;
   /** What the hours cost, by what the work was for */
   usageKinds: UsageKinds;
-  /** The usage hold's thresholds; the defaults, read false, when the view has none */
-  planHold: PlanHold;
+  /** The usage hold's thresholds; null when the host reports none */
+  planHold: PlanHold | null;
   /** The scheduler's runs since local midnight */
   runsToday: RunsToday;
   /** The last 24 hours of activity by who acted */
@@ -976,6 +979,15 @@ export type PlanWindow =
 
 export type PlanUsage = Record<PlanKind, PlanWindow | null>;
 
+/** Too early in the window for the rate to say much, so no projection counts yet */
+const earlyInWindow = (kind: PlanKind, startMs: number, sampledMs: number) =>
+  sampledMs - startMs < PLAN_PROJECT_AFTER * PLAN_WINDOW_H[kind] * 36e5;
+
+/** Whether a window's projection counts, as the verdict reads it */
+export const projectionCounts = (
+  w: Extract<PlanWindow, { reset: false }>
+): boolean => !earlyInWindow(w.kind, w.start.getTime(), w.sampledAt.getTime());
+
 const planWindow = (
   kind: PlanKind,
   rows: readonly PlanUsageRow[],
@@ -999,9 +1011,7 @@ const planWindow = (
   const rate = used / elapsedH;
   const projected = used + rate * Math.max(0, (resetsMs - sampledMs) / 36e5);
   const ageMin = (now.getTime() - sampledMs) / 6e4;
-  // Too early in the window the rate says little, so no projection counts yet
-  const early =
-    sampledMs - startMs < PLAN_PROJECT_AFTER * PLAN_WINDOW_H[kind] * 36e5;
+  const early = earlyInWindow(kind, startMs, sampledMs);
   return {
     kind,
     reset: false,
@@ -1034,40 +1044,12 @@ export const planUsage = (
 export const BURN_ROLES = [...ROLES, 'other'] as const;
 export type BurnRole = (typeof BURN_ROLES)[number];
 
-export type BurnTotals = Record<BurnRole, number> & { total: number };
-
 export type UsageBurn = {
   /** Dollars per hour over every host, the last 24 hours, oldest first and zero-filled; `hour` is the hour's start in ms */
   hourly: { hour: number; cost: number }[];
-  /** Dollars per role since the five-hour window started, or the last 5 hours without one */
-  fiveHour: BurnTotals;
-  /** Dollars per role over the last 7 days */
-  sevenDay: BurnTotals;
 };
 
 const HOUR_MS = 36e5;
-
-const totalsSince = (
-  rows: readonly UsageHourRow[],
-  since: number
-): BurnTotals => {
-  const totals: BurnTotals = {
-    planning: 0,
-    orchestrating: 0,
-    implementing: 0,
-    chat: 0,
-    other: 0,
-    total: 0
-  };
-  for (const r of rows) {
-    // An hour row counts when any of its hour falls inside
-    if (Date.parse(r.hour) + HOUR_MS <= since) continue;
-    const role = BURN_ROLES.find((x) => x === r.role) ?? 'other';
-    totals[role] += r.cost_usd;
-    totals.total += r.cost_usd;
-  }
-  return totals;
-};
 
 /** Where the plan's windows start: the five-hour window's own start, or 5 hours back without one; the seven-day span is 7 days back */
 const burnWindows = (
@@ -1096,7 +1078,7 @@ export type UsageKind = (typeof USAGE_KINDS)[number];
 export type KindTotals = Record<UsageKind, number> & { total: number };
 
 export type UsageKinds = {
-  /** Dollars per kind since the five-hour window started, as `UsageBurn.fiveHour` */
+  /** Dollars per kind since the five-hour window started, or the last 5 hours without one */
   fiveHour: KindTotals;
   /** Dollars per kind over the last 7 days */
   sevenDay: KindTotals;
@@ -1168,11 +1150,10 @@ export const usageKinds = (
   };
 };
 
-/** API-equivalent dollars from the hourly rows: a bucket per hour for the last 24, role totals for the plan's windows */
+/** API-equivalent dollars per hour from the hourly rows: a bucket for each of the last 24 hours */
 export const usageBurn = (
   rows: readonly UsageHourRow[] | null,
-  now: Date,
-  fiveHour: PlanWindow | null = null
+  now: Date
 ): UsageBurn => {
   const all = rows ?? [];
   const nowMs = now.getTime();
@@ -1185,12 +1166,7 @@ export const usageBurn = (
     const bucket = hourly.find((b) => b.hour === Date.parse(r.hour));
     if (bucket) bucket.cost += r.cost_usd;
   }
-  const since = burnWindows(now, fiveHour);
-  return {
-    hourly,
-    fiveHour: totalsSince(all, since.fiveHour),
-    sevenDay: totalsSince(all, since.sevenDay)
-  };
+  return { hourly };
 };
 
 export type ShippedDay = { key: string; items: Issue[] };
@@ -1410,7 +1386,8 @@ export const prActivity = (
 const controlsOf = (
   state: DeskState,
   now: number,
-  limit: number | null
+  limit: number | null,
+  planHold: PlanHold | null
 ): ControlsModel | null => {
   const { controls: ui, data } = state;
   const { runs } = data;
@@ -1437,7 +1414,8 @@ const controlsOf = (
     at: runs.at,
     paused: runs.job?.paused ?? false,
     limit,
-    notify: runs.notify
+    notify: runs.notify,
+    planHold: planHold?.read ? planHold : null
   };
   // In flight first, then a failure that stored no row, then the newest row or reply
   const view = (control: Control, own: ControlState): ControlView => {
@@ -1451,8 +1429,16 @@ const controlsOf = (
     run: view('run', own.run),
     limit: view('limit', own.limit),
     abandon: view('abandon', own.abandon),
-    notify: view('notify', own.notify)
+    notify: view('notify', own.notify),
+    'plan-hold': view('plan-hold', own['plan-hold'])
   };
+  // Without a report the steppers show the defaults, read-only
+  const shown = planHold ?? { ...PLAN_HOLD_DEFAULTS, read: false };
+  // While a plan-hold is pending the steppers keep what it asked for
+  const asked =
+    states['plan-hold'].state === 'pending'
+      ? askedPlanHold(rows, runs.host)
+      : null;
   const session = runs.qv?.session.id ?? null;
   // A mute that has passed reads as none
   const liveDial: NotifyDial | undefined = runs.notify && {
@@ -1466,6 +1452,15 @@ const controlsOf = (
     session,
     states,
     limit: { current: limit, draft: ui.drafts.limit ?? limit },
+    hold: {
+      current: { background: shown.background, work: shown.work },
+      draft: {
+        background:
+          ui.holdDrafts.background ?? asked?.background ?? shown.background,
+        work: ui.holdDrafts.work ?? asked?.work ?? shown.work
+      },
+      read: shown.read
+    },
     notify: { current: liveDial },
     paused: reported.paused,
     // A confirmation holds only for the session it was asked about
@@ -1515,6 +1510,7 @@ export const model = (
   };
 
   const limit = v ? v.limit : { used: 0, max: LIMIT };
+  const planHold = v?.planHold ?? null;
   const before = v ? v.table.before : [];
   const toLabel = v ? v.table.label : [];
   const after = v ? v.table.after : [];
@@ -1776,7 +1772,7 @@ export const model = (
       paused: runs?.job?.paused ?? false,
       hold: runs?.job?.hold ?? null
     },
-    controls: controlsOf(state, nowMs, v ? limit.max : null),
+    controls: controlsOf(state, nowMs, v ? limit.max : null, planHold),
     slots: [...slots.values()],
     session,
     stuck,
@@ -1815,7 +1811,7 @@ export const model = (
     versions: vers,
     web,
     plan,
-    burn: usageBurn(data.usageHours, now, plan.five_hour),
+    burn: usageBurn(data.usageHours, now),
     usageKinds: usageKinds(
       data.usageHours,
       host?.host ??
@@ -1824,7 +1820,7 @@ export const model = (
       now,
       plan.five_hour
     ),
-    planHold: v?.planHold ?? { ...PLAN_HOLD_DEFAULTS, read: false },
+    planHold,
     runsToday: runsToday(rows, now),
     activityBy: activityBy(activity, now),
     waitAge: waitAges(waiting, activity, now),

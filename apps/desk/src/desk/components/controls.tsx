@@ -46,6 +46,60 @@ export const CmdButton = ({ cmd, label, view, onClick }: CmdProps) => (
   </Button>
 );
 
+type StepGroupProps = {
+  /** Names the group in `data-step` and the buttons' test hooks */
+  control: string;
+  /** The group's accessible name */
+  label: string;
+  range: { min: number; max: number; step: number };
+  draft: number | null;
+  disabled: boolean;
+  fmt: (n: number) => string;
+  onStep: (delta: number) => void;
+};
+
+/** A `−` draft `+` group */
+export const StepGroup = ({
+  control,
+  label,
+  range,
+  draft,
+  disabled,
+  fmt,
+  onStep
+}: StepGroupProps) => {
+  const at = draft ?? range.min;
+  return (
+    <ButtonGroup aria-label={label}>
+      <Button
+        variant="outline"
+        size="icon-sm"
+        data-step={`${control}:${-range.step}`}
+        aria-label="Decrease"
+        disabled={disabled || at <= range.min}
+        onClick={() => onStep(-range.step)}
+      >
+        −
+      </Button>
+      <ButtonGroupText asChild>
+        <b className="ctl-draft min-w-8 justify-center text-center font-mono text-sm font-semibold tabular-nums">
+          {draft === null ? NONE : fmt(draft)}
+        </b>
+      </ButtonGroupText>
+      <Button
+        variant="outline"
+        size="icon-sm"
+        data-step={`${control}:${range.step}`}
+        aria-label="Increase"
+        disabled={disabled || at >= range.max}
+        onClick={() => onStep(range.step)}
+      >
+        +
+      </Button>
+    </ButtonGroup>
+  );
+};
+
 type StepperProps = {
   control: StepControl;
   /** The stepper group's accessible name */
@@ -72,37 +126,18 @@ export const Stepper = ({
   onApply
 }: StepperProps) => {
   const off = busy(view);
-  const at = draft ?? range.min;
   return (
     <>
       <div className="ctl-stepper inline-flex items-center gap-1.5">
-        <ButtonGroup aria-label={label}>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            data-step={`${control}:${-range.step}`}
-            aria-label="Decrease"
-            disabled={off || at <= range.min}
-            onClick={() => onStep(-range.step)}
-          >
-            −
-          </Button>
-          <ButtonGroupText asChild>
-            <b className="ctl-draft min-w-8 justify-center text-center font-mono text-sm font-semibold tabular-nums">
-              {draft === null ? NONE : fmt(draft)}
-            </b>
-          </ButtonGroupText>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            data-step={`${control}:${range.step}`}
-            aria-label="Increase"
-            disabled={off || at >= range.max}
-            onClick={() => onStep(range.step)}
-          >
-            +
-          </Button>
-        </ButtonGroup>
+        <StepGroup
+          control={control}
+          label={label}
+          range={range}
+          draft={draft}
+          disabled={off}
+          fmt={fmt}
+          onStep={onStep}
+        />
         <Button
           variant="outline"
           size="sm"
