@@ -28,6 +28,7 @@ export const CinemaPage = ({ m, state, now, onSelect, onPress }: Props) => (
             ? null
             : reelOf(m, state, now)
         }
+        cardsLoaded={state.data.suggestionCards !== null}
         ticket={state.ui.cinemaTicket}
         now={now}
         nextLine={nextReelLine(m.suggest.next, now)}

@@ -56,7 +56,7 @@ import {
   reelPresses,
   reelStep,
   screenings,
-  stageCard
+  stageOf
 } from '../view/reel';
 
 import { keyForPage } from './key-guard';
@@ -69,6 +69,8 @@ type Side = 'before' | 'after';
 type Props = {
   /** Null before the ideas have loaded */
   reel: Reel | null;
+  /** Whether the card rows have loaded; a reel built without them must not set what counts as new */
+  cardsLoaded: boolean;
   /** The card the hash names; null for the first to decide */
   ticket: string | null;
   /** The time the reel was built at, which decides what today is */
@@ -938,6 +940,7 @@ const bothSides = (): boolean =>
  */
 export const SuggestionReel = ({
   reel,
+  cardsLoaded,
   ticket,
   now,
   nextLine,
@@ -945,7 +948,25 @@ export const SuggestionReel = ({
   onSelect,
   onPress
 }: Props) => {
-  const card = reel ? stageCard(reel, ticket) : null;
+  const order = reel ? reelOrder(reel) : [];
+  // The cards there were once the reel and its card rows had loaded
+  const [seen, setSeen] = useState<ReadonlySet<string> | null>(null);
+  if (reel && cardsLoaded && seen === null)
+    setSeen(new Set(order.map((c) => c.ticket)));
+  // The cards that have been on the stage since mounting
+  const [visited, setVisited] = useState<ReadonlySet<string>>(new Set());
+  // New cards still to decide and not yet looked at; they never take the stage unprompted
+  const fresh = seen
+    ? order.filter(
+        (c) =>
+          !seen.has(c.ticket) &&
+          !visited.has(c.ticket) &&
+          c.state.kind === 'deciding'
+      )
+    : [];
+  const card = reel
+    ? stageOf(reel, ticket, new Set(fresh.map((c) => c.ticket)))
+    : null;
   const today = localDay(now);
   const [overview, setOverview] = useState(readOverview);
   const toggleOverview = (open: boolean) => {
@@ -971,11 +992,13 @@ export const SuggestionReel = ({
   const view = (next: Side | null) => {
     setOpened(card && next ? { ticket: card.ticket, side: next } : null);
   };
-  // A card leaving the stage drops its viewer, so returning to it does not reopen it
+  // A card leaving the stage drops its viewer, so returning to it does not reopen it; a card
+  // put on the stage counts as visited
   const [staged, setStaged] = useState(card?.ticket);
   if (staged !== card?.ticket) {
     setStaged(card?.ticket);
     setOpened(null);
+    if (card) setVisited((v) => new Set(v).add(card.ticket));
   }
 
   useEffect(() => {
@@ -1045,6 +1068,20 @@ export const SuggestionReel = ({
     <div className="flex min-w-0 items-start gap-4" data-reel>
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         <NextLine line={nextLine} />
+        {fresh.length ? (
+          <div className="flex max-xl:hidden">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="rounded-full"
+              // Staging the card visits it, which takes it out of the count
+              onClick={() => onSelect(fresh[0].ticket)}
+            >
+              {fresh.length} new
+            </Button>
+          </div>
+        ) : null}
         <div className="flex items-center gap-2 max-xl:hidden">
           <Filmstrip
             label={strip.label}
@@ -1068,7 +1105,7 @@ export const SuggestionReel = ({
         </div>
         <Stage
           card={card}
-          cards={reelOrder(reel)}
+          cards={order}
           side={side}
           viewer={viewer}
           canCommand={canCommand}
