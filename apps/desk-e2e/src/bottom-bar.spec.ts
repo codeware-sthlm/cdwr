@@ -3,6 +3,8 @@ import { type Page, expect, test } from '@playwright/test';
 // The phone's bottom bar stays on the bottom edge of the screen, and no page is wider than the
 // screen, which would let the bar slide when the page is panned
 
+import { moreDrawer, openSidebar } from './sidebar';
+
 const PHONE = { width: 390, height: 844 };
 
 /** The bar's bottom edge and the page's overflow, as a phone shows them */
@@ -51,20 +53,50 @@ test('the bar stays put on the pile after Apply, and after More opens and closes
   await page.getByRole('button', { name: /^Apply/ }).click();
   await expectBarOnTheEdge(page);
 
-  await page.locator('[data-tab="more"]').click();
-  await expect(
-    page.locator('[data-sidebar="sidebar"][data-mobile="true"]')
-  ).toBeVisible();
-  // The page's own row closes the sheet
-  await page
-    .locator('[data-sidebar="sidebar"][data-mobile="true"] [data-view="pile"]')
-    .click();
-  await expect(
-    page.locator('[data-sidebar="sidebar"][data-mobile="true"]')
-  ).toHaveCount(0);
+  await openSidebar(page);
+  // The page's own row closes the drawer
+  await moreDrawer(page).locator('[data-view="pile"]').click();
+  await expect(moreDrawer(page)).toHaveCount(0);
   await expectBarOnTheEdge(page);
   await page.evaluate(() => window.scrollTo(0, 0));
   await expectBarOnTheEdge(page);
+});
+
+test('More opens a drawer that a drag down closes', async ({ page }) => {
+  await page.goto('/#/overview');
+  await openSidebar(page);
+  const drawer = moreDrawer(page);
+  const box = await drawer.boundingBox();
+  if (!box) throw new Error('The More drawer has no box');
+  const x = box.x + box.width / 2;
+  // Grab the drawer by its head, above the rows, and pull it down past its own height
+  await page.mouse.move(x, box.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.move(x, box.y + box.height + 40, { steps: 8 });
+  await page.mouse.up();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.locator('[data-tab="more"]')).toBeFocused();
+});
+
+test('More closes with Escape and gives focus back to More', async ({
+  page
+}) => {
+  await page.goto('/#/overview');
+  await openSidebar(page);
+  await page.keyboard.press('Escape');
+  await expect(moreDrawer(page)).toHaveCount(0);
+  await expect(page.locator('[data-tab="more"]')).toBeFocused();
+});
+
+test('a page chosen in the More drawer leaves focus on More', async ({
+  page
+}) => {
+  await page.goto('/#/overview');
+  await openSidebar(page);
+  await moreDrawer(page).locator('[data-view="platform"]').click();
+  await expect(moreDrawer(page)).toHaveCount(0);
+  await expect(page.locator('[data-tab="more"]')).toBeFocused();
 });
 
 test('the pile lights Decide on the bar, and a page behind More lights More', async ({

@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
-import { SidebarProvider } from '@codeware/shared/ui/shadcn/components/sidebar';
-import { cleanup, render, screen } from '@testing-library/react';
+import {
+  SidebarProvider,
+  useSidebar
+} from '@codeware/shared/ui/shadcn/components/sidebar';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { model } from '../model';
 import type { View } from '../state';
+import { NOW, filled } from '../view/fixtures';
 import { BARS, type NavCount, type Page } from '../view/nav';
 
 import { BottomBar } from './bottom-bar';
@@ -21,9 +26,24 @@ const COUNTS: Partial<Record<Page, NavCount>> = {
 const mount = (view: View = 'overview') =>
   render(
     <SidebarProvider>
-      <BottomBar view={view} counts={COUNTS} onPage={vi.fn()} />
+      <BottomBar
+        m={model(filled(), NOW)}
+        view={view}
+        counts={COUNTS}
+        connection={filled().data.connection}
+        fresh=""
+        onPage={vi.fn()}
+        onSettings={vi.fn()}
+      />
+      <SidebarState />
     </SidebarProvider>
   );
+
+/** The sidebar sheet's state, as the tests read it */
+const SidebarState = () => {
+  const { openMobile } = useSidebar();
+  return <output data-testid="sheet">{String(openMobile)}</output>;
+};
 
 const current = () =>
   [...document.querySelectorAll('[aria-current="page"]')].map(
@@ -124,6 +144,24 @@ describe('BottomBar', () => {
     mount('chat');
     expect(marked()).toEqual(['more']);
     expect(current()).toEqual([]);
+  });
+
+  it('opens the More drawer on a phone, not the sidebar sheet', () => {
+    stubDom(true);
+    mount();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(document.querySelector('[data-tab="more"]') as Element);
+    expect(screen.getByRole('dialog', { name: 'More' })).toBeTruthy();
+    expect(screen.getByTestId('sheet').textContent).toBe('false');
+    expect(marked()).toEqual(['more']);
+  });
+
+  it('opens the sidebar sheet on a tablet', () => {
+    stubDom(false, { width: 700 });
+    mount();
+    fireEvent.click(document.querySelector('[data-tab="more"]') as Element);
+    expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull();
+    expect(screen.getByTestId('sheet').textContent).toBe('true');
   });
 
   it('renders nothing where the sidebar shows every page', () => {

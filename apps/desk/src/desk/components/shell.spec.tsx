@@ -6,7 +6,8 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor
+  waitFor,
+  within
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -361,29 +362,24 @@ describe('Shell on a phone', () => {
     expect(container.querySelector('[data-mobile="true"]')).toBeNull();
   });
 
-  it('opens the sidebar from More, which lists the phone pages the bar leaves out', () => {
+  it('opens the More drawer, which lists the phone pages the bar leaves out', () => {
     const { a } = mount(filled(), 'overview');
-    const more = screen.getByRole('button', { name: 'More' });
-    fireEvent.click(more);
-    const side = document.querySelector(
-      '[data-sidebar="sidebar"][data-mobile="true"]'
-    );
-    expect(side).not.toBeNull();
-    const views = [
-      ...(side?.querySelectorAll<HTMLElement>('[data-view]') ?? [])
-    ];
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    const side = screen.getByRole('dialog', { name: 'More' });
+    expect(document.querySelector('[data-mobile="true"]')).toBeNull();
+    const views = [...side.querySelectorAll<HTMLElement>('[data-view]')];
     expect(views.map((r) => r.dataset.view)).toEqual(
       sidebarPages('phone', 'phone')
     );
     expect(views.map((r) => r.textContent)).toEqual([
-      'Dismiss pile',
-      'Platform',
-      'In progress',
-      'Chat'
+      expect.stringContaining('Dismiss pile'),
+      expect.stringContaining('Platform'),
+      expect.stringContaining('In progress'),
+      expect.stringContaining('Chat')
     ]);
-    expect(side?.querySelector('[data-view="overview"]')).toBeNull();
-    expect(side?.querySelector('[data-view="database"]')).toBeNull();
-    fireEvent.click(side?.querySelector('[data-view="pile"]') as HTMLElement);
+    expect(side.querySelector('[data-view="overview"]')).toBeNull();
+    expect(side.querySelector('[data-view="database"]')).toBeNull();
+    fireEvent.click(side.querySelector('[data-view="pile"]') as HTMLElement);
     expect(a.onPage).toHaveBeenCalledWith('pile', 'keep');
   });
 
@@ -400,18 +396,14 @@ describe('Shell on a phone', () => {
     expect(screen.getByRole('option', { name: 'Dismiss pile' })).toBeTruthy();
   });
 
-  it('closes the sidebar when Settings opens from it', async () => {
+  it('closes the More drawer when Settings opens from it', async () => {
     const { a } = mount();
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    const side = document.querySelector(
-      '[data-sidebar="sidebar"][data-mobile="true"]'
-    );
-    fireEvent.click(side?.querySelector('#settings') as HTMLElement);
+    const side = screen.getByRole('dialog', { name: 'More' });
+    fireEvent.click(within(side).getByRole('button', { name: 'Settings' }));
     expect(a.onSettings).toHaveBeenCalledTimes(1);
     await waitFor(() =>
-      expect(
-        document.querySelector('[data-sidebar="sidebar"][data-mobile="true"]')
-      ).toBeNull()
+      expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull()
     );
   });
 
