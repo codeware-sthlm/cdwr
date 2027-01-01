@@ -162,6 +162,34 @@ describe('AgentPage tabs', () => {
     expect(rows[0].textContent).toContain('running');
   });
 
+  it('draws the cost and turns of a run, amber over $10, and a dash for what it records none of', () => {
+    const s = desk('runs');
+    const r = s.data.runs;
+    const row = r?.rows[0];
+    if (r && row)
+      r.rows = [
+        { ...row, started: 'a', detail: 'x · $10.88 in 157 turns' },
+        { ...row, started: 'b', detail: 'x · $3.50 in ? turns' },
+        { ...row, started: 'c', detail: 'x' }
+      ];
+    const { container } = mount(s);
+    expect(
+      [...container.querySelectorAll('thead th')].map((h) => h.textContent)
+    ).toEqual(['When', 'Outcome', 'Ticket', 'Took', 'Cost', 'Turns']);
+    const cells = (id: string, key: 'cost' | 'turns') =>
+      container.querySelector<HTMLElement>(
+        `tr[data-run="${id}"] [data-${key}]`
+      ) as HTMLElement;
+    expect(cells('a', 'cost').textContent).toBe('$10.88');
+    expect(cells('a', 'cost').className).toContain('text-warn-text');
+    expect(cells('a', 'turns').textContent).toBe('157');
+    expect(cells('b', 'cost').textContent).toBe('$3.50');
+    expect(cells('b', 'cost').className).not.toContain('text-warn-text');
+    expect(cells('b', 'turns').textContent).toBe('–');
+    expect(cells('c', 'cost').textContent).toBe('–');
+    expect(cells('c', 'turns').textContent).toBe('–');
+  });
+
   it('says so on the Runs tab before the runs arrive, and when none did anything', () => {
     const loading = desk('runs');
     loading.data.runs = null;
