@@ -2,6 +2,7 @@
 
 import { t } from '@codeware/shared/util/i18n';
 import type { Post } from '@codeware/shared/util/payload-types';
+import { readingMinutes } from '@codeware/shared/util/payload-utils';
 
 import { ImageBlock } from '../blocks/image/ImageBlock';
 import { RichText } from '../blocks/RichText';
@@ -50,6 +51,7 @@ type RenderPostProps = {
 export function RenderPost({ post, listingPath }: RenderPostProps) {
   const { locale, localizePath, navigate } = usePayload();
   const listingHref = listingPath ? localizePath(listingPath) : undefined;
+  const minutes = readingMinutes(post);
 
   const handleBackClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (!listingHref || !handleAsRoute(e)) return;
@@ -87,15 +89,23 @@ export function RenderPost({ post, listingPath }: RenderPostProps) {
               <h1 className="mt-6 text-4xl font-bold tracking-tight text-core-headline sm:text-5xl">
                 {post.title}
               </h1>
-              <time
-                dateTime={post.createdAt}
-                className="order-first flex items-center text-base text-muted-foreground"
-              >
+              <div className="order-first flex flex-wrap items-center text-base text-muted-foreground">
                 <span className="h-4 w-0.5 rounded-full bg-border" />
-                <span className="ml-3">
+                <time dateTime={post.createdAt} className="ml-3">
                   {formatPostDate(post.createdAt, locale)}
-                </span>
-              </time>
+                </time>
+                {minutes !== null && (
+                  // One group, so a wrap never leaves the separator alone
+                  <span className="whitespace-nowrap">
+                    <span aria-hidden="true" className="mx-2">
+                      ·
+                    </span>
+                    {t(locale, 'posts.readingTime', {
+                      minutes: String(minutes)
+                    })}
+                  </span>
+                )}
+              </div>
             </header>
             {post.heroImage && typeof post.heroImage === 'object' && (
               <div className="prose relative mt-8">

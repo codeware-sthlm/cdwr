@@ -160,6 +160,7 @@ export type TranslationKey =
   | 'notFound.title'
   | 'posts.backToPosts'
   | 'posts.readMore'
+  | 'posts.readingTime'
   | 'signup.title'
   | 'signup.intro'
   | 'signup.closed'
@@ -541,6 +542,7 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'notFound.title': 'Page not found',
     'posts.backToPosts': 'Go back to articles',
     'posts.readMore': 'Read more',
+    'posts.readingTime': '{{minutes}} min read',
     'signup.title': 'Create your site',
     'signup.intro': 'Fill in the details below to get your own site.',
     'signup.closed': 'Signup is not open right now. Please check back later.',
@@ -969,6 +971,7 @@ const translations: Record<SupportedLocale, Record<TranslationKey, string>> = {
     'notFound.title': 'Sidan hittades inte',
     'posts.backToPosts': 'Tillbaka till artiklarna',
     'posts.readMore': 'Läs mer',
+    'posts.readingTime': '{{minutes}} min läsning',
     'signup.title': 'Skapa din webbplats',
     'signup.intro': 'Fyll i uppgifterna nedan för att få din egen webbplats.',
     'signup.closed':
