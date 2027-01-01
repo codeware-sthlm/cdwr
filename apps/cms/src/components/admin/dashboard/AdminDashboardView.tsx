@@ -18,7 +18,12 @@ import type {
   Page,
   Post
 } from '@codeware/shared/util/payload-types';
-import type { AdminViewServerProps, ServerProps, Where } from 'payload';
+import type {
+  AdminViewServerProps,
+  BasePayload,
+  ServerProps,
+  Where
+} from 'payload';
 import React from 'react';
 
 import { getFirstSiteState } from '../first-site/first-site-access';
@@ -36,6 +41,7 @@ import {
 import { getPlatformData } from './get-platform-data';
 import { isSitePending } from './is-site-pending';
 import { PANEL_MAX_LIMIT } from './panel-limits';
+import { type SiteAddressing, siteHref, tenantSiteOrigin } from './site-href';
 
 const SKIPPED_COUNT_SLUGS: Set<CollectionSlug> = new Set([
   // Multi-tenant globals only have one document by design
@@ -45,7 +51,8 @@ const SKIPPED_COUNT_SLUGS: Set<CollectionSlug> = new Set([
 
 const toRecentDoc = (
   doc: Post | Page,
-  collectionSlug: 'posts' | 'pages'
+  collectionSlug: 'posts' | 'pages',
+  siteHref?: string
 ): RecentDoc => ({
   id: String(doc.id),
   // New unpublished drafts may not have a name/title yet
@@ -53,8 +60,91 @@ const toRecentDoc = (
   collectionSlug,
   createdAt: doc.createdAt,
   updatedAt: doc.updatedAt,
-  status: doc._status ?? undefined
+  status: doc._status ?? undefined,
+  ...(siteHref && { siteHref })
 });
+
+const tenantIdOf = (doc: {
+  tenant?: number | { id: number } | null;
+}): number | null =>
+  typeof doc.tenant === 'object'
+    ? (doc.tenant?.id ?? null)
+    : (doc.tenant ?? null);
+
+type TenantSite = SiteAddressing & {
+  /** `undefined` when this app serves the site itself (tenant mode) */
+  origin: string | null | undefined;
+};
+
+/**
+ * How each tenant the published docs belong to addresses its site, read once
+ * per tenant: its landing page and default locale, and in host mode its origin.
+ * Tenant mode reads no origin: that app serves the site, so links stay relative.
+ */
+const getTenantSites = async (
+  payload: BasePayload,
+  docs: Array<Post | Page>,
+  hostMode: boolean
+): Promise<Map<number, TenantSite>> => {
+  const ids = [
+    ...new Set(
+      docs
+        .filter((doc) => doc._status === 'published')
+        .map(tenantIdOf)
+        .filter((id): id is number => typeof id === 'number')
+    )
+  ];
+  if (!ids.length) {
+    return new Map();
+  }
+  const [settings, tenants] = await Promise.all([
+    payload.find({
+      collection: 'site-settings',
+      where: { tenant: { in: ids } },
+      select: {
+        tenant: true,
+        general: { landingPage: true, defaultLocale: true }
+      },
+      depth: 0,
+      limit: ids.length,
+      pagination: false
+    }),
+    hostMode
+      ? payload.find({
+          collection: 'tenants',
+          where: { id: { in: ids } },
+          select: { slug: true, domains: true },
+          depth: 0,
+          limit: ids.length,
+          pagination: false
+        })
+      : null
+  ]);
+  const origins = new Map(
+    (tenants?.docs ?? []).map((tenant) => [tenant.id, tenantSiteOrigin(tenant)])
+  );
+  const addressing = new Map(
+    settings.docs.map((doc) => {
+      const landing = doc.general?.landingPage;
+      return [
+        tenantIdOf(doc),
+        {
+          landingPageId: typeof landing === 'object' ? landing?.id : landing,
+          defaultLocale: doc.general?.defaultLocale
+        } satisfies SiteAddressing
+      ];
+    })
+  );
+  return new Map(
+    ids.map((id) => [
+      id,
+      {
+        ...addressing.get(id),
+        origin: hostMode ? (origins.get(id) ?? null) : undefined
+      }
+    ])
+  );
+};
 
 const byUpdatedAtDesc = (a: RecentDoc, b: RecentDoc) =>
   new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
@@ -85,6 +175,9 @@ const AdminDashboardView: React.FC<
   // rendered and whether its data is fetched — two checks could drift into a
   // visible but empty tab, or a fetch nobody sees
   const canSeePlatform = hasRole(user ?? null, 'system-user');
+  // `getEnv()` revalidates the whole environment on every call, so it is
+  // parsed once here and handed down rather than read per widget
+  const env = getEnv();
   const draftsWhere: Where = {
     and: [
       ...(tenantWhere ? [tenantWhere] : []),
@@ -156,10 +249,8 @@ const AdminDashboardView: React.FC<
     getPages(runtime, draftOptions),
     resolveActiveTab(),
     getStarred(payload, user),
-    // `getEnv()` revalidates the whole environment on every call, so it is
-    // parsed once here and handed down rather than read per widget
     canSeePlatform
-      ? getPlatformData(payload, user, getEnv(), (checkedAt) =>
+      ? getPlatformData(payload, user, env, (checkedAt) =>
           formatRelativeTime(checkedAt, locale?.code ?? 'en')
         )
       : null
@@ -173,9 +264,34 @@ const AdminDashboardView: React.FC<
       ? { 'form-submissions': unreadSubmissions }
       : {};
 
+  // A published doc's row opens its live page: relative in tenant mode, where
+  // this app serves the site, else on the doc's tenant's own domain
+  const hostMode = env.APP_MODE.type === 'host';
+  const tenantSites = await getTenantSites(
+    payload,
+    [...(recentPosts?.docs ?? []), ...(recentPages?.docs ?? [])],
+    hostMode
+  );
+  const withSiteHref = (doc: Post | Page, collection: 'posts' | 'pages') => {
+    const tenantId = tenantIdOf(doc);
+    const site = tenantId === null ? undefined : tenantSites.get(tenantId);
+    return toRecentDoc(
+      doc,
+      collection,
+      siteHref({
+        collection,
+        doc,
+        locale: locale?.code as SupportedLocale | undefined,
+        ...site,
+        // A host tenant unread has no site to open
+        origin: site ? site.origin : hostMode ? null : undefined
+      })
+    );
+  };
+
   const recentDocs = [
-    ...(recentPosts?.docs ?? []).map((doc) => toRecentDoc(doc, 'posts')),
-    ...(recentPages?.docs ?? []).map((doc) => toRecentDoc(doc, 'pages'))
+    ...(recentPosts?.docs ?? []).map((doc) => withSiteHref(doc, 'posts')),
+    ...(recentPages?.docs ?? []).map((doc) => withSiteHref(doc, 'pages'))
   ]
     .sort(byUpdatedAtDesc)
     .slice(0, PANEL_MAX_LIMIT);
