@@ -3442,7 +3442,7 @@ plan_probe() {
   setopt local_options no_err_exit
   [[ "${AGENT_QUEUE_HOST:-}" == container ]] || return 0
   limit_held >/dev/null && return 0
-  local at newest limits out="$SCRATCH/plan-probe.$$"
+  local at newest limits raw out="$SCRATCH/plan-probe.$$"
   local -a cap=()
   at="$(jq -r '.at // empty | fromdateiso8601' "$HOME_DIR/rate-limits.json" 2>/dev/null)"
   [[ "$at" == <-> ]] && (( $(date +%s) - at < 300 )) && return 0
@@ -3455,11 +3455,35 @@ plan_probe() {
   "${cap[@]}" "${claude_env[@]}" "${claude_launch[@]}" -p ok --model haiku --setting-sources '' \
     --system-prompt 'Reply ok.' --tools '' --strict-mcp-config --no-session-persistence \
     --max-budget-usd "$PLAN_PROBE_BUDGET_USD" --output-format stream-json --verbose > "$out" 2>/dev/null
-  # The newest event that carries a window
+  # The newest event that carries a window, and the raw windows of that event: the newest with a
+  # window plan-limits.jq keeps
   limits="$(jq -cS -f "$WATCH_DIR/plan-limits.jq" "$out" 2>/dev/null | grep -vx '{}' | tail -n 1)"
+  raw="$(jq -cS 'select(.type == "rate_limit_event") | .rate_limit_info.unifiedWindows // empty
+    | select(any(.five_hour, .seven_day; (.utilization | type) == "number" and (.resetsAt | type) == "number"))' \
+    "$out" 2>/dev/null | tail -n 1)"
   rm -f "$out"
   [[ -n "$limits" ]] || { note "warn: plan probe: no plan windows in the stream"; return 0; }
+  plan_probe_left_out "$limits" "${raw:-null}"
   plan_usage_record "$limits" force
+}
+
+# plan_probe_left_out <limits> <raw windows>: a window the plan left out of the event, or that
+# plan-limits.jq dropped, noted with its raw entry (`absent` when the event has none) once per change
+# of anything but its figures, so the log says why the desk shows one window (plan-probe-left-out
+# keeps the last one noted)
+plan_probe_left_out() {
+  setopt local_options no_err_exit
+  local file="$HOME_DIR/plan-probe-left-out" gone
+  gone="$(jq -nc --argjson l "$1" --argjson r "$2" '
+    [ "five_hour", "seven_day" | select($l[.] == null) | { key: ., value: (($r // {})[.] // "absent") } ]
+    | if length == 0 then empty else from_entries end' 2>/dev/null)"
+  if [[ -z "$gone" ]]; then
+    rm -f "$file"
+  elif [[ "${$(cat "$file" 2>/dev/null)//[0-9]/}" != "${gone//[0-9]/}" ]]; then
+    note "warn: plan probe: windows left out: $gone"
+    print -r -- "$gone" > "$file"
+  fi
+  return 0
 }
 
 # plan_windows_write: <queue home>/plan-windows.json every tick, the projection the desk shows

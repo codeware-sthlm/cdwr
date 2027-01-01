@@ -16951,6 +16951,7 @@ describe('run.sh plan windows', () => {
           fn('watch'),
           fn('watch_err'),
           fn('plan_probe'),
+          fn('plan_probe_left_out'),
           fn('plan_windows_write'),
           body
         ].join('\n')
@@ -17018,6 +17019,78 @@ describe('run.sh plan windows', () => {
       writeFileSync(join(dir, 'held'), '');
       run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
       expect(read('claude-args')).toBe('');
+    });
+
+    it('notes a window the plan left out once per change, with its raw entry', () => {
+      stubClaude([PROBE_LINE]);
+      run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
+      expect(read('notes').trim()).toBe(
+        'warn: plan probe: windows left out: {"five_hour":"absent"}'
+      );
+      rmSync(join(dir, 'recorded'));
+      run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
+      expect(read('notes').trim().split('\n')).toHaveLength(1);
+      expect(read('recorded')).toContain('force');
+    });
+
+    it('notes a window the filter dropped, and forgets once both come back', () => {
+      const dropped = JSON.stringify({
+        type: 'rate_limit_event',
+        rate_limit_info: {
+          unifiedWindows: {
+            five_hour: { utilization: 0, resetsAt: null },
+            seven_day: { utilization: 0.22, resetsAt: 1798902000 }
+          }
+        }
+      });
+      stubClaude([dropped]);
+      run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
+      expect(read('notes').trim()).toBe(
+        'warn: plan probe: windows left out: {"five_hour":{"resetsAt":null,"utilization":0}}'
+      );
+      const both = JSON.stringify({
+        type: 'rate_limit_event',
+        rate_limit_info: {
+          unifiedWindows: {
+            five_hour: { utilization: 0.1, resetsAt: 1798902000 },
+            seven_day: { utilization: 0.22, resetsAt: 1798902000 }
+          }
+        }
+      });
+      stubClaude([both]);
+      run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
+      expect(existsSync(join(dir, 'plan-probe-left-out'))).toBe(false);
+      expect(read('notes').trim().split('\n')).toHaveLength(1);
+    });
+
+    it('notes a dropped window again only when more than its figures change', () => {
+      const event = (u: number) =>
+        JSON.stringify({
+          type: 'rate_limit_event',
+          rate_limit_info: {
+            unifiedWindows: {
+              five_hour: { utilization: u, resetsAt: null },
+              seven_day: { utilization: 0.22, resetsAt: 1798902000 }
+            }
+          }
+        });
+      stubClaude([event(0.01)]);
+      run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
+      stubClaude([event(0.02)]);
+      run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
+      expect(read('notes').trim().split('\n')).toHaveLength(1);
+    });
+
+    it('reads the raw windows from the event the windows came from', () => {
+      const empty = JSON.stringify({
+        type: 'rate_limit_event',
+        rate_limit_info: { unifiedWindows: {} }
+      });
+      stubClaude([PROBE_LINE, empty]);
+      run('plan_probe', { AGENT_QUEUE_HOST: 'container' });
+      expect(read('notes').trim()).toBe(
+        'warn: plan probe: windows left out: {"five_hour":"absent"}'
+      );
     });
 
     it('notes a stream without windows and records nothing', () => {
