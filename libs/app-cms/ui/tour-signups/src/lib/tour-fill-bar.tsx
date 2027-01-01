@@ -6,7 +6,10 @@ export type TourFillBarProps = {
   booked: number;
   /** Seats the tour has, or `null` when it takes anyone */
   maxCustomers?: number | null;
-  /** People on the waiting list, shown as a badge when there are any */
+  /**
+   * People on the waiting list: always written out, and when the tour is full
+   * also drawn as a dashed run past the bar
+   */
   waiting?: number;
   /** Localized labels; the component formats no copy of its own */
   labels: {
@@ -21,6 +24,9 @@ export type TourFillBarProps = {
   size?: 'sm' | 'md';
 };
 
+/** The queue never draws longer than this share of the track */
+const maxQueueShare = 0.5;
+
 /**
  * How full a tour is: a bar, the numbers beside it, and the awkward states.
  *
@@ -29,6 +35,9 @@ export type TourFillBarProps = {
  * wide. It also has to be honest about the two states a naive fraction hides:
  * a tour can be **overbooked** past its maximum (the guide's call when
  * promoting), and it can be full while people wait behind it.
+ *
+ * The waiting list draws as a dashed run past the bar, so demand beyond
+ * capacity shows at a glance; its length is capped at half the track.
  *
  * With no maximum set there is nothing to be a fraction of, so it shows the
  * headcount alone rather than implying a limit that does not exist.
@@ -45,6 +54,12 @@ export function TourFillBar({
   const overbooked = hasLimit && booked > maxCustomers;
   const full = hasLimit && booked >= maxCustomers;
 
+  // Demand past capacity only: a tour with free seats has no queue to draw
+  const showQueue = full && waiting > 0;
+  const queueShare = showQueue
+    ? Math.min(waiting / maxCustomers, maxQueueShare)
+    : 0;
+
   const tone = overbooked ? 'bg-destructive' : full ? 'bg-primary' : 'bg-link';
 
   return (
@@ -52,18 +67,33 @@ export function TourFillBar({
       {hasLimit && (
         <div
           className={cn(
-            'relative overflow-hidden rounded-full bg-muted',
-            size === 'sm' ? 'h-1.5 w-16' : 'h-2 w-40'
+            'relative shrink-0',
+            size === 'sm' ? 'h-1.5 w-16' : 'h-2 w-40',
+            // Room for the longest queue, which hangs past the track's end
+            showQueue && (size === 'sm' ? 'mr-8' : 'mr-20')
           )}
-          role="img"
-          aria-label={labels.summary}
         >
           <div
-            className={cn('h-full rounded-full transition-[width]', tone)}
-            // Clamped so an overbooked tour fills the bar rather than
-            // overflowing it — the count and the badge carry the excess
-            style={{ width: `${Math.min(ratio, 1) * 100}%` }}
-          />
+            className="relative h-full w-full overflow-hidden rounded-full bg-muted"
+            role="img"
+            aria-label={labels.summary}
+          >
+            <div
+              className={cn('h-full rounded-full transition-[width]', tone)}
+              // Clamped so an overbooked tour fills the bar rather than
+              // overflowing it — the count and the badge carry the excess
+              style={{ width: `${Math.min(ratio, 1) * 100}%` }}
+            />
+          </div>
+          {showQueue && (
+            <div
+              className="absolute top-0 left-full ml-1 h-full min-w-2 rounded-full border border-dashed border-muted-foreground"
+              // A share of the wrapper, so it scales with the track
+              style={{ width: `${queueShare * 100}%` }}
+              title={labels.waiting(waiting)}
+              aria-hidden
+            />
+          )}
         </div>
       )}
       <span
@@ -79,7 +109,12 @@ export function TourFillBar({
       {overbooked && <Badge variant="destructive">{labels.overbooked}</Badge>}
       {full && !overbooked && <Badge variant="secondary">{labels.full}</Badge>}
       {waiting > 0 && (
-        <span className="shrink-0 text-xs text-muted-foreground">
+        <span
+          className={cn(
+            'shrink-0 text-xs text-muted-foreground',
+            showQueue && size === 'sm' ? 'sr-only' : undefined
+          )}
+        >
           {labels.waiting(waiting)}
         </span>
       )}

@@ -48,6 +48,22 @@ export const States: StoryObj = {
           labels={labels}
         />
       </Row>
+      <Row note="full, long queue (clamped)">
+        <TourFillBar
+          booked={20}
+          maxCustomers={20}
+          waiting={15}
+          labels={labels}
+        />
+      </Row>
+      <Row note="not full, queue (text only, no run)">
+        <TourFillBar
+          booked={12}
+          maxCustomers={20}
+          waiting={4}
+          labels={labels}
+        />
+      </Row>
       <Row note="overbooked by the guide">
         <TourFillBar booked={22} maxCustomers={20} labels={labels} />
       </Row>
@@ -65,7 +81,11 @@ export const ListCell: StoryObj = {
         { title: 'Tuscany in autumn', booked: 12, max: 20, waiting: 0 },
         { title: 'Douro river cruise', booked: 20, max: 20, waiting: 3 },
         { title: 'Alsace harvest', booked: 22, max: 20, waiting: 0 },
-        { title: 'Champagne weekend', booked: 6, max: null, waiting: 0 }
+        { title: 'Rioja cellars', booked: 20, max: 20, waiting: 1 },
+        { title: 'Piedmont truffles', booked: 20, max: 20, waiting: 6 },
+        { title: 'Burgundy weekend', booked: 20, max: 20, waiting: 18 },
+        { title: 'Champagne weekend', booked: 6, max: null, waiting: 0 },
+        { title: 'Mosel riesling', booked: 8, max: null, waiting: 4 }
       ].map((tour) => (
         <div
           key={tour.title}
