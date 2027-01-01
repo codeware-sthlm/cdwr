@@ -1,28 +1,29 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { draftMode } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { NextRequest } from 'next/server';
 import { getPayload } from 'payload';
+import { vi } from 'vitest';
 
 import { resolveScopedTenant } from '../../../security/resolve-scoped-tenant';
 
 import { GET } from './route';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 // The misc barrel reaches this ESM-only module, which Jest cannot load
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn(),
-  getTenantListFilter: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn(),
+  getTenantListFilter: vi.fn()
 }));
-jest.mock('next/headers', () => ({ draftMode: jest.fn() }));
-jest.mock('next/navigation', () => ({ redirect: jest.fn() }));
-jest.mock('payload', () => ({ getPayload: jest.fn() }));
-jest.mock('../../../payload.config', () => ({}));
-jest.mock('../../../security/resolve-scoped-tenant', () => ({
-  resolveScopedTenant: jest.fn()
+vi.mock('next/headers', () => ({ draftMode: vi.fn() }));
+vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
+vi.mock('payload', () => ({ getPayload: vi.fn() }));
+vi.mock('../../../payload.config', () => ({ default: {} }));
+vi.mock('../../../security/resolve-scoped-tenant', () => ({
+  resolveScopedTenant: vi.fn()
 }));
 
 const moonEditor = {
@@ -36,15 +37,15 @@ const sunEditor = {
   tenants: [{ tenant: 8, role: 'user' }]
 };
 
-const enable = jest.fn();
+const enable = vi.fn();
 
 const signedInAs = (user: unknown) =>
-  jest.mocked(getPayload).mockResolvedValue({
-    auth: jest.fn().mockResolvedValue({ user })
+  vi.mocked(getPayload).mockResolvedValue({
+    auth: vi.fn().mockResolvedValue({ user })
   } as never);
 
 const mode = (type: 'host' | 'tenant') =>
-  jest.mocked(getEnv).mockReturnValue({
+  vi.mocked(getEnv).mockReturnValue({
     APP_MODE: { type }
   } as unknown as ReturnType<typeof getEnv>);
 
@@ -53,9 +54,9 @@ const preview = () =>
 
 describe('GET /api/preview', () => {
   beforeEach(() => {
-    jest.resetAllMocks();
-    jest.mocked(draftMode).mockResolvedValue({ enable } as never);
-    jest.mocked(resolveScopedTenant).mockResolvedValue({ id: 7 } as never);
+    vi.resetAllMocks();
+    vi.mocked(draftMode).mockResolvedValue({ enable } as never);
+    vi.mocked(resolveScopedTenant).mockResolvedValue({ id: 7 } as never);
   });
 
   it('enables draft mode for an editor of the tenant served', async () => {
@@ -80,7 +81,7 @@ describe('GET /api/preview', () => {
 
   it('refuses everyone when the served tenant cannot be resolved', async () => {
     mode('tenant');
-    jest.mocked(resolveScopedTenant).mockResolvedValue(undefined);
+    vi.mocked(resolveScopedTenant).mockResolvedValue(undefined);
     signedInAs(moonEditor);
 
     expect((await preview()).status).toBe(401);
@@ -89,7 +90,7 @@ describe('GET /api/preview', () => {
 
   it('refuses a system user when the served tenant cannot be resolved', async () => {
     mode('tenant');
-    jest.mocked(resolveScopedTenant).mockResolvedValue(undefined);
+    vi.mocked(resolveScopedTenant).mockResolvedValue(undefined);
     signedInAs({ id: 1, role: 'system-user', tenants: [] });
 
     expect((await preview()).status).toBe(401);

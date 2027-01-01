@@ -1,21 +1,22 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { resetTotp } from '@codeware/app-cms/data-access';
 import {
   type FakeReqOverrides,
   fakePayload,
   fakeReq
 } from '@codeware/shared/util/testing/payload';
+import { vi } from 'vitest';
 
 import { userTotpResetEndpoint } from './totp-reset.endpoint';
 
-jest.mock('@codeware/app-cms/data-access', () => ({
-  resetTotp: jest.fn()
+vi.mock('@codeware/app-cms/data-access', () => ({
+  resetTotp: vi.fn()
 }));
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
 
-const reset = jest.mocked(resetTotp);
+const reset = vi.mocked(resetTotp);
 
 type User = FakeReqOverrides['user'];
 
@@ -50,9 +51,9 @@ const setup = ({
   target = MEMBER_OF_7
 }: { user?: User; target?: unknown } = {}) => {
   reset.mockReset().mockResolvedValue(undefined);
-  const findByID = jest.fn().mockResolvedValue(target);
-  const info = jest.fn();
-  const error = jest.fn();
+  const findByID = vi.fn().mockResolvedValue(target);
+  const info = vi.fn();
+  const error = vi.fn();
   const payload = fakePayload({ findByID, logger: { info, error } });
   const call = (id = '10') =>
     userTotpResetEndpoint.handler(

@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { getUmamiAdminApi } from '@codeware/app-cms/feature/site-stats';
 import type {
@@ -7,6 +7,7 @@ import type {
   CollectionBeforeDeleteHook,
   PayloadRequest
 } from 'payload';
+import { vi } from 'vitest';
 
 import {
   deleteStatsAccountHook,
@@ -15,28 +16,28 @@ import {
 } from './stats-account-lifecycle.hook';
 
 // The ESM-only helper is pulled in through the misc barrel
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('@codeware/app-cms/data-access', () => ({
-  // Not a jest.fn, so resetAllMocks leaves it; reads through the request's payload
+vi.mock('@codeware/app-cms/data-access', () => ({
+  // Not a vi.fn, so resetAllMocks leaves it; reads through the request's payload
   readTenant: (
     req: PayloadRequest,
     id: number,
     options: { overrideAccess: boolean; select?: object }
   ) => req.payload.findByID({ collection: 'tenants', id, ...options, req })
 }));
-jest.mock('@codeware/app-cms/feature/site-stats', () => ({
-  getUmamiAdminApi: jest.fn()
+vi.mock('@codeware/app-cms/feature/site-stats', () => ({
+  getUmamiAdminApi: vi.fn()
 }));
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 
-const admin = { removeTeamUser: jest.fn(), deleteUser: jest.fn() };
-const findByID = jest.fn();
-const info = jest.fn();
-const error = jest.fn();
+const admin = { removeTeamUser: vi.fn(), deleteUser: vi.fn() };
+const findByID = vi.fn();
+const info = vi.fn();
+const error = vi.fn();
 
 const makeReq = (context: Record<string, unknown> = {}) => ({
   context,
@@ -67,12 +68,12 @@ const change = (
   } as unknown as Parameters<CollectionAfterChangeHook>[0]);
 
 beforeEach(() => {
-  jest.resetAllMocks();
-  jest.mocked(getEnv).mockReturnValue({
+  vi.resetAllMocks();
+  vi.mocked(getEnv).mockReturnValue({
     UMAMI_URL: 'https://umami.example',
     APP_MODE: { type: 'host' }
   } as ReturnType<typeof getEnv>);
-  jest.mocked(getUmamiAdminApi).mockResolvedValue({
+  vi.mocked(getUmamiAdminApi).mockResolvedValue({
     status: 'ready',
     umami: admin as never
   });
@@ -117,7 +118,7 @@ describe('removeStatsTeamMembershipHook', () => {
   });
 
   it('does nothing in tenant mode', async () => {
-    jest.mocked(getEnv).mockReturnValue({
+    vi.mocked(getEnv).mockReturnValue({
       UMAMI_URL: 'https://umami.example',
       APP_MODE: { type: 'tenant', tenantId: 'demo' }
     } as ReturnType<typeof getEnv>);
@@ -135,7 +136,7 @@ describe('removeStatsTeamMembershipHook', () => {
   });
 
   it('skips quietly when Umami cannot be managed', async () => {
-    jest.mocked(getUmamiAdminApi).mockResolvedValue({ status: 'unconfigured' });
+    vi.mocked(getUmamiAdminApi).mockResolvedValue({ status: 'unconfigured' });
 
     await change([row(5, 'admin')], []);
 
@@ -207,7 +208,7 @@ describe('deleting a user', () => {
   });
 
   it('leaves Umami alone in tenant mode', async () => {
-    jest.mocked(getEnv).mockReturnValue({
+    vi.mocked(getEnv).mockReturnValue({
       UMAMI_URL: 'https://umami.example',
       APP_MODE: { type: 'tenant', tenantId: 'demo' }
     } as ReturnType<typeof getEnv>);
@@ -241,9 +242,10 @@ describe('deleting a user', () => {
   });
 
   it('skips quietly when Umami cannot be managed', async () => {
-    jest
-      .mocked(getUmamiAdminApi)
-      .mockResolvedValue({ status: 'unreachable', error: 'vault' });
+    vi.mocked(getUmamiAdminApi).mockResolvedValue({
+      status: 'unreachable',
+      error: 'vault'
+    });
     const req = makeReq();
 
     await remember(req);

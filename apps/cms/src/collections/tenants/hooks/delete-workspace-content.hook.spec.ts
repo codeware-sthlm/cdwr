@@ -5,6 +5,7 @@ import type {
   CollectionBeforeDeleteHook,
   CollectionBeforeOperationHook
 } from 'payload';
+import { type Mock, vi } from 'vitest';
 
 import { hasProvisioningTraces } from '../../../provisioning/provisioning-traces';
 
@@ -14,7 +15,7 @@ import {
   refuseBulkWorkspaceDelete
 } from './delete-workspace-content.hook';
 
-jest.mock('payload', () => ({
+vi.mock('payload', () => ({
   generateCookie: () => 'payload-tenant=; Max-Age=0',
   mergeHeaders: (a: Headers, b: Headers) => {
     b.forEach((value, key) => a.append(key, value));
@@ -28,34 +29,34 @@ jest.mock('payload', () => ({
     }
   }
 }));
-jest.mock('@codeware/app-cms/util/i18n', () => ({
+vi.mock('@codeware/app-cms/util/i18n', () => ({
   customT: () => (key: string, vars?: Record<string, string>) =>
     vars ? `${key} ${JSON.stringify(vars)}` : key
 }));
 // The ESM-only helper is pulled in through the misc barrel
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('@sentry/nextjs', () => ({ captureException: jest.fn() }));
-jest.mock('../../../provisioning/provisioning-traces', () => ({
-  hasProvisioningTraces: jest.fn()
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
+vi.mock('../../../provisioning/provisioning-traces', () => ({
+  hasProvisioningTraces: vi.fn()
 }));
-const cookieTenant = getTenantFromCookie as jest.Mock;
-const traces = hasProvisioningTraces as jest.Mock;
+const cookieTenant = getTenantFromCookie as Mock;
+const traces = hasProvisioningTraces as Mock;
 
 const TENANT = 7;
 
-const find = jest.fn();
-const findByID = jest.fn();
-const update = jest.fn();
-const del = jest.fn();
-const logError = jest.fn();
+const find = vi.fn();
+const findByID = vi.fn();
+const update = vi.fn();
+const del = vi.fn();
+const logError = vi.fn();
 
 /** Every call in the order made, resolved after its own turn to catch parallel runs */
 const calls: string[] = [];
 
 const req: Record<string, unknown> = {
-  t: jest.fn(),
+  t: vi.fn(),
   headers: new Headers(),
   payload: { find, findByID, update, delete: del, logger: { error: logError } }
 };
@@ -114,7 +115,7 @@ const expectedOrder = [
 ];
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  vi.resetAllMocks();
   calls.length = 0;
   delete req.responseHeaders;
   findByID.mockResolvedValue({ id: TENANT, deployment: null });
@@ -390,7 +391,7 @@ describe('refuseBulkWorkspaceDelete', () => {
     refuseBulkWorkspaceDelete({
       args,
       operation: 'delete',
-      req: { t: jest.fn() }
+      req: { t: vi.fn() }
     } as unknown as Parameters<CollectionBeforeOperationHook<'tenants'>>[0]);
 
   it('refuses a delete by where', () => {

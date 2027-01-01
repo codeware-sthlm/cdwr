@@ -1,11 +1,12 @@
 import type { CollectionBeforeOperationHook } from 'payload';
+import { vi } from 'vitest';
 
 import { isBreachedPassword } from '../utils/is-breached-password';
 
 import { passwordPolicyHook } from './password-policy.hook';
 
 // ESM-only, and not what is under test
-jest.mock('payload', () => ({
+vi.mock('payload', () => ({
   ValidationError: class ValidationError extends Error {
     data: { errors: Array<{ message: string }> };
     constructor(data: { errors: Array<{ message: string }> }) {
@@ -14,16 +15,16 @@ jest.mock('payload', () => ({
     }
   }
 }));
-jest.mock('@codeware/app-cms/util/i18n', () => ({
+vi.mock('@codeware/app-cms/util/i18n', () => ({
   customT: () => (key: string) => key
 }));
-jest.mock('../utils/is-breached-password', () => ({
-  isBreachedPassword: jest.fn().mockResolvedValue(false)
+vi.mock('../utils/is-breached-password', () => ({
+  isBreachedPassword: vi.fn().mockResolvedValue(false)
 }));
 
 type HookArgs = Parameters<CollectionBeforeOperationHook<'users'>>[0];
 
-const breached = jest.mocked(isBreachedPassword);
+const breached = vi.mocked(isBreachedPassword);
 
 const run = (
   operation: string,

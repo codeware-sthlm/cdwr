@@ -1,21 +1,24 @@
 import * as Sentry from '@sentry/nextjs';
 import type { TaskConfig } from 'payload';
+import { vi } from 'vitest';
 
 import { inDetachedScope, withJobScope } from './with-job-scope';
 
 // The nextjs entry cannot load under jest. Its scope APIs come from core, a
 // transitive dependency, with the async-local-storage strategy the server
 // registers at init (the default stack strategy does not fork scopes)
-jest.mock('@sentry/nextjs', () => {
-  const { AsyncLocalStorage } = require('node:async_hooks');
-  const { createRequire } = require('node:module');
-  const core = jest.requireActual(
-    createRequire(require.resolve('@sentry/nextjs/package.json')).resolve(
-      '@sentry/core'
-    )
+vi.mock('@sentry/nextjs', async () => {
+  const { AsyncLocalStorage } = await import('node:async_hooks');
+  const { createRequire } = await import('node:module');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const core = await vi.importActual<any>(
+    createRequire(
+      createRequire(import.meta.url).resolve('@sentry/nextjs/package.json')
+    ).resolve('@sentry/core')
   );
 
-  const storage = new AsyncLocalStorage();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const storage = new AsyncLocalStorage<{ scope: any; isolationScope: any }>();
   const scopes = () =>
     storage.getStore() ?? {
       scope: core.getDefaultCurrentScope(),
@@ -165,7 +168,7 @@ describe('withJobScope', () => {
   });
 
   it('passes the handler result through', async () => {
-    const handler = jest.fn().mockResolvedValue({ output: { done: true } });
+    const handler = vi.fn().mockResolvedValue({ output: { done: true } });
 
     await expect(run(withJobScope(task(handler)))).resolves.toEqual({
       output: { done: true }
@@ -174,7 +177,8 @@ describe('withJobScope', () => {
   });
 
   it('keeps the rest of the config', () => {
-    const wrapped = withJobScope({ ...task(jest.fn()), label: 'Nightly' });
+    const handler = vi.fn().mockResolvedValue({ output: {} });
+    const wrapped = withJobScope({ ...task(handler), label: 'Nightly' });
 
     expect(wrapped.slug).toBe('nightly-job');
     expect(wrapped.label).toBe('Nightly');

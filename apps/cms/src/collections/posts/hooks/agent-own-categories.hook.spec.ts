@@ -1,11 +1,13 @@
-/** @jest-environment node */
+// @vitest-environment node
+import { vi } from 'vitest';
+
 import { agentOwnCategories } from './agent-own-categories.hook';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 // Payload is ESM-only; the hook needs nothing of it but the error class
-jest.mock('payload', () => ({
+vi.mock('payload', () => ({
   APIError: class APIError extends Error {
     status: number;
 
@@ -16,14 +18,14 @@ jest.mock('payload', () => ({
   }
 }));
 // The misc barrel reaches this ESM-only module, which Jest cannot load
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('../../../security/resolve-scoped-tenant', () => ({
-  resolveScopedTenant: jest.fn()
+vi.mock('../../../security/resolve-scoped-tenant', () => ({
+  resolveScopedTenant: vi.fn()
 }));
-jest.mock('../../../security/verify-host-signature', () => ({
-  verifyHostSignature: jest.fn()
+vi.mock('../../../security/verify-host-signature', () => ({
+  verifyHostSignature: vi.fn()
 }));
 
 const agent = { id: 3, collection: 'agents', tenant: 7 };
@@ -36,7 +38,7 @@ const user = {
 
 type BeforeOperation = Parameters<typeof agentOwnCategories>[0];
 
-const count = jest.fn();
+const count = vi.fn();
 
 const run = (
   identity: unknown,

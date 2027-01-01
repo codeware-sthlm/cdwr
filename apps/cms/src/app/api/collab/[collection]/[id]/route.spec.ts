@@ -1,24 +1,25 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { RATE_LIMIT_PER_SECOND } from '@codeware/app-cms/util/collab';
 import { resetRateLimits } from '@codeware/shared/util/human-check';
 import { NextRequest } from 'next/server';
 import { getPayload } from 'payload';
+import { vi } from 'vitest';
 
 import { collabRelay } from '../../../../../collab/collab-relay';
 import { type RoomUser, resolveRoom } from '../../../../../collab/room-access';
 
 import { POST } from './route';
 
-jest.mock('payload', () => ({ getPayload: jest.fn() }));
-jest.mock('../../../../../payload.config', () => ({}));
-jest.mock('../../../../../collab/collab-relay', () => ({
-  collabRelay: jest.fn()
+vi.mock('payload', () => ({ getPayload: vi.fn() }));
+vi.mock('../../../../../payload.config', () => ({ default: {} }));
+vi.mock('../../../../../collab/collab-relay', () => ({
+  collabRelay: vi.fn()
 }));
-jest.mock('../../../../../collab/room-access', () => ({
-  resolveRoom: jest.fn()
+vi.mock('../../../../../collab/room-access', () => ({
+  resolveRoom: vi.fn()
 }));
 
-const relay = { subscribe: jest.fn(), publish: jest.fn() };
+const relay = { subscribe: vi.fn(), publish: vi.fn() };
 const viewer = { id: '3', name: 'Ada', color: '#123456' };
 const user = { id: 3, name: 'Ada' } as unknown as RoomUser;
 
@@ -38,19 +39,21 @@ const send = (body: unknown) =>
   );
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  vi.resetAllMocks();
   resetRateLimits();
-  jest.mocked(getPayload).mockResolvedValue({} as never);
-  jest.mocked(collabRelay).mockReturnValue(relay as never);
-  jest
-    .mocked(resolveRoom)
-    .mockResolvedValue({ room: '7:pages:12', viewer, user });
+  vi.mocked(getPayload).mockResolvedValue({} as never);
+  vi.mocked(collabRelay).mockReturnValue(relay as never);
+  vi.mocked(resolveRoom).mockResolvedValue({
+    room: '7:pages:12',
+    viewer,
+    user
+  });
   relay.publish.mockResolvedValue(undefined);
 });
 
 describe('POST /api/collab/[collection]/[id]', () => {
   it('is not found without access, and publishes nothing', async () => {
-    jest.mocked(resolveRoom).mockResolvedValue(null);
+    vi.mocked(resolveRoom).mockResolvedValue(null);
 
     const response = await send(state);
 

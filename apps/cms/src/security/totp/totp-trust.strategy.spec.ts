@@ -1,7 +1,6 @@
-/**
- * @jest-environment node
- */
+// @vitest-environment node
 import type { AuthStrategyFunctionArgs } from 'payload';
+import { type Mock, vi } from 'vitest';
 
 import { totpTrustStrategy } from './totp-trust.strategy';
 import { secretHash, signTrustToken } from './trust-token';
@@ -28,7 +27,7 @@ const setup = async ({
   sessionUser = passwordUser as Record<string, unknown> | null,
   withCookie = true,
   cookie,
-  findByID = jest.fn().mockResolvedValue(stored)
+  findByID = vi.fn().mockResolvedValue(stored)
 }: {
   claimsOverride?: Partial<{
     userId: number;
@@ -40,7 +39,7 @@ const setup = async ({
   withCookie?: boolean;
   /** The whole `Cookie` header, in place of user 5's trust cookie */
   cookie?: string;
-  findByID?: jest.Mock;
+  findByID?: Mock;
 } = {}) => {
   const token = await signTrustToken(
     {
@@ -51,14 +50,14 @@ const setup = async ({
     },
     secret
   );
-  const authenticate = jest.fn().mockResolvedValue({ user: sessionUser });
+  const authenticate = vi.fn().mockResolvedValue({ user: sessionUser });
   const payload = {
     secret,
     config: { cookiePrefix: 'payload' },
     collections: { users: { config: { auth: { cookies: { secure: true } } } } },
     authStrategies: [{ name: 'local-jwt', authenticate }],
     findByID,
-    logger: { info: jest.fn(), warn: jest.fn() }
+    logger: { info: vi.fn(), warn: vi.fn() }
   };
   const headers = new Headers(
     cookie !== undefined
@@ -150,7 +149,7 @@ describe('totpTrustStrategy', () => {
     ['a token of another user', { claimsOverride: { userId: 4 } }],
     [
       'a failed read',
-      { findByID: jest.fn().mockRejectedValue(new Error('pool timeout')) }
+      { findByID: vi.fn().mockRejectedValue(new Error('pool timeout')) }
     ]
   ])('never logs the token or the secret on %s', async (_name, options) => {
     const { logger, token } = await setup(options);
@@ -166,7 +165,7 @@ describe('totpTrustStrategy', () => {
 
   it('keeps the cookie and warns when the trust state cannot be read', async () => {
     const { result, logger } = await setup({
-      findByID: jest.fn().mockRejectedValue(new Error('pool timeout'))
+      findByID: vi.fn().mockRejectedValue(new Error('pool timeout'))
     });
     expect(result).toEqual({ user: null });
     expect(logger.warn).toHaveBeenCalledTimes(1);

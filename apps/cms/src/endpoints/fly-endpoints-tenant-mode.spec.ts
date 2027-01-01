@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getFlyApi } from '@codeware/app-cms/feature/domains';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
@@ -7,28 +7,31 @@ import {
   fakeReq
 } from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest } from 'payload';
+import { vi } from 'vitest';
 
 import { platformDomainCertificateEndpoint } from './platform-domain-certificate';
 import { platformMachineRestartEndpoint } from './platform-machine-restart';
 import { tenantDomainCertificateEndpoint } from './tenant-domain-certificate';
 import { tenantMachineRestartEndpoint } from './tenant-machine-restart';
 
-jest.mock('@codeware/app-cms/feature/domains', () => ({
-  ...jest.requireActual('@codeware/app-cms/feature/domains'),
-  getFlyApi: jest.fn()
+vi.mock('@codeware/app-cms/feature/domains', async () => ({
+  ...(await vi.importActual<typeof import('@codeware/app-cms/feature/domains')>(
+    '@codeware/app-cms/feature/domains'
+  )),
+  getFlyApi: vi.fn()
 }));
 // The data-access barrel reaches the ESM-only database adapter
-jest.mock('@codeware/app-cms/data-access', () => ({ readTenant: jest.fn() }));
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/data-access', () => ({ readTenant: vi.fn() }));
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 // The ESM-only helper is pulled in through the misc barrel
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('payload', () => ({
-  addDataAndFileToRequest: jest.fn(),
-  headersWithCors: jest.fn()
+vi.mock('payload', () => ({
+  addDataAndFileToRequest: vi.fn(),
+  headersWithCors: vi.fn()
 }));
 
 const systemUser = {
@@ -52,12 +55,12 @@ const call = (handler: (req: PayloadRequest) => Promise<Response>) =>
       user: systemUser,
       data: {},
       headers: new Headers(),
-      payload: fakePayload({ logger: { error: jest.fn() } })
+      payload: fakePayload({ logger: { error: vi.fn() } })
     })
   );
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  vi.resetAllMocks();
 });
 
 describe.each(Object.entries(endpoints))('%s endpoint', (_name, endpoint) => {
@@ -66,7 +69,7 @@ describe.each(Object.entries(endpoints))('%s endpoint', (_name, endpoint) => {
   ) => Promise<Response>;
 
   it('answers 404 for a system user in tenant mode and never reaches Fly', async () => {
-    jest.mocked(getEnv).mockReturnValue({
+    vi.mocked(getEnv).mockReturnValue({
       APP_MODE: { type: 'tenant', tenantId: 'demo' }
     } as ReturnType<typeof getEnv>);
 
@@ -75,7 +78,7 @@ describe.each(Object.entries(endpoints))('%s endpoint', (_name, endpoint) => {
   });
 
   it('lets a system user through the guard in host mode', async () => {
-    jest.mocked(getEnv).mockReturnValue({
+    vi.mocked(getEnv).mockReturnValue({
       APP_MODE: { type: 'host' }
     } as ReturnType<typeof getEnv>);
 

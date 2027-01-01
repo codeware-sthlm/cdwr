@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
   applySiteDefinition,
@@ -10,15 +10,16 @@ import {
   fakeReq
 } from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest } from 'payload';
+import { vi } from 'vitest';
 
 import { getSingleTenantIdFromHeaders } from '../components/admin/utils/tenant-where';
 import { resolveScopedTenant } from '../security/resolve-scoped-tenant';
 
 import { firstSiteEndpoint, parseFirstSiteAnswers } from './first-site';
 
-jest.mock('payload', () => ({ addDataAndFileToRequest: jest.fn() }));
-jest.mock('@codeware/app-cms/data-access', () => ({
-  // Not a jest.fn, so resetAllMocks leaves it; reads through the request's payload
+vi.mock('payload', () => ({ addDataAndFileToRequest: vi.fn() }));
+vi.mock('@codeware/app-cms/data-access', () => ({
+  // Not a vi.fn, so resetAllMocks leaves it; reads through the request's payload
   readTenant: (
     req: PayloadRequest,
     id: number,
@@ -26,36 +27,36 @@ jest.mock('@codeware/app-cms/data-access', () => ({
   ) => req.payload.findByID({ collection: 'tenants', id, ...options, req })
 }));
 // The ESM-only helper is pulled in through the access utilities
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
-jest.mock('@codeware/app-cms/feature/seed', () => ({
+vi.mock('@codeware/app-cms/feature/seed', () => ({
   STARTER_PURPOSES: ['business', 'portfolio', 'association'],
   STARTER_PAGES: ['about', 'contact', 'news', 'privacy'],
-  applySiteDefinition: jest.fn(),
-  buildStarterDefinition: jest.fn(),
+  applySiteDefinition: vi.fn(),
+  buildStarterDefinition: vi.fn(),
   workspaceLocale: (_: unknown, supported?: Array<string>) =>
     supported?.[0] ?? 'en'
 }));
-jest.mock('../components/admin/utils/tenant-where', () => ({
-  getSingleTenantIdFromHeaders: jest.fn()
+vi.mock('../components/admin/utils/tenant-where', () => ({
+  getSingleTenantIdFromHeaders: vi.fn()
 }));
-jest.mock('../security/resolve-scoped-tenant', () => ({
-  resolveScopedTenant: jest.fn()
+vi.mock('../security/resolve-scoped-tenant', () => ({
+  resolveScopedTenant: vi.fn()
 }));
-jest.mock('../utils/deployment-privacy-facts', () => ({
+vi.mock('../utils/deployment-privacy-facts', () => ({
   deploymentPrivacyFacts: () => ({ errorMonitoring: true })
 }));
 
-const count = jest.fn();
+const count = vi.fn();
 let pages: Array<unknown> = [];
 let settings: Array<unknown> = [];
-const find = jest.fn();
-const findByID = jest.fn();
-const logger = { error: jest.fn(), info: jest.fn() };
+const find = vi.fn();
+const findByID = vi.fn();
+const logger = { error: vi.fn(), info: vi.fn() };
 
 const answers = { purpose: 'business', pages: ['about'], theme: 'codeware' };
 const adminOf = (tenant: number, role: 'admin' | 'user' = 'admin') =>
@@ -88,11 +89,11 @@ const report = (overrides = {}) => ({
 });
 
 beforeEach(() => {
-  jest.resetAllMocks();
-  jest.mocked(getEnv).mockReturnValue({
+  vi.resetAllMocks();
+  vi.mocked(getEnv).mockReturnValue({
     APP_MODE: { type: 'host' }
   } as ReturnType<typeof getEnv>);
-  jest.mocked(getSingleTenantIdFromHeaders).mockReturnValue(5);
+  vi.mocked(getSingleTenantIdFromHeaders).mockReturnValue(5);
   count.mockResolvedValue({ totalDocs: 0 });
   pages = [];
   settings = [];
@@ -111,11 +112,11 @@ beforeEach(() => {
       return { docs: draft ? pages : [{ id: 42 }] };
     }
   );
-  jest.mocked(buildStarterDefinition).mockReturnValue({
+  vi.mocked(buildStarterDefinition).mockReturnValue({
     name: 'starter:business',
     pages: []
   });
-  jest.mocked(applySiteDefinition).mockResolvedValue(report() as never);
+  vi.mocked(applySiteDefinition).mockResolvedValue(report() as never);
 });
 
 describe('parseFirstSiteAnswers', () => {
@@ -152,16 +153,16 @@ describe('firstSiteEndpoint', () => {
   });
 
   it('refuses when no single workspace is selected', async () => {
-    jest.mocked(getSingleTenantIdFromHeaders).mockReturnValue(null);
+    vi.mocked(getSingleTenantIdFromHeaders).mockReturnValue(null);
 
     expect((await call(adminOf(5))).status).toBe(403);
   });
 
   it('uses the deployed workspace in tenant mode', async () => {
-    jest.mocked(getEnv).mockReturnValue({
+    vi.mocked(getEnv).mockReturnValue({
       APP_MODE: { type: 'tenant' }
     } as ReturnType<typeof getEnv>);
-    jest.mocked(resolveScopedTenant).mockResolvedValue({ id: 6 } as never);
+    vi.mocked(resolveScopedTenant).mockResolvedValue({ id: 6 } as never);
 
     expect((await call(adminOf(5))).status).toBe(403);
     expect((await call(adminOf(6))).status).toBe(201);
@@ -232,11 +233,9 @@ describe('firstSiteEndpoint', () => {
 
   it('refuses a second submit while the first is applying', async () => {
     let finish: (value: unknown) => void = () => undefined;
-    jest
-      .mocked(applySiteDefinition)
-      .mockReturnValueOnce(
-        new Promise((resolve) => (finish = resolve)) as never
-      );
+    vi.mocked(applySiteDefinition).mockReturnValueOnce(
+      new Promise((resolve) => (finish = resolve)) as never
+    );
 
     const first = call(adminOf(5));
     await new Promise((resolve) => setImmediate(resolve));
@@ -275,18 +274,16 @@ describe('firstSiteEndpoint', () => {
   });
 
   it('fails when references are left unresolved', async () => {
-    jest
-      .mocked(applySiteDefinition)
-      .mockResolvedValue(
-        report({ dryRun: true, unresolved: [{ path: 'x' }] }) as never
-      );
+    vi.mocked(applySiteDefinition).mockResolvedValue(
+      report({ dryRun: true, unresolved: [{ path: 'x' }] }) as never
+    );
 
     expect((await call(adminOf(5))).status).toBe(500);
     expect(logger.error).toHaveBeenCalled();
   });
 
   it('fails and releases the lock when the apply throws', async () => {
-    jest.mocked(applySiteDefinition).mockRejectedValueOnce(new Error('db'));
+    vi.mocked(applySiteDefinition).mockRejectedValueOnce(new Error('db'));
 
     expect((await call(adminOf(5))).status).toBe(500);
     expect((await call(adminOf(5))).status).toBe(201);

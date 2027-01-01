@@ -1,27 +1,28 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getHumanCheckRateLimit } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { guardSubmit } from '@codeware/shared/util/human-check';
 import { NextRequest } from 'next/server';
 import { getPayload } from 'payload';
+import { vi } from 'vitest';
 
 import { refuseUnlessHuman } from './public-submit';
 
-jest.mock('@codeware/app-cms/data-access', () => ({
+vi.mock('@codeware/app-cms/data-access', () => ({
   HUMAN_CHECK_RATE_LIMIT_DEFAULT: 60,
-  getHumanCheckRateLimit: jest.fn()
+  getHumanCheckRateLimit: vi.fn()
 }));
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
-jest.mock('@codeware/shared/util/human-check', () => ({
-  guardSubmit: jest.fn(),
-  guardHeaders: jest.fn(() => ({}))
+vi.mock('@codeware/shared/util/human-check', () => ({
+  guardSubmit: vi.fn(),
+  guardHeaders: vi.fn(() => ({}))
 }));
-jest.mock('payload', () => ({
-  getPayload: jest.fn()
+vi.mock('payload', () => ({
+  getPayload: vi.fn()
 }));
-jest.mock('../payload.config', () => ({
+vi.mock('../payload.config', () => ({
   __esModule: true,
   default: Promise.resolve({})
 }));
@@ -30,13 +31,13 @@ const request = () => new NextRequest('http://localhost/api/anything');
 
 describe('refuseUnlessHuman rate limit', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    jest.mocked(getEnv).mockReturnValue({
+    vi.clearAllMocks();
+    vi.mocked(getEnv).mockReturnValue({
       APP_MODE: { type: 'tenant' }
     } as unknown as ReturnType<typeof getEnv>);
-    jest.mocked(guardSubmit).mockResolvedValue({ ok: true });
-    jest.mocked(getPayload).mockResolvedValue({} as never);
-    jest.mocked(getHumanCheckRateLimit).mockResolvedValue(250);
+    vi.mocked(guardSubmit).mockResolvedValue({ ok: true });
+    vi.mocked(getPayload).mockResolvedValue({} as never);
+    vi.mocked(getHumanCheckRateLimit).mockResolvedValue(250);
   });
 
   it('uses the platform settings limit by default', async () => {
@@ -58,8 +59,8 @@ describe('refuseUnlessHuman rate limit', () => {
   });
 
   it('counts against 60 when Payload cannot start', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => 0);
-    jest.mocked(getPayload).mockRejectedValue(new Error('no database'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => 0);
+    vi.mocked(getPayload).mockRejectedValue(new Error('no database'));
 
     await refuseUnlessHuman(request(), 'tour-signup', undefined);
 

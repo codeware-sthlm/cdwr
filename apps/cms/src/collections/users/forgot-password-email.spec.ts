@@ -4,30 +4,31 @@ import {
 } from '@codeware/app-cms/data-access';
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
+import { vi } from 'vitest';
 
 import { resolveScopedTenant } from '../../security/resolve-scoped-tenant';
 
 import { forgotPasswordMail } from './forgot-password-email';
 
 // The email barrel reaches the ESM-only mail transport, which the render path never uses
-jest.mock('@payloadcms/email-nodemailer', () => ({}));
-jest.mock('nodemailer', () => ({}));
-jest.mock('@sentry/nextjs', () => ({}));
-jest.mock('@codeware/app-cms/data-access', () => ({
-  getPlatformEmailName: jest.fn(),
-  getSiteSettingsForTenant: jest.fn()
+vi.mock('@payloadcms/email-nodemailer', () => ({}));
+vi.mock('nodemailer', () => ({}));
+vi.mock('@sentry/nextjs', () => ({}));
+vi.mock('@codeware/app-cms/data-access', () => ({
+  getPlatformEmailName: vi.fn(),
+  getSiteSettingsForTenant: vi.fn()
 }));
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
-jest.mock('../../security/resolve-scoped-tenant', () => ({
-  resolveScopedTenant: jest.fn()
+vi.mock('../../security/resolve-scoped-tenant', () => ({
+  resolveScopedTenant: vi.fn()
 }));
 
-const fetchSettings = jest.mocked(getSiteSettingsForTenant);
-const platformName = jest.mocked(getPlatformEmailName);
-const env = jest.mocked(getEnv);
-const scopedTenant = jest.mocked(resolveScopedTenant);
+const fetchSettings = vi.mocked(getSiteSettingsForTenant);
+const platformName = vi.mocked(getPlatformEmailName);
+const env = vi.mocked(getEnv);
+const scopedTenant = vi.mocked(resolveScopedTenant);
 
 const settings = (defaultLocale: string, appName = 'Titan Tours') =>
   ({
@@ -45,8 +46,8 @@ const mode = (type: 'host' | 'tenant') =>
   >);
 
 const request = (language: string, serverURL = 'https://titan.example') => {
-  const warn = jest.fn();
-  const error = jest.fn();
+  const warn = vi.fn();
+  const error = vi.fn();
   const req = fakeReq({
     i18n: { language },
     origin: 'https://attacker.example',
@@ -65,7 +66,7 @@ const request = (language: string, serverURL = 'https://titan.example') => {
 const user = { name: 'Ada' };
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  vi.resetAllMocks();
   scopedTenant.mockResolvedValue({ id: 7 } as never);
 });
 

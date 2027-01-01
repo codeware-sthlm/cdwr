@@ -1,15 +1,16 @@
 import type { CollectionBeforeValidateHook } from 'payload';
+import { vi } from 'vitest';
 
 import { ensureTenantHook } from './ensure-tenant.hook';
 
 // ESM-only, and not what is under test
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('payload', () => ({
+vi.mock('payload', () => ({
   ValidationError: class ValidationError extends Error {}
 }));
-jest.mock('@codeware/app-cms/util/i18n', () => ({
+vi.mock('@codeware/app-cms/util/i18n', () => ({
   customT: () => (key: string) => key
 }));
 
@@ -20,7 +21,7 @@ const run = (context: Record<string, unknown>) =>
     collection: { slug: 'users' },
     context,
     data: { name: 'No workspace' },
-    req: { t: jest.fn(), user: undefined }
+    req: { t: vi.fn(), user: undefined }
   } as unknown as Args);
 
 describe('ensureTenantHook', () => {
@@ -49,7 +50,7 @@ describe('ensureTenantHook', () => {
       data: { ...stored, totpSecret: 'secret' },
       operation: 'update',
       originalDoc: stored,
-      req: { t: jest.fn(), user: undefined }
+      req: { t: vi.fn(), user: undefined }
     } as unknown as Args);
 
   it('lets payload-totp save the secret of a system user', () => {
@@ -80,7 +81,7 @@ describe('ensureTenantHook', () => {
           role: 'user',
           tenants: [{ id: 'row', tenant: 7, role: 'admin' }]
         },
-        req: { t: jest.fn(), user: undefined }
+        req: { t: vi.fn(), user: undefined }
       } as unknown as Args)
     ).toThrow();
   });
@@ -99,7 +100,7 @@ describe('ensureTenantHook', () => {
           role: 'user',
           tenants: [{ id: 'row', tenant: 7, role: 'admin' }]
         },
-        req: { t: jest.fn(), user: { id: 2, role: 'user' } }
+        req: { t: vi.fn(), user: { id: 2, role: 'user' } }
       } as unknown as Args)
     ).toThrow();
   });
@@ -111,7 +112,7 @@ describe('ensureTenantHook', () => {
         context: {},
         data: { tenants: [] },
         operation: 'update',
-        req: { t: jest.fn(), user: undefined }
+        req: { t: vi.fn(), user: undefined }
       } as unknown as Args)
     ).toThrow();
   });

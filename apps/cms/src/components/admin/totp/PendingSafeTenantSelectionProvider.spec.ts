@@ -1,16 +1,17 @@
-/** @jest-environment node */
+// @vitest-environment node
 import type { UserAny } from '@codeware/shared/util/payload-types';
 import { TenantSelectionProvider } from '@payloadcms/plugin-multi-tenant/rsc';
 import type { ComponentProps, ReactElement } from 'react';
+import { vi } from 'vitest';
 
 import { PendingSafeTenantSelectionProvider } from './PendingSafeTenantSelectionProvider';
 
 // ESM-only, and the provider itself is not what is under test
-jest.mock('@payloadcms/plugin-multi-tenant/rsc', () => ({
-  TenantSelectionProvider: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/rsc', () => ({
+  TenantSelectionProvider: vi.fn()
 }));
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
 
 type Props = ComponentProps<typeof PendingSafeTenantSelectionProvider>;

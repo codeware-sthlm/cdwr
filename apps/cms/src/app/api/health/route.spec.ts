@@ -1,6 +1,7 @@
-/** @jest-environment node */
+// @vitest-environment node
 import * as Sentry from '@sentry/nextjs';
 import { getPayload } from 'payload';
+import { type Mock, vi } from 'vitest';
 
 import {
   type GuardedPool,
@@ -14,12 +15,12 @@ import {
   resetHealthState
 } from './route';
 
-jest.mock('@sentry/nextjs', () => ({ captureException: jest.fn() }));
-jest.mock('payload', () => ({ getPayload: jest.fn() }));
-jest.mock('../../../payload.config', () => ({}));
+vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
+vi.mock('payload', () => ({ getPayload: vi.fn() }));
+vi.mock('../../../payload.config', () => ({ default: {} }));
 
 const pool = {
-  query: jest.fn(),
+  query: vi.fn(),
   totalCount: 4,
   idleCount: 0,
   waitingCount: 7
@@ -33,16 +34,16 @@ const request = (headers: Record<string, string> = {}) =>
 const caller = { health_caller: 'none', health_proxied: false };
 
 beforeEach(() => {
-  jest.resetAllMocks();
-  jest.useRealTimers();
+  vi.resetAllMocks();
+  vi.useRealTimers();
   resetHealthState();
-  jest.spyOn(process, 'uptime').mockReturnValue(BOOT_QUIET_S + 60);
-  jest.mocked(getPayload).mockResolvedValue({ db: { pool } } as never);
+  vi.spyOn(process, 'uptime').mockReturnValue(BOOT_QUIET_S + 60);
+  vi.mocked(getPayload).mockResolvedValue({ db: { pool } } as never);
   pool.query.mockResolvedValue({ rows: [{ '?column?': 1 }] });
 });
 
 afterEach(() => {
-  jest.restoreAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe('GET /api/health', () => {
@@ -83,11 +84,11 @@ describe('GET /api/health', () => {
   });
 
   it('answers 503 at the deadline when the query hangs', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     pool.query.mockImplementation(never);
 
     const pending = GET(request());
-    await jest.advanceTimersByTimeAsync(HEALTH_DEADLINE_MS);
+    await vi.advanceTimersByTimeAsync(HEALTH_DEADLINE_MS);
     const res = await pending;
 
     expect(res.status).toBe(503);
@@ -97,28 +98,26 @@ describe('GET /api/health', () => {
         tags: { health_step: 'query', health_timeout: true, ...caller }
       })
     );
-    expect(jest.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('lists the checkout still waiting when a guarded pool hangs', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     const guarded = {
       ...pool,
       options: { idleTimeoutMillis: 10_000 },
-      on: jest.fn(),
-      connect: jest.fn(never)
+      on: vi.fn(),
+      connect: vi.fn(never)
     };
     installStaleClientGuard(guarded as unknown as GuardedPool);
-    jest
-      .mocked(getPayload)
-      .mockResolvedValue({ db: { pool: guarded } } as never);
+    vi.mocked(getPayload).mockResolvedValue({ db: { pool: guarded } } as never);
     // The pool's own query checks out through connect
     guarded.query.mockImplementation(() =>
-      (guarded.connect as jest.Mock)().then(() => ({ rows: [] }))
+      (guarded.connect as Mock)().then(() => ({ rows: [] }))
     );
 
     const pending = GET(request());
-    await jest.advanceTimersByTimeAsync(HEALTH_DEADLINE_MS);
+    await vi.advanceTimersByTimeAsync(HEALTH_DEADLINE_MS);
     await pending;
 
     expect(Sentry.captureException).toHaveBeenCalledWith(
@@ -146,11 +145,11 @@ describe('GET /api/health', () => {
   });
 
   it('answers 503 at the deadline when Payload never starts', async () => {
-    jest.useFakeTimers();
-    jest.mocked(getPayload).mockImplementation(never);
+    vi.useFakeTimers();
+    vi.mocked(getPayload).mockImplementation(never);
 
     const pending = GET(request());
-    await jest.advanceTimersByTimeAsync(HEALTH_DEADLINE_MS);
+    await vi.advanceTimersByTimeAsync(HEALTH_DEADLINE_MS);
     const res = await pending;
 
     expect(res.status).toBe(503);
@@ -173,11 +172,11 @@ describe('GET /api/health', () => {
   });
 
   it('reports how long the machine slept since the previous check', async () => {
-    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000_000);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000_000);
     await GET(request());
 
     // 20 s on the process's clock, 3020 s on the wall
-    jest.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S + 80);
+    vi.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S + 80);
     now.mockReturnValue(1_003_020_000);
     pool.query.mockRejectedValue(new Error('read ECONNRESET'));
     await GET(request());
@@ -211,7 +210,7 @@ describe('GET /api/health', () => {
   });
 
   it('keeps a miss during the boot out of Sentry, but still answers 503', async () => {
-    jest.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S - 1);
+    vi.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S - 1);
     pool.query.mockRejectedValue(new Error('connection terminated'));
 
     expect((await GET(request())).status).toBe(503);
@@ -219,7 +218,7 @@ describe('GET /api/health', () => {
   });
 
   it('reports a failure after the first 200, even within the boot window', async () => {
-    jest.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S - 60);
+    vi.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S - 60);
     expect((await GET(request())).status).toBe(200);
 
     pool.query.mockRejectedValue(new Error('connection terminated'));
@@ -236,7 +235,7 @@ describe('GET /api/health', () => {
     pool.query.mockRejectedValue(new Error('connection terminated'));
     await GET(request({ 'user-agent': '' }));
 
-    const callers = jest
+    const callers = vi
       .mocked(Sentry.captureException)
       .mock.calls.map(
         ([, hint]) =>
@@ -247,21 +246,21 @@ describe('GET /api/health', () => {
 
   it('reports a failure that lasts past the boot', async () => {
     pool.query.mockRejectedValue(new Error('connection terminated'));
-    jest.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S - 1);
+    vi.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S - 1);
     await GET(request());
 
-    jest.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S);
+    vi.mocked(process.uptime).mockReturnValue(BOOT_QUIET_S);
     await GET(request());
 
     expect(Sentry.captureException).toHaveBeenCalledTimes(1);
   });
 
   it('clears its timer once answered', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
 
     const res = await GET(request());
 
     expect(res.status).toBe(200);
-    expect(jest.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

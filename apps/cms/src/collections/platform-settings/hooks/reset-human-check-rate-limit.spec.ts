@@ -1,10 +1,11 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { resetHumanCheckRateLimitCache } from '@codeware/app-cms/data-access';
+import { vi } from 'vitest';
 
 import { resetHumanCheckRateLimit } from './reset-human-check-rate-limit';
 
-jest.mock('@codeware/app-cms/data-access', () => ({
-  resetHumanCheckRateLimitCache: jest.fn()
+vi.mock('@codeware/app-cms/data-access', () => ({
+  resetHumanCheckRateLimitCache: vi.fn()
 }));
 
 describe('resetHumanCheckRateLimit', () => {

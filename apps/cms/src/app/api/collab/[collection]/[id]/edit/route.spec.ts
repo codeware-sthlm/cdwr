@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import {
   EDIT_RATE_LIMIT_PER_SECOND,
   MAX_EDIT_BYTES,
@@ -7,6 +7,7 @@ import {
 import { resetRateLimits } from '@codeware/shared/util/human-check';
 import { NextRequest } from 'next/server';
 import { getPayload } from 'payload';
+import { vi } from 'vitest';
 
 import { collabRelay } from '../../../../../../collab/collab-relay';
 import { resolveEditAccess } from '../../../../../../collab/edit-access';
@@ -17,22 +18,22 @@ import {
 
 import { POST } from './route';
 
-jest.mock('payload', () => ({ getPayload: jest.fn() }));
-jest.mock('../../../../../../payload.config', () => ({}));
-jest.mock('../../../../../../collab/collab-relay', () => ({
-  collabRelay: jest.fn()
+vi.mock('payload', () => ({ getPayload: vi.fn() }));
+vi.mock('../../../../../../payload.config', () => ({ default: {} }));
+vi.mock('../../../../../../collab/collab-relay', () => ({
+  collabRelay: vi.fn()
 }));
-jest.mock('../../../../../../collab/room-access', () => ({
-  resolveRoom: jest.fn()
+vi.mock('../../../../../../collab/room-access', () => ({
+  resolveRoom: vi.fn()
 }));
-jest.mock('../../../../../../collab/edit-access', () => ({
-  resolveEditAccess: jest.fn()
+vi.mock('../../../../../../collab/edit-access', () => ({
+  resolveEditAccess: vi.fn()
 }));
 
-const relay = { subscribe: jest.fn(), publish: jest.fn() };
+const relay = { subscribe: vi.fn(), publish: vi.fn() };
 const viewer = { id: '3', name: 'Ada', color: '#123456' };
 const user = { id: 3, name: 'Ada' } as unknown as RoomUser;
-const allows = jest.fn();
+const allows = vi.fn();
 
 const edit = {
   type: 'edit',
@@ -55,21 +56,23 @@ const send = (body: unknown) =>
 const asked = () => allows.mock.calls.map(([path]) => path);
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  vi.resetAllMocks();
   resetRateLimits();
-  jest.mocked(getPayload).mockResolvedValue({} as never);
-  jest.mocked(collabRelay).mockReturnValue(relay as never);
-  jest
-    .mocked(resolveRoom)
-    .mockResolvedValue({ room: '7:pages:12', viewer, user });
+  vi.mocked(getPayload).mockResolvedValue({} as never);
+  vi.mocked(collabRelay).mockReturnValue(relay as never);
+  vi.mocked(resolveRoom).mockResolvedValue({
+    room: '7:pages:12',
+    viewer,
+    user
+  });
   allows.mockReturnValue(true);
-  jest.mocked(resolveEditAccess).mockResolvedValue({ allows });
+  vi.mocked(resolveEditAccess).mockResolvedValue({ allows });
   relay.publish.mockResolvedValue(undefined);
 });
 
 describe('POST /api/collab/[collection]/[id]/edit', () => {
   it('is not found without access to the room, and publishes nothing', async () => {
-    jest.mocked(resolveRoom).mockResolvedValue(null);
+    vi.mocked(resolveRoom).mockResolvedValue(null);
 
     const response = await send(edit);
 
@@ -146,7 +149,7 @@ describe('POST /api/collab/[collection]/[id]/edit', () => {
   });
 
   it('is forbidden when the user may not update the document', async () => {
-    jest.mocked(resolveEditAccess).mockResolvedValue(null);
+    vi.mocked(resolveEditAccess).mockResolvedValue(null);
 
     const response = await send(edit);
 
@@ -290,7 +293,7 @@ describe('POST /api/collab/[collection]/[id]/edit', () => {
     for (let i = 0; i < limit; i++) {
       await send(edit);
     }
-    jest.mocked(resolveEditAccess).mockClear();
+    vi.mocked(resolveEditAccess).mockClear();
 
     expect((await send(edit)).status).toBe(429);
     expect(resolveEditAccess).not.toHaveBeenCalled();

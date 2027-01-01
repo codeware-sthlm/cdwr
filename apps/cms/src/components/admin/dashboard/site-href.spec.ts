@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import type { Tenant } from '@codeware/shared/util/payload-types';
 
 import { siteHref, tenantSiteOrigin } from './site-href';

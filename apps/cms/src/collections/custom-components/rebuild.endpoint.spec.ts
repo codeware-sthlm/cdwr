@@ -1,19 +1,20 @@
-/** @jest-environment node */
+// @vitest-environment node
 import {
   type FakeReqOverrides,
   fakePayload,
   fakeReq
 } from '@codeware/shared/util/testing/payload';
+import { vi } from 'vitest';
 
 import { componentDeveloperAccess } from '../../security/component-developer-access';
 
 import { customComponentRebuildEndpoint } from './rebuild.endpoint';
 
-jest.mock('../../security/component-developer-access', () => ({
-  componentDeveloperAccess: jest.fn()
+vi.mock('../../security/component-developer-access', () => ({
+  componentDeveloperAccess: vi.fn()
 }));
 
-const access = jest.mocked(componentDeveloperAccess);
+const access = vi.mocked(componentDeveloperAccess);
 
 const USER = {
   id: 1,
@@ -31,11 +32,11 @@ const setup = ({
   permitted?: number;
   exists?: number;
 } = {}) => {
-  access.mockReturnValue(jest.fn().mockResolvedValue(allowed));
-  const find = jest.fn().mockResolvedValue({ totalDocs: permitted, docs: [] });
-  const count = jest.fn().mockResolvedValue({ totalDocs: exists });
-  const update = jest.fn().mockResolvedValue({});
-  const error = jest.fn();
+  access.mockReturnValue(vi.fn().mockResolvedValue(allowed));
+  const find = vi.fn().mockResolvedValue({ totalDocs: permitted, docs: [] });
+  const count = vi.fn().mockResolvedValue({ totalDocs: exists });
+  const update = vi.fn().mockResolvedValue({});
+  const error = vi.fn();
   const req = {
     user: USER,
     routeParams: { id: '7' },

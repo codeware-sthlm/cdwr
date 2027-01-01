@@ -1,8 +1,9 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import type { Agent } from '@codeware/shared/util/payload-types';
 import { verifySignature } from '@codeware/shared/util/signature';
 import type { AccessArgs } from 'payload';
+import { vi } from 'vitest';
 
 import { resolveScopedTenant } from '../../../security/resolve-scoped-tenant';
 
@@ -14,18 +15,18 @@ import {
   agentWorkspaceWhere
 } from './agent-post-access';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 // The misc barrel reaches this ESM-only module, which Jest cannot load
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('../../../security/resolve-scoped-tenant', () => ({
-  resolveScopedTenant: jest.fn()
+vi.mock('../../../security/resolve-scoped-tenant', () => ({
+  resolveScopedTenant: vi.fn()
 }));
-jest.mock('@codeware/shared/util/signature', () => ({
-  verifySignature: jest.fn()
+vi.mock('@codeware/shared/util/signature', () => ({
+  verifySignature: vi.fn()
 }));
 
 const agent = { id: 3, collection: 'agents', tenant: 7 } as unknown as Agent;
@@ -33,7 +34,7 @@ const agent = { id: 3, collection: 'agents', tenant: 7 } as unknown as Agent;
 const tenantKey = { id: 7, collection: 'tenants', slug: 'moon' };
 
 const mode = (type: 'host' | 'tenant') =>
-  jest.mocked(getEnv).mockReturnValue({
+  vi.mocked(getEnv).mockReturnValue({
     APP_MODE:
       type === 'host'
         ? { type, signatureSecrets: ['secret'] }
@@ -45,17 +46,17 @@ const args = (user: unknown, headers: Record<string, string> = {}) =>
     req: {
       user,
       headers: new Headers(headers),
-      payload: { logger: { info: jest.fn(), warn: jest.fn() } }
+      payload: { logger: { info: vi.fn(), warn: vi.fn() } }
     }
   }) as unknown as AccessArgs;
 
 describe('agentOr', () => {
-  const inner = jest.fn();
-  const forAgent = jest.fn();
+  const inner = vi.fn();
+  const forAgent = vi.fn();
   const access = agentOr(inner, forAgent);
 
   beforeEach(() => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
     inner.mockResolvedValue('inner');
     forAgent.mockReturnValue('agent');
   });
@@ -80,7 +81,7 @@ describe('agentOr', () => {
     });
 
     it('grants an agent of the served workspace what forAgent returns', async () => {
-      jest.mocked(resolveScopedTenant).mockResolvedValue({ id: 7 } as never);
+      vi.mocked(resolveScopedTenant).mockResolvedValue({ id: 7 } as never);
       const call = args(agent);
 
       await expect(access(call)).resolves.toBe('agent');
@@ -90,14 +91,14 @@ describe('agentOr', () => {
     });
 
     it('refuses an agent of another workspace', async () => {
-      jest.mocked(resolveScopedTenant).mockResolvedValue({ id: 8 } as never);
+      vi.mocked(resolveScopedTenant).mockResolvedValue({ id: 8 } as never);
 
       await expect(access(args(agent))).resolves.toBe(false);
       expect(forAgent).not.toHaveBeenCalled();
     });
 
     it('refuses when no workspace is served', async () => {
-      jest.mocked(resolveScopedTenant).mockResolvedValue(null as never);
+      vi.mocked(resolveScopedTenant).mockResolvedValue(null as never);
 
       await expect(access(args(agent))).resolves.toBe(false);
       expect(forAgent).not.toHaveBeenCalled();
@@ -110,9 +111,10 @@ describe('agentOr', () => {
     });
 
     it('refuses an external request with an invalid signature', async () => {
-      jest
-        .mocked(verifySignature)
-        .mockReturnValue({ success: false, error: 'bad' } as never);
+      vi.mocked(verifySignature).mockReturnValue({
+        success: false,
+        error: 'bad'
+      } as never);
 
       await expect(access(args(agent, { host: 'cms.test' }))).resolves.toBe(
         false
@@ -121,7 +123,7 @@ describe('agentOr', () => {
     });
 
     it('grants an external request with a valid signature', async () => {
-      jest.mocked(verifySignature).mockReturnValue({ success: true } as never);
+      vi.mocked(verifySignature).mockReturnValue({ success: true } as never);
 
       await expect(access(args(agent, { host: 'cms.test' }))).resolves.toBe(
         'agent'

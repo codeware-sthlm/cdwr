@@ -1,20 +1,21 @@
-/** @jest-environment node */
+// @vitest-environment node
 import type { CollectionAfterDeleteHook } from 'payload';
+import { vi } from 'vitest';
 
 import { removeDeletedReferences } from './remove-deleted-references.hook';
 
 // The ESM-only helper is pulled in through the misc barrel
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('@codeware/app-cms/data-access', () => ({
-  readTenant: jest.fn()
+vi.mock('@codeware/app-cms/data-access', () => ({
+  readTenant: vi.fn()
 }));
 
-const find = jest.fn();
-const update = jest.fn();
-const info = jest.fn();
-const error = jest.fn();
+const find = vi.fn();
+const update = vi.fn();
+const info = vi.fn();
+const error = vi.fn();
 
 const makeReq = (context: Record<string, unknown>) => ({
   context,
@@ -59,7 +60,7 @@ const hookArgs = (id: number, req: ReturnType<typeof makeReq>) =>
 const written = () => update.mock.calls[0][0].data.items;
 
 describe('removeDeletedReferences', () => {
-  beforeEach(() => jest.resetAllMocks());
+  beforeEach(() => vi.resetAllMocks());
 
   it('reads the navigation of the deleted document tenant', async () => {
     await run('posts', 5, [link('pages', 1)]);

@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { SITE_LOCALE_HEADER } from '@codeware/shared/util/i18n';
 import { NextRequest } from 'next/server';
 

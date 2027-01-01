@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import {
   type UmamiClient,
@@ -15,54 +15,55 @@ import {
   fakeReq
 } from '@codeware/shared/util/testing/payload';
 import type { PayloadRequest } from 'payload';
+import { vi } from 'vitest';
 
 import { getSingleTenantIdFromHeaders } from '../components/admin/utils/tenant-where';
 
 import { siteStatsEndpoint } from './site-stats';
 
-jest.mock('@codeware/app-cms/feature/site-stats', () => ({
-  getUmamiApi: jest.fn(),
-  getUmamiAdminApi: jest.fn(),
-  fetchSiteStats: jest.fn(),
-  isWaking: jest.fn(),
-  shareDashboardUrl: jest.fn(),
-  siteStatsCache: { get: jest.fn() }
+vi.mock('@codeware/app-cms/feature/site-stats', () => ({
+  getUmamiApi: vi.fn(),
+  getUmamiAdminApi: vi.fn(),
+  fetchSiteStats: vi.fn(),
+  isWaking: vi.fn(),
+  shareDashboardUrl: vi.fn(),
+  siteStatsCache: { get: vi.fn() }
 }));
 // The ESM-only helper is pulled in through the access utilities
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 // The email barrel reaches the ESM-only mail transport, which rendering never uses
-jest.mock('@payloadcms/email-nodemailer', () => ({}));
-jest.mock('nodemailer', () => ({}));
-jest.mock('@sentry/nextjs', () => ({}));
-jest.mock('@codeware/app-cms/data-access', () => ({
-  getSiteSettingsForTenant: jest.fn(),
-  // Not a jest.fn, so resetAllMocks leaves it; reads through the request's payload
+vi.mock('@payloadcms/email-nodemailer', () => ({}));
+vi.mock('nodemailer', () => ({}));
+vi.mock('@sentry/nextjs', () => ({}));
+vi.mock('@codeware/app-cms/data-access', () => ({
+  getSiteSettingsForTenant: vi.fn(),
+  // Not a vi.fn, so resetAllMocks leaves it; reads through the request's payload
   readTenant: (
     req: PayloadRequest,
     id: number,
     options: { overrideAccess: boolean; select?: object }
   ) => req.payload.findByID({ collection: 'tenants', id, ...options, req })
 }));
-jest.mock('payload', () => ({ addDataAndFileToRequest: jest.fn() }));
-jest.mock('../components/admin/utils/tenant-where', () => ({
-  getSingleTenantIdFromHeaders: jest.fn()
+vi.mock('payload', () => ({ addDataAndFileToRequest: vi.fn() }));
+vi.mock('../components/admin/utils/tenant-where', () => ({
+  getSingleTenantIdFromHeaders: vi.fn()
 }));
 
 const stats = { week: {}, month: {}, daily: [], top: {} };
 const umami: UmamiClient = {
-  stats: jest.fn(),
-  pageviews: jest.fn(),
-  metrics: jest.fn()
+  stats: vi.fn(),
+  pageviews: vi.fn(),
+  metrics: vi.fn()
 };
 
-const findByID = jest.fn();
-const logError = jest.fn();
-const logWarn = jest.fn();
+const findByID = vi.fn();
+const logError = vi.fn();
+const logWarn = vi.fn();
 
 const systemUser = {
   id: 1,
@@ -89,22 +90,22 @@ const call = (user: FakeReqOverrides['user']) =>
   );
 
 beforeEach(() => {
-  jest.resetAllMocks();
-  jest.mocked(getEnv).mockReturnValue({
+  vi.resetAllMocks();
+  vi.mocked(getEnv).mockReturnValue({
     UMAMI_URL: 'https://umami.example',
     APP_MODE: { type: 'host' }
   } as ReturnType<typeof getEnv>);
-  jest.mocked(getSingleTenantIdFromHeaders).mockReturnValue(5);
+  vi.mocked(getSingleTenantIdFromHeaders).mockReturnValue(5);
   findByID.mockResolvedValue({ statsWebsiteId: 'site-1' });
-  jest.mocked(getUmamiApi).mockResolvedValue({ status: 'ready', umami });
-  jest.mocked(getUmamiAdminApi).mockResolvedValue({
+  vi.mocked(getUmamiApi).mockResolvedValue({ status: 'ready', umami });
+  vi.mocked(getUmamiAdminApi).mockResolvedValue({
     status: 'ready',
     umami: {} as never
   });
-  jest.mocked(fetchSiteStats).mockResolvedValue(stats as never);
-  jest
-    .mocked(siteStatsCache.get)
-    .mockImplementation((_websiteId, load) => load());
+  vi.mocked(fetchSiteStats).mockResolvedValue(stats as never);
+  vi.mocked(siteStatsCache.get).mockImplementation((_websiteId, load) =>
+    load()
+  );
 });
 
 describe('siteStatsEndpoint', () => {
@@ -116,7 +117,7 @@ describe('siteStatsEndpoint', () => {
   });
 
   it('answers none when no workspace is selected', async () => {
-    jest.mocked(getSingleTenantIdFromHeaders).mockReturnValue(null);
+    vi.mocked(getSingleTenantIdFromHeaders).mockReturnValue(null);
 
     const response = await call(systemUser);
 
@@ -166,7 +167,7 @@ describe('siteStatsEndpoint', () => {
   });
 
   it('answers unconfigured when Umami has no credentials', async () => {
-    jest.mocked(getUmamiApi).mockResolvedValue({ status: 'unconfigured' });
+    vi.mocked(getUmamiApi).mockResolvedValue({ status: 'unconfigured' });
 
     const response = await call(memberOf(5));
 
@@ -175,9 +176,10 @@ describe('siteStatsEndpoint', () => {
   });
 
   it('answers unreachable and logs when the credentials are unreadable', async () => {
-    jest
-      .mocked(getUmamiApi)
-      .mockResolvedValue({ status: 'unreachable', error: 'vault down' });
+    vi.mocked(getUmamiApi).mockResolvedValue({
+      status: 'unreachable',
+      error: 'vault down'
+    });
 
     const response = await call(memberOf(5));
 
@@ -188,7 +190,7 @@ describe('siteStatsEndpoint', () => {
   });
 
   it('answers unreachable and logs when Umami fails', async () => {
-    jest.mocked(fetchSiteStats).mockRejectedValue(new Error('boom'));
+    vi.mocked(fetchSiteStats).mockRejectedValue(new Error('boom'));
 
     const response = await call(memberOf(5));
 
@@ -197,8 +199,8 @@ describe('siteStatsEndpoint', () => {
   });
 
   it('answers waking and logs at warn when Umami is waking up', async () => {
-    jest.mocked(fetchSiteStats).mockRejectedValue(new Error('timed out'));
-    jest.mocked(isWaking).mockReturnValue(true);
+    vi.mocked(fetchSiteStats).mockRejectedValue(new Error('timed out'));
+    vi.mocked(isWaking).mockReturnValue(true);
 
     const response = await call(memberOf(5));
 
@@ -208,8 +210,8 @@ describe('siteStatsEndpoint', () => {
   });
 
   it('answers unreachable when Umami refuses', async () => {
-    jest.mocked(fetchSiteStats).mockRejectedValue(new Error('status 401'));
-    jest.mocked(isWaking).mockReturnValue(false);
+    vi.mocked(fetchSiteStats).mockRejectedValue(new Error('status 401'));
+    vi.mocked(isWaking).mockReturnValue(false);
 
     const response = await call(memberOf(5));
 
@@ -234,9 +236,9 @@ describe('siteStatsEndpoint', () => {
       statsWebsiteId: 'site-1',
       statsShareId: 'abc'
     });
-    jest
-      .mocked(shareDashboardUrl)
-      .mockReturnValue('https://umami.example/share/abc');
+    vi.mocked(shareDashboardUrl).mockReturnValue(
+      'https://umami.example/share/abc'
+    );
 
     const response = await call(memberOf(5));
 
@@ -253,7 +255,7 @@ describe('siteStatsEndpoint', () => {
   });
 
   it('leaves the dashboard url out without a share link', async () => {
-    jest.mocked(shareDashboardUrl).mockReturnValue(null);
+    vi.mocked(shareDashboardUrl).mockReturnValue(null);
 
     const body = await (await call(memberOf(5))).json();
 
@@ -295,9 +297,7 @@ describe('siteStatsEndpoint', () => {
 
     it('is none when Umami cannot be managed', async () => {
       givenUser(null);
-      jest
-        .mocked(getUmamiAdminApi)
-        .mockResolvedValue({ status: 'unconfigured' });
+      vi.mocked(getUmamiAdminApi).mockResolvedValue({ status: 'unconfigured' });
       await expect(accountOf(adminOf(5))).resolves.toBe('none');
     });
 

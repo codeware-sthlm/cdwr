@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { verifyPreviewToken } from '@codeware/shared/util/signature';
 import {
@@ -6,15 +6,16 @@ import {
   fakePayload,
   fakeReq
 } from '@codeware/shared/util/testing/payload';
+import { vi } from 'vitest';
 
 import { headlessPreviewUrl } from './headless-preview-url';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 // The ESM-only helper is pulled in through the misc utilities
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
 
 const secret = 'active-secret';
@@ -33,8 +34,8 @@ const moon = {
   ]
 };
 
-const findByID = jest.fn();
-const error = jest.fn();
+const findByID = vi.fn();
+const error = vi.fn();
 const editor = {
   id: 1,
   collection: 'users',
@@ -68,8 +69,8 @@ const args = ({
 
 describe('headlessPreviewUrl', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    jest.mocked(getEnv).mockReturnValue({
+    vi.clearAllMocks();
+    vi.mocked(getEnv).mockReturnValue({
       APP_MODE: { type: 'host', signatureSecrets: [secret, 'previous'] }
     } as unknown as ReturnType<typeof getEnv>);
     findByID.mockResolvedValue(moon);
@@ -127,7 +128,7 @@ describe('headlessPreviewUrl', () => {
   });
 
   it('should give no url in tenant mode', async () => {
-    jest.mocked(getEnv).mockReturnValue({
+    vi.mocked(getEnv).mockReturnValue({
       APP_MODE: { type: 'tenant' }
     } as unknown as ReturnType<typeof getEnv>);
 

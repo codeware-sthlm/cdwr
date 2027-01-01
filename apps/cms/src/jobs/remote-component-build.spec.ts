@@ -1,4 +1,6 @@
-/** @jest-environment node */
+// @vitest-environment node
+import { vi } from 'vitest';
+
 import {
   REMOTE_BUILD_TIMEOUT_MS,
   buildRemotely
@@ -21,7 +23,7 @@ const built = {
 };
 
 const reply = (body: unknown, status = 200) =>
-  jest.fn().mockResolvedValue(Response.json(body, { status }));
+  vi.fn().mockResolvedValue(Response.json(body, { status }));
 
 const message = (result: Awaited<ReturnType<typeof buildRemotely>>) =>
   result.diagnostics.map((d) => d.message);
@@ -44,9 +46,7 @@ describe('buildRemotely', () => {
   });
 
   it('names the request id it sent when the service does not answer', async () => {
-    const fetchMock = jest
-      .fn()
-      .mockRejectedValue(new TypeError('fetch failed'));
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
 
     const result = await buildRemotely(input, service, fetchMock);
 
@@ -83,7 +83,7 @@ describe('buildRemotely', () => {
     const result = await buildRemotely(
       input,
       service,
-      jest.fn().mockRejectedValue(new TypeError('fetch failed'))
+      vi.fn().mockRejectedValue(new TypeError('fetch failed'))
     );
 
     expect(result.ok).toBe(false);
@@ -94,7 +94,7 @@ describe('buildRemotely', () => {
     const result = await buildRemotely(
       input,
       service,
-      jest.fn().mockRejectedValue(new TypeError('fetch failed'))
+      vi.fn().mockRejectedValue(new TypeError('fetch failed'))
     );
 
     expect(result.diagnostics.map((d) => d.transient)).toEqual([true]);
@@ -148,7 +148,7 @@ describe('buildRemotely', () => {
     const result = await buildRemotely(
       input,
       service,
-      jest.fn().mockRejectedValue(timeout)
+      vi.fn().mockRejectedValue(timeout)
     );
 
     expect(result.ok).toBe(false);
@@ -167,7 +167,7 @@ describe('buildRemotely', () => {
     const result = await buildRemotely(
       input,
       service,
-      jest.fn().mockResolvedValue(make())
+      vi.fn().mockResolvedValue(make())
     );
 
     expect(result.ok).toBe(false);

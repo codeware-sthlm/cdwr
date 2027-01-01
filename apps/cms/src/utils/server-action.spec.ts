@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+
 import {
   ACTION_NOT_FOUND_HEADER,
   isWellFormedActionId,
@@ -31,13 +33,13 @@ describe('reloadOnStaleAction', () => {
     const store = new Map<string, string>();
     const target = {
       // The test environment has no `Response`; only `headers.get` is read
-      fetch: jest.fn<Promise<Response>, Parameters<typeof fetch>>(
+      fetch: vi.fn<(...args: Parameters<typeof fetch>) => Promise<Response>>(
         async () =>
           ({
             headers: { get: (name: string) => headers[name] ?? null }
           }) as unknown as Response
       ),
-      location: { reload: jest.fn() },
+      location: { reload: vi.fn() },
       sessionStorage: {
         getItem: (key: string) => store.get(key) ?? null,
         setItem: (key: string, value: string) => void store.set(key, value)

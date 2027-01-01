@@ -1,6 +1,7 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { fakePayload } from '@codeware/shared/util/testing/payload';
+import { vi } from 'vitest';
 
 import { HEADLESS_PREVIEW_ORIGINS } from './csp';
 import {
@@ -8,8 +9,8 @@ import {
   headlessOrigins
 } from './headless-preview-origins';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 
 const domain = (hostname: string, app: string, isPrimary = false) => ({
@@ -42,14 +43,14 @@ describe('headlessOrigins', () => {
 });
 
 describe('collectHeadlessPreviewOrigins', () => {
-  const find = jest.fn();
-  const logger = { info: jest.fn(), error: jest.fn() };
+  const find = vi.fn();
+  const logger = { info: vi.fn(), error: vi.fn() };
   const payload = fakePayload({ find, logger });
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     delete process.env[HEADLESS_PREVIEW_ORIGINS];
-    jest.mocked(getEnv).mockReturnValue({
+    vi.mocked(getEnv).mockReturnValue({
       APP_MODE: { type: 'host' }
     } as unknown as ReturnType<typeof getEnv>);
   });
@@ -68,7 +69,7 @@ describe('collectHeadlessPreviewOrigins', () => {
   });
 
   it('should do nothing in tenant mode', async () => {
-    jest.mocked(getEnv).mockReturnValue({
+    vi.mocked(getEnv).mockReturnValue({
       APP_MODE: { type: 'tenant' }
     } as unknown as ReturnType<typeof getEnv>);
 

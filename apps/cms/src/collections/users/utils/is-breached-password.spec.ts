@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 
+import { vi } from 'vitest';
+
 import { isBreachedPassword } from './is-breached-password';
 
 const sha1 = (value: string) =>
   createHash('sha1').update(value).digest('hex').toUpperCase();
 
 const answering = (body: string, ok = true) =>
-  jest.fn().mockResolvedValue({ ok, text: () => Promise.resolve(body) });
+  vi.fn().mockResolvedValue({ ok, text: () => Promise.resolve(body) });
 
 describe('isBreachedPassword', () => {
   const password = 'correct horse battery';
@@ -48,7 +50,7 @@ describe('isBreachedPassword', () => {
   });
 
   it('fails open when the request throws', async () => {
-    const fetcher = jest.fn().mockRejectedValue(new Error('timeout'));
+    const fetcher = vi.fn().mockRejectedValue(new Error('timeout'));
 
     expect(await isBreachedPassword(password, fetcher)).toBe(false);
   });

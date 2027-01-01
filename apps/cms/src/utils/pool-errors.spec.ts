@@ -1,5 +1,7 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { EventEmitter } from 'node:events';
+
+import { vi } from 'vitest';
 
 import {
   type ErrorPool,
@@ -19,7 +21,7 @@ class FakeClient extends EventEmitter {
   port = 5432;
   user = 'cms';
   password = 'secret';
-  query = jest.fn(async (_text: string) => ({ rows: [] }));
+  query = vi.fn(async (_text: string) => ({ rows: [] }));
 }
 
 const timeout = () =>
@@ -27,7 +29,7 @@ const timeout = () =>
 
 const setup = () => {
   const pool = new EventEmitter();
-  const report = jest.fn();
+  const report = vi.fn();
   installPoolHolders(pool as unknown as HolderPool);
   installPoolErrorGuard(pool as unknown as ErrorPool, report);
 
@@ -43,12 +45,12 @@ const setup = () => {
 };
 
 beforeEach(() => {
-  jest.useFakeTimers({ now: 1_000_000 });
+  vi.useFakeTimers({ now: 1_000_000 });
   resetPoolHolders();
 });
 
 afterEach(() => {
-  jest.useRealTimers();
+  vi.useRealTimers();
 });
 
 describe('reportPoolError', () => {
@@ -61,7 +63,7 @@ describe('reportPoolError', () => {
     holder: null,
     ...overrides
   });
-  const sinks = () => ({ warn: jest.fn(), capture: jest.fn() });
+  const sinks = () => ({ warn: vi.fn(), capture: vi.fn() });
 
   it('logs an idle error without sending it to Sentry', () => {
     const s = sinks();
@@ -121,12 +123,16 @@ describe('installPoolErrorGuard', () => {
 
     expect(() => pool.emit('error', error, new FakeClient())).not.toThrow();
     expect(report).toHaveBeenCalledWith({
-      error,
+      error: expect.any(Error),
       state: 'idle',
       code: 'ETIMEDOUT',
       host: 'pg.internal',
       port: 5432,
       holder: null
+    });
+    expect(report.mock.calls[0][0].error).toMatchObject({
+      message: error.message,
+      code: 'ETIMEDOUT'
     });
   });
 
@@ -134,17 +140,21 @@ describe('installPoolErrorGuard', () => {
     const { report, checkOut } = setup();
     const client = checkOut();
     await client.query('select 1');
-    jest.advanceTimersByTime(2_000);
+    vi.advanceTimersByTime(2_000);
     const error = timeout();
 
     expect(() => client.emit('error', error)).not.toThrow();
     expect(report).toHaveBeenCalledWith({
-      error,
+      error: expect.any(Error),
       state: 'held',
       code: 'ETIMEDOUT',
       host: 'pg.internal',
       port: 5432,
       holder: expect.objectContaining({ heldMs: 2_000, query: 'select 1' })
+    });
+    expect(report.mock.calls[0][0].error).toMatchObject({
+      message: error.message,
+      code: 'ETIMEDOUT'
     });
   });
 
@@ -207,12 +217,15 @@ describe('installPoolErrorGuard', () => {
     pool.emit('error', error, {});
 
     expect(report).toHaveBeenCalledWith({
-      error,
+      error: expect.any(Error),
       state: 'idle',
       code: null,
       host: null,
       port: null,
       holder: null
+    });
+    expect(report.mock.calls[0][0].error).toMatchObject({
+      message: error.message
     });
   });
 });

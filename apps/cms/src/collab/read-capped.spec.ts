@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { readCapped } from './read-capped';
 
 const post = (body: BodyInit | null, headers?: HeadersInit) =>

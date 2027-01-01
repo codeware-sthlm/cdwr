@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import {
   SITE_GATE_PATH,
   SITE_GATE_SUBMIT_PATH,

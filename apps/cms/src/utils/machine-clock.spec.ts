@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { clockGap, sleptBetween } from './machine-clock';
 
 describe('machine clock', () => {

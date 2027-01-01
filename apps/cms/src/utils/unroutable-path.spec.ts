@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { readdirSync } from 'fs';
 import { join, relative, resolve, sep } from 'path';
 

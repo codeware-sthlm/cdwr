@@ -1,5 +1,6 @@
 import { InviteCodeRefused } from '@codeware/app-cms/data-access';
 import { ValidationError } from 'payload';
+import { vi } from 'vitest';
 
 import {
   REFUSAL_STATUS,
@@ -11,15 +12,15 @@ import {
 } from './signup';
 
 // The ESM-only helper is pulled in through the data-access barrel
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
 
 // ESM-only packages the data-access barrel pulls in
-jest.mock('@payloadcms/db-postgres', () => ({ sql: jest.fn() }));
+vi.mock('@payloadcms/db-postgres', () => ({ sql: vi.fn() }));
 
 // The real error class is ESM-only; this one keeps what `signupRefusal` reads
-jest.mock('payload', () => ({
+vi.mock('payload', () => ({
   ValidationError: class ValidationError extends Error {
     data: { errors: Array<{ path: string }> };
     constructor(results: { errors: Array<{ path: string }> }) {
@@ -177,10 +178,8 @@ describe('isSiteTaken', () => {
 
   const payloadWith = (totalDocs: number, names: string[]) => {
     const payload = {
-      count: jest.fn().mockResolvedValue({ totalDocs }),
-      find: jest
-        .fn()
-        .mockResolvedValue({ docs: names.map((name) => ({ name })) })
+      count: vi.fn().mockResolvedValue({ totalDocs }),
+      find: vi.fn().mockResolvedValue({ docs: names.map((name) => ({ name })) })
     };
     return payload as unknown as Parameters<typeof isSiteTaken>[0] &
       typeof payload;

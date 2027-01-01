@@ -1,3 +1,5 @@
+import { type Mock, vi } from 'vitest';
+
 import { markMediaExternal } from './mark-media-external.hook';
 
 const fields = [{ name: 'img', type: 'upload', relationTo: 'media' }];
@@ -5,15 +7,15 @@ const fields = [{ name: 'img', type: 'upload', relationTo: 'media' }];
 const run = ({
   publishedOnly,
   doc,
-  update = jest.fn().mockResolvedValue({ docs: [], errors: [] }),
+  update = vi.fn().mockResolvedValue({ docs: [], errors: [] }),
   localeCodes,
-  findByID = jest.fn()
+  findByID = vi.fn()
 }: {
   publishedOnly: boolean;
   doc: Record<string, unknown>;
-  update?: jest.Mock;
+  update?: Mock;
   localeCodes?: string[];
-  findByID?: jest.Mock;
+  findByID?: Mock;
 }) => {
   const args = {
     doc,
@@ -113,7 +115,7 @@ describe('markMediaExternal', () => {
   });
 
   it('reads every locale and unions the media', async () => {
-    const findByID = jest
+    const findByID = vi
       .fn()
       .mockImplementation(({ locale }: { locale: string }) =>
         Promise.resolve({ en: { img: 1 }, sv: { img: 2 } }[locale])
@@ -145,7 +147,7 @@ describe('markMediaExternal', () => {
     const { result } = run({
       publishedOnly: false,
       doc: { img: 3, tenant: 7 },
-      update: jest.fn().mockRejectedValue(new Error('db down'))
+      update: vi.fn().mockRejectedValue(new Error('db down'))
     });
 
     await expect(result).rejects.toThrow('db down');
@@ -155,7 +157,7 @@ describe('markMediaExternal', () => {
     const { result } = run({
       publishedOnly: false,
       doc: { img: 3, tenant: 7 },
-      update: jest.fn().mockResolvedValue({
+      update: vi.fn().mockResolvedValue({
         docs: [],
         errors: [{ id: 3, message: 'locked' }]
       })

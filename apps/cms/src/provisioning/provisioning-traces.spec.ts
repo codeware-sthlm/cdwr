@@ -1,36 +1,37 @@
 import { getEnv } from '@codeware/app-cms/feature/env-loader';
 import { createClient } from '@codeware/shared/feature/infisical';
+import { vi } from 'vitest';
 
 import { hasProvisioningTraces, hasStatsIds } from './provisioning-traces';
 
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
 
 // The real status reader, without the SDK client behind the barrel
-jest.mock('@codeware/shared/feature/infisical', () => ({
-  ...jest.requireActual(
-    '../../../../libs/shared/feature/infisical/src/lib/error-status'
-  ),
-  createClient: jest.fn()
+vi.mock('@codeware/shared/feature/infisical', async () => ({
+  ...(await vi.importActual<
+    typeof import('../../../../libs/shared/feature/infisical/src/lib/error-status')
+  >('../../../../libs/shared/feature/infisical/src/lib/error-status')),
+  createClient: vi.fn()
 }));
 
 // The pure barrel also exports sanitize-html, whose parser ships ESM that jest
 // cannot load, so it is narrowed to the real modules the reader uses
-jest.mock('@codeware/shared/util/pure', () => ({
-  ...jest.requireActual(
-    '../../../../libs/shared/util/pure/src/lib/deploy-enabled'
-  ),
-  ...jest.requireActual(
-    '../../../../libs/shared/util/pure/src/lib/get-app-name'
-  )
+vi.mock('@codeware/shared/util/pure', async () => ({
+  ...(await vi.importActual<
+    typeof import('../../../../libs/shared/util/pure/src/lib/deploy-enabled')
+  >('../../../../libs/shared/util/pure/src/lib/deploy-enabled')),
+  ...(await vi.importActual<
+    typeof import('../../../../libs/shared/util/pure/src/lib/get-app-name')
+  >('../../../../libs/shared/util/pure/src/lib/get-app-name'))
 }));
 
-const listFolders = jest.fn();
-const create = jest.mocked(createClient);
+const listFolders = vi.fn();
+const create = vi.mocked(createClient);
 
 const deployEnv = (value: string) =>
-  jest
+  vi
     .mocked(getEnv)
     .mockReturnValue({ DEPLOY_ENV: value } as ReturnType<typeof getEnv>);
 
@@ -52,7 +53,7 @@ describe('hasStatsIds', () => {
 
 describe('hasProvisioningTraces', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     deployEnv('production');
     create.mockResolvedValue({
       client: { folders: () => ({ listFolders }) },

@@ -1,7 +1,9 @@
-/** @jest-environment node */
+// @vitest-environment node
+import { vi } from 'vitest';
+
 import { resolveAuthLocale } from './request-locale';
 
-jest.mock('next/headers', () => ({ cookies: jest.fn(), headers: jest.fn() }));
+vi.mock('next/headers', () => ({ cookies: vi.fn(), headers: vi.fn() }));
 
 describe('resolveAuthLocale', () => {
   it.each(['sv', 'en'] as const)('lets a %s cookie win', (cookie) => {

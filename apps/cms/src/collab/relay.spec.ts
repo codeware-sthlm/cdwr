@@ -1,5 +1,6 @@
-/** @jest-environment node */
+// @vitest-environment node
 import type { ServerMessage } from '@codeware/app-cms/util/collab';
+import { vi } from 'vitest';
 
 import { COLLAB_CHANNEL, type RelayClient, createRelay } from './relay';
 
@@ -15,10 +16,10 @@ const fakeClient = ({ fail = false } = {}) => {
   const client = {
     handlers,
     queries: [] as Array<{ text: string; values?: unknown[] }>,
-    connect: jest.fn(async () => {
+    connect: vi.fn(async () => {
       if (fail) throw new Error('refused');
     }),
-    query: jest.fn(async (text: string, values?: unknown[]) => {
+    query: vi.fn(async (text: string, values?: unknown[]) => {
       client.queries.push({ text, values });
       if (text.startsWith('SELECT pg_notify')) {
         // The chunked form notifies each array element in order
@@ -27,10 +28,10 @@ const fakeClient = ({ fail = false } = {}) => {
         }
       }
     }),
-    on: jest.fn((event: keyof Handlers, listener: never) => {
+    on: vi.fn((event: keyof Handlers, listener: never) => {
       handlers[event] = listener;
     }),
-    end: jest.fn(async () => undefined)
+    end: vi.fn(async () => undefined)
   };
   return client;
 };
@@ -65,7 +66,7 @@ const twoChunks = (id: string, room = '1:pages:1') => {
   };
 };
 
-const log = { warn: jest.fn() };
+const log = { warn: vi.fn() };
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -74,12 +75,12 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  jest.useRealTimers();
+  vi.useRealTimers();
 });
 
 describe('createRelay', () => {
   it('opens no connection before anyone listens or sends', () => {
-    const create = jest.fn(() => fakeClient() as RelayClient);
+    const create = vi.fn(() => fakeClient() as RelayClient);
 
     createRelay(create, { log });
 
@@ -88,11 +89,11 @@ describe('createRelay', () => {
 
   it('listens on the channel once, for every room', async () => {
     const client = fakeClient();
-    const create = jest.fn(() => client as RelayClient);
+    const create = vi.fn(() => client as RelayClient);
     const relay = createRelay(create, { log });
 
-    relay.subscribe('1:pages:1', jest.fn());
-    relay.subscribe('1:pages:2', jest.fn());
+    relay.subscribe('1:pages:1', vi.fn());
+    relay.subscribe('1:pages:2', vi.fn());
     await tick();
 
     expect(create).toHaveBeenCalledTimes(1);
@@ -101,8 +102,8 @@ describe('createRelay', () => {
 
   it('delivers a message only to the subscribers of its room', async () => {
     const relay = createRelay(() => fakeClient() as RelayClient, { log });
-    const inRoom = jest.fn();
-    const elsewhere = jest.fn();
+    const inRoom = vi.fn();
+    const elsewhere = vi.fn();
     relay.subscribe('1:pages:1', inRoom);
     relay.subscribe('1:pages:2', elsewhere);
 
@@ -129,7 +130,7 @@ describe('createRelay', () => {
 
   it('stops delivering once unsubscribed', async () => {
     const relay = createRelay(() => fakeClient() as RelayClient, { log });
-    const listener = jest.fn();
+    const listener = vi.fn();
     const unsubscribe = relay.subscribe('1:pages:1', listener);
 
     unsubscribe();
@@ -141,7 +142,7 @@ describe('createRelay', () => {
   it('ignores a notification that is not its own json', async () => {
     const client = fakeClient();
     const relay = createRelay(() => client as RelayClient, { log });
-    const listener = jest.fn();
+    const listener = vi.fn();
     relay.subscribe('1:pages:1', listener);
     await tick();
 
@@ -156,7 +157,7 @@ describe('createRelay', () => {
 
   it('keeps delivering to the others when one listener throws', async () => {
     const relay = createRelay(() => fakeClient() as RelayClient, { log });
-    const listener = jest.fn();
+    const listener = vi.fn();
     relay.subscribe('1:pages:1', () => {
       throw new Error('boom');
     });
@@ -180,21 +181,21 @@ describe('createRelay', () => {
   });
 
   it('reconnects with backoff after a lost connection while anyone listens', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     const first = fakeClient();
     const second = fakeClient();
     const clients = [first, second];
-    const create = jest.fn(() => clients.shift() as RelayClient);
+    const create = vi.fn(() => clients.shift() as RelayClient);
     const relay = createRelay(create, { log });
-    const listener = jest.fn();
+    const listener = vi.fn();
     relay.subscribe('1:pages:1', listener);
-    await jest.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
 
     first.handlers.error?.(new Error('terminated'));
     expect(first.end).toHaveBeenCalled();
     expect(create).toHaveBeenCalledTimes(1);
 
-    await jest.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(create).toHaveBeenCalledTimes(2);
     expect(second.queries).toEqual([{ text: `LISTEN ${COLLAB_CHANNEL}` }]);
 
@@ -209,7 +210,7 @@ describe('createRelay', () => {
     const subscribed = async () => {
       const client = fakeClient();
       const relay = createRelay(() => client as RelayClient, { log });
-      const listener = jest.fn();
+      const listener = vi.fn();
       relay.subscribe('1:pages:1', listener);
       await tick();
       const notify = (payload: string) =>
@@ -334,11 +335,11 @@ describe('createRelay', () => {
 
     it('drops an unfinished message after 10 s', async () => {
       const { notify, listener } = await subscribed();
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const { first, second } = twoChunks('a');
 
       notify(first);
-      await jest.advanceTimersByTimeAsync(10_001);
+      await vi.advanceTimersByTimeAsync(10_001);
       notify(twoChunks('b').first);
       notify(second);
 
@@ -358,14 +359,14 @@ describe('createRelay', () => {
   });
 
   it('does not reconnect when nobody listens', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     const client = fakeClient();
-    const create = jest.fn(() => client as RelayClient);
+    const create = vi.fn(() => client as RelayClient);
     const relay = createRelay(create, { log });
     await relay.publish('1:pages:1', message());
 
     client.handlers.end?.();
-    await jest.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(60_000);
 
     expect(create).toHaveBeenCalledTimes(1);
   });

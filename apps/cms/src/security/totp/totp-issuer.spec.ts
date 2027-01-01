@@ -5,29 +5,30 @@ import {
   fakePayload,
   fakeReq
 } from '@codeware/shared/util/testing/payload';
+import { vi } from 'vitest';
 
 import { resolveScopedTenant } from '../resolve-scoped-tenant';
 
 import { resolveTotpIssuer } from './totp-issuer';
 
 // The email and misc barrels reach modules Jest cannot load
-jest.mock('@payloadcms/email-nodemailer', () => ({}));
-jest.mock('nodemailer', () => ({}));
-jest.mock('@sentry/nextjs', () => ({}));
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({}));
-jest.mock('@codeware/app-cms/data-access', () => ({
-  getSiteSettingsForTenant: jest.fn()
+vi.mock('@payloadcms/email-nodemailer', () => ({}));
+vi.mock('nodemailer', () => ({}));
+vi.mock('@sentry/nextjs', () => ({}));
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({}));
+vi.mock('@codeware/app-cms/data-access', () => ({
+  getSiteSettingsForTenant: vi.fn()
 }));
-jest.mock('@codeware/app-cms/feature/env-loader', () => ({
-  getEnv: jest.fn()
+vi.mock('@codeware/app-cms/feature/env-loader', () => ({
+  getEnv: vi.fn()
 }));
-jest.mock('../resolve-scoped-tenant', () => ({
-  resolveScopedTenant: jest.fn()
+vi.mock('../resolve-scoped-tenant', () => ({
+  resolveScopedTenant: vi.fn()
 }));
 
-const fetchSettings = jest.mocked(getSiteSettingsForTenant);
-const env = jest.mocked(getEnv);
-const scopedTenant = jest.mocked(resolveScopedTenant);
+const fetchSettings = vi.mocked(getSiteSettingsForTenant);
+const env = vi.mocked(getEnv);
+const scopedTenant = vi.mocked(resolveScopedTenant);
 
 const settings = (general: Record<string, unknown>) =>
   ({ general }) as unknown as NonNullable<
@@ -42,7 +43,7 @@ const mode = (type: 'host' | 'tenant') =>
   >);
 
 const request = (user: FakeReqOverrides['user'] = null) => {
-  const warn = jest.fn();
+  const warn = vi.fn();
   const req = fakeReq({
     user,
     payload: fakePayload({
@@ -66,7 +67,7 @@ const SYSTEM = {
 } satisfies FakeReqOverrides['user'];
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  vi.resetAllMocks();
 });
 
 describe('resolveTotpIssuer', () => {

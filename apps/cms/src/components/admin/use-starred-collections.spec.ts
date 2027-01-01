@@ -1,8 +1,10 @@
+import { vi } from 'vitest';
+
 import { createStarredStore, readStarredFor } from './use-starred-collections';
 
-jest.mock('@payloadcms/ui', () => ({
-  useAuth: jest.fn(),
-  usePreferences: jest.fn()
+vi.mock('@payloadcms/ui', () => ({
+  useAuth: vi.fn(),
+  usePreferences: vi.fn()
 }));
 
 describe('createStarredStore', () => {
@@ -18,8 +20,8 @@ describe('createStarredStore', () => {
 
   it('notifies every subscriber on set', () => {
     const store = createStarredStore();
-    const a = jest.fn();
-    const b = jest.fn();
+    const a = vi.fn();
+    const b = vi.fn();
     store.subscribe(a);
     store.subscribe(b);
     store.set({ userId: 1, value: ['pages'] });
@@ -29,7 +31,7 @@ describe('createStarredStore', () => {
 
   it('stops notifying after unsubscribe', () => {
     const store = createStarredStore();
-    const listener = jest.fn();
+    const listener = vi.fn();
     const unsubscribe = store.subscribe(listener);
     unsubscribe();
     store.set({ userId: 1, value: ['pages'] });

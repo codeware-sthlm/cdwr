@@ -1,4 +1,4 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { stampUpdatedBy } from '@codeware/app-cms/util/definitions';
 
 type Args = Parameters<typeof stampUpdatedBy>[0];

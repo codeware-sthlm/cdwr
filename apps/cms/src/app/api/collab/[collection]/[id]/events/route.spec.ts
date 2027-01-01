@@ -1,6 +1,7 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { NextRequest } from 'next/server';
 import { getPayload } from 'payload';
+import { vi } from 'vitest';
 
 import { collabRelay } from '../../../../../../collab/collab-relay';
 import {
@@ -10,17 +11,17 @@ import {
 
 import { GET } from './route';
 
-jest.mock('payload', () => ({ getPayload: jest.fn() }));
-jest.mock('../../../../../../payload.config', () => ({}));
-jest.mock('../../../../../../collab/collab-relay', () => ({
-  collabRelay: jest.fn()
+vi.mock('payload', () => ({ getPayload: vi.fn() }));
+vi.mock('../../../../../../payload.config', () => ({ default: {} }));
+vi.mock('../../../../../../collab/collab-relay', () => ({
+  collabRelay: vi.fn()
 }));
-jest.mock('../../../../../../collab/room-access', () => ({
-  resolveRoom: jest.fn()
+vi.mock('../../../../../../collab/room-access', () => ({
+  resolveRoom: vi.fn()
 }));
 
-const unsubscribe = jest.fn();
-const relay = { subscribe: jest.fn(), publish: jest.fn() };
+const unsubscribe = vi.fn();
+const relay = { subscribe: vi.fn(), publish: vi.fn() };
 const viewer = { id: '3', name: 'Ada', color: '#123456' };
 const user = { id: 3, name: 'Ada' } as unknown as RoomUser;
 
@@ -36,13 +37,15 @@ const readText = async (response: Response) => {
 let abort: AbortController;
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  vi.resetAllMocks();
   abort = new AbortController();
-  jest.mocked(getPayload).mockResolvedValue({} as never);
-  jest.mocked(collabRelay).mockReturnValue(relay as never);
-  jest
-    .mocked(resolveRoom)
-    .mockResolvedValue({ room: '7:pages:12', viewer, user });
+  vi.mocked(getPayload).mockResolvedValue({} as never);
+  vi.mocked(collabRelay).mockReturnValue(relay as never);
+  vi.mocked(resolveRoom).mockResolvedValue({
+    room: '7:pages:12',
+    viewer,
+    user
+  });
   relay.subscribe.mockReturnValue(unsubscribe);
 });
 
@@ -61,7 +64,7 @@ const openWithSignal = () =>
 
 describe('GET /api/collab/[collection]/[id]/events', () => {
   it('is not found without access, and subscribes to nothing', async () => {
-    jest.mocked(resolveRoom).mockResolvedValue(null);
+    vi.mocked(resolveRoom).mockResolvedValue(null);
 
     const response = await openWithSignal();
 
@@ -116,16 +119,16 @@ describe('GET /api/collab/[collection]/[id]/events', () => {
   });
 
   it('closes once a recheck finds the access gone', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       await openWithSignal();
-      jest.mocked(resolveRoom).mockResolvedValue(null);
+      vi.mocked(resolveRoom).mockResolvedValue(null);
 
-      await jest.advanceTimersByTimeAsync(60_000);
+      await vi.advanceTimersByTimeAsync(60_000);
 
       expect(unsubscribe).toHaveBeenCalledTimes(1);
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 

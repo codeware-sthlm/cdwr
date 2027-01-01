@@ -1,24 +1,21 @@
-/**
- * @jest-environment node
- */
+// @vitest-environment node
 import { fakePayload, fakeReq } from '@codeware/shared/util/testing/payload';
 import type { Config } from 'payload';
+import { vi } from 'vitest';
 
 import { totpTrustAfterVerify, totpTrustPlugin } from './totp-trust.plugin';
 import { setTrustCookie } from './trust-cookie';
 import { secretHash, verifyTrustToken } from './trust-token';
 
-jest.mock('./trust-cookie', () => ({ setTrustCookie: jest.fn() }));
+vi.mock('./trust-cookie', () => ({ setTrustCookie: vi.fn() }));
 
 const secret = 'payload-secret';
 const collectionAuth = { cookies: { secure: true } };
 
 const run = async (
   body: Record<string, unknown>,
-  logger = { error: jest.fn() },
-  findByID = jest
-    .fn()
-    .mockResolvedValue({ totpSecret: 'BASE32', trustEpoch: 2 })
+  logger = { error: vi.fn() },
+  findByID = vi.fn().mockResolvedValue({ totpSecret: 'BASE32', trustEpoch: 2 })
 ) => {
   const req = fakeReq({
     payload: fakePayload({
@@ -35,7 +32,7 @@ const run = async (
 };
 
 describe('totpTrustAfterVerify', () => {
-  beforeEach(() => jest.mocked(setTrustCookie).mockClear());
+  beforeEach(() => vi.mocked(setTrustCookie).mockClear());
 
   it.each([{}, { trust: false }, { trust: 'false' }, { trust: 1 }])(
     'sets no cookie for %j',
@@ -54,7 +51,7 @@ describe('totpTrustAfterVerify', () => {
         token,
         collectionAuth: auth,
         userId
-      } = jest.mocked(setTrustCookie).mock.calls[0][0];
+      } = vi.mocked(setTrustCookie).mock.calls[0][0];
       expect(auth).toBe(collectionAuth);
       expect(userId).toBe(5);
       expect(await verifyTrustToken(token, secret)).toEqual({
@@ -68,20 +65,20 @@ describe('totpTrustAfterVerify', () => {
 
 describe('totpTrustAfterVerify failures', () => {
   it('logs instead of throwing when the cookie cannot be set', async () => {
-    const logger = { error: jest.fn() };
-    jest.mocked(setTrustCookie).mockRejectedValueOnce(new Error('no cookies'));
+    const logger = { error: vi.fn() };
+    vi.mocked(setTrustCookie).mockRejectedValueOnce(new Error('no cookies'));
     await expect(run({ trust: true }, logger)).resolves.toBeUndefined();
     expect(logger.error).toHaveBeenCalledTimes(1);
   });
 
   it('logs and sets no cookie when the trust state cannot be read', async () => {
-    jest.mocked(setTrustCookie).mockClear();
-    const logger = { error: jest.fn() };
+    vi.mocked(setTrustCookie).mockClear();
+    const logger = { error: vi.fn() };
     await expect(
       run(
         { trust: true },
         logger,
-        jest.fn().mockRejectedValue(new Error('pool timeout'))
+        vi.fn().mockRejectedValue(new Error('pool timeout'))
       )
     ).resolves.toBeUndefined();
     expect(setTrustCookie).not.toHaveBeenCalled();

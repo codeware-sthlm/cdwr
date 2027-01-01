@@ -1,9 +1,10 @@
-/** @jest-environment node */
+// @vitest-environment node
 import {
   type FakeReqOverrides,
   fakePayload,
   fakeReq
 } from '@codeware/shared/util/testing/payload';
+import { vi } from 'vitest';
 
 import { runComponentBuild } from '../../jobs/run-component-build';
 
@@ -13,22 +14,30 @@ import {
   parseCheckBody
 } from './check.endpoint';
 
-jest.mock('../../jobs/run-component-build', () => ({
-  ...jest.requireActual('../../jobs/run-component-build'),
-  runComponentBuild: jest.fn()
+vi.mock('../../jobs/run-component-build', async () => ({
+  ...(await vi.importActual<typeof import('../../jobs/run-component-build')>(
+    '../../jobs/run-component-build'
+  )),
+  runComponentBuild: vi.fn()
 }));
 
 // The package barrel pulls in ESM-only plugin code Jest does not transform
-jest.mock('@codeware/app-cms/util/misc', () => ({
-  hasRole: jest.requireActual(
-    '../../../../../libs/app-cms/util/misc/src/lib/has-role'
+vi.mock('@codeware/app-cms/util/misc', async () => ({
+  hasRole: (
+    await vi.importActual<
+      typeof import('../../../../../libs/app-cms/util/misc/src/lib/has-role')
+    >('../../../../../libs/app-cms/util/misc/src/lib/has-role')
   ).hasRole,
-  getComponentDeveloperTenantIDs: jest.requireActual(
-    '../../../../../libs/app-cms/util/misc/src/lib/get-component-developer-tenant-ids'
+  getComponentDeveloperTenantIDs: (
+    await vi.importActual<
+      typeof import('../../../../../libs/app-cms/util/misc/src/lib/get-component-developer-tenant-ids')
+    >(
+      '../../../../../libs/app-cms/util/misc/src/lib/get-component-developer-tenant-ids'
+    )
   ).getComponentDeveloperTenantIDs
 }));
 
-const build = jest.mocked(runComponentBuild);
+const build = vi.mocked(runComponentBuild);
 
 type User = FakeReqOverrides['user'];
 
@@ -63,13 +72,13 @@ const call = (user: User, body: unknown) =>
         }
         return body;
       },
-      payload: fakePayload({ logger: { error: jest.fn() } })
+      payload: fakePayload({ logger: { error: vi.fn() } })
     })
   );
 
 describe('customComponentCheckEndpoint', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     build.mockResolvedValue({
       ok: true,
       js: 'secret-js',

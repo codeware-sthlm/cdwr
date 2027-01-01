@@ -1,8 +1,7 @@
-/**
- * @jest-environment node
- */
+// @vitest-environment node
 import { fakePayload } from '@codeware/shared/util/testing/payload';
 import type { Access, CollectionConfig, Config, Endpoint } from 'payload';
+import { vi } from 'vitest';
 
 import {
   enrolmentAccess,
@@ -11,8 +10,8 @@ import {
 } from './totp-enrolment.plugin';
 
 // ESM-only, pulled in by the access lib's barrel, and not what is under test
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
 
 type AccessArgs = Parameters<Access>[0];
@@ -36,7 +35,7 @@ const accessArgs = (user: unknown) =>
 
 describe('enrolmentAccess', () => {
   it('refuses a pending user, even with an inner that allows', async () => {
-    const inner = jest.fn().mockResolvedValue(true);
+    const inner = vi.fn().mockResolvedValue(true);
 
     expect(await enrolmentAccess(inner)(accessArgs(pendingAdmin))).toBe(false);
     expect(inner).not.toHaveBeenCalled();
@@ -61,7 +60,7 @@ describe('enrolmentAccess', () => {
   ])(
     'own-document read for a pending user: $name',
     async ({ inner, expected }) => {
-      const access = enrolmentAccess(jest.fn().mockResolvedValue(inner), {
+      const access = enrolmentAccess(vi.fn().mockResolvedValue(inner), {
         ownDocument: true
       });
 
@@ -83,7 +82,7 @@ describe('enrolmentAccess', () => {
     { name: 'an anonymous request', user: null }
   ])('gives $name the inner result unchanged', async ({ user }) => {
     const where = { tenant: { equals: 7 } };
-    const inner = jest.fn().mockResolvedValue(where);
+    const inner = vi.fn().mockResolvedValue(where);
 
     expect(await enrolmentAccess(inner)(accessArgs(user))).toBe(where);
     expect(inner).toHaveBeenCalledTimes(1);
@@ -91,7 +90,7 @@ describe('enrolmentAccess', () => {
 
   it('keeps an inner false false', async () => {
     expect(
-      await enrolmentAccess(jest.fn().mockResolvedValue(false))(
+      await enrolmentAccess(vi.fn().mockResolvedValue(false))(
         accessArgs(member)
       )
     ).toBe(false);
@@ -116,7 +115,7 @@ describe('secondFactorEndpoint', () => {
     } as unknown as Parameters<Endpoint['handler']>[0]);
 
   it('answers 403 to a pending session without calling the handler', async () => {
-    const handler = jest.fn();
+    const handler = vi.fn();
 
     const response = await run(
       { path: '/x', method: 'get', handler } as Endpoint,
@@ -136,7 +135,7 @@ describe('secondFactorEndpoint', () => {
     { name: 'an anonymous request', user: null }
   ])('calls the handler for $name', async ({ user }) => {
     const reply = Response.json({ ok: true });
-    const handler = jest.fn().mockResolvedValue(reply);
+    const handler = vi.fn().mockResolvedValue(reply);
 
     expect(
       await run({ path: '/x', method: 'get', handler } as Endpoint, user)
@@ -148,7 +147,7 @@ describe('secondFactorEndpoint', () => {
     const wrapped = secondFactorEndpoint({
       path: '/x',
       method: 'post',
-      handler: jest.fn()
+      handler: vi.fn()
     } as Endpoint);
 
     expect(wrapped).toMatchObject({ path: '/x', method: 'post' });
@@ -156,9 +155,9 @@ describe('secondFactorEndpoint', () => {
 });
 
 describe('totpEnrolmentPlugin', () => {
-  const handler = jest.fn();
+  const handler = vi.fn();
   const endpoint = { path: '/e', method: 'get', handler } as Endpoint;
-  const original: Access = jest.fn().mockResolvedValue(true);
+  const original: Access = vi.fn().mockResolvedValue(true);
 
   const collectionOps = [
     'create',
@@ -359,7 +358,7 @@ describe('totpEnrolmentPlugin', () => {
 
   it('chains the original onInit and wraps the payload collections', async () => {
     const order: Array<string> = [];
-    const originalOnInit = jest.fn(async () => {
+    const originalOnInit = vi.fn(async () => {
       order.push('original');
     });
     const result = await apply(build({ onInit: originalOnInit }));

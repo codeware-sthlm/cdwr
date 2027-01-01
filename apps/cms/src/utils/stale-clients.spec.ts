@@ -1,5 +1,7 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { EventEmitter } from 'node:events';
+
+import { type Mock, vi } from 'vitest';
 
 import { MAX_HOLDERS } from './pool-holders';
 import {
@@ -12,7 +14,7 @@ import {
   pendingCheckouts
 } from './stale-clients';
 
-type Client = { id: number; release: jest.Mock };
+type Client = { id: number; release: Mock };
 
 /**
  * A pool that hands out its idle clients newest first, as pg-pool does, and
@@ -29,7 +31,7 @@ const setup = (
   const make = (): Client => {
     const client: Client = {
       id: ++opened,
-      release: jest.fn((error?: Error) => {
+      release: vi.fn((error?: Error) => {
         emitter.emit('release', error, client);
         if (error) {
           destroyed.push(client);
@@ -43,7 +45,7 @@ const setup = (
 
   const pool = Object.assign(emitter, {
     options,
-    connect: jest.fn(async () => idle.pop() ?? make())
+    connect: vi.fn(async () => idle.pop() ?? make())
   }) as unknown as GuardedPool & EventEmitter;
 
   installStaleClientGuard(pool);
@@ -54,11 +56,11 @@ const setup = (
 const IDLE_LIMIT = 10_000 + STALE_SLACK_MS;
 
 beforeEach(() => {
-  jest.useFakeTimers({ now: 1_000_000, doNotFake: ['nextTick'] });
+  vi.useFakeTimers({ now: 1_000_000 });
 });
 
 afterEach(() => {
-  jest.useRealTimers();
+  vi.useRealTimers();
 });
 
 describe('installStaleClientGuard', () => {
@@ -72,7 +74,7 @@ describe('installStaleClientGuard', () => {
   it('reuses a client released within the idle limit', async () => {
     const { connect, destroyed } = setup();
     (await connect()).release();
-    jest.setSystemTime(Date.now() + IDLE_LIMIT);
+    vi.setSystemTime(Date.now() + IDLE_LIMIT);
 
     expect((await connect()).id).toBe(1);
     expect(destroyed).toEqual([]);
@@ -82,7 +84,7 @@ describe('installStaleClientGuard', () => {
     const { connect, destroyed } = setup();
     const first = await connect();
     first.release();
-    jest.setSystemTime(Date.now() + IDLE_LIMIT + 1);
+    vi.setSystemTime(Date.now() + IDLE_LIMIT + 1);
 
     const client = await connect();
 
@@ -97,7 +99,7 @@ describe('installStaleClientGuard', () => {
     const { connect, destroyed } = setup({ idleTimeoutMillis: 10_000, max: 4 });
     const held = await Promise.all([connect(), connect(), connect()]);
     held.forEach((client) => client.release());
-    jest.setSystemTime(Date.now() + IDLE_LIMIT + 1);
+    vi.setSystemTime(Date.now() + IDLE_LIMIT + 1);
 
     expect((await connect()).id).toBe(4);
     expect(destroyed).toHaveLength(3);
@@ -106,13 +108,13 @@ describe('installStaleClientGuard', () => {
   it('stops trying after one more than the pool holds', async () => {
     // A pool whose every checkout hands out a client that slept through a
     // suspend, released as pg-pool releases one
-    const opened: Array<{ release: jest.Mock }> = [];
+    const opened: Array<{ release: Mock }> = [];
     const pool = setupWith(
-      jest.fn(async () => {
-        const client = { release: jest.fn() };
+      vi.fn(async () => {
+        const client = { release: vi.fn() };
         opened.push(client);
         pool.emit('release', undefined, client);
-        jest.setSystemTime(Date.now() + IDLE_LIMIT + 1);
+        vi.setSystemTime(Date.now() + IDLE_LIMIT + 1);
         return client;
       }),
       { idleTimeoutMillis: 10_000, max: 2 }
@@ -144,7 +146,7 @@ describe('installStaleClientGuard', () => {
   });
 
   it('passes a checkout error to the callback', async () => {
-    const failing = jest.fn(async () => {
+    const failing = vi.fn(async () => {
       throw new Error('no connection');
     });
     const pool = setupWith(failing);
@@ -158,9 +160,9 @@ describe('installStaleClientGuard', () => {
 
   it('leaves a pool alone whose idle clients never time out', async () => {
     const { pool } = setup({ idleTimeoutMillis: 0 });
-    const original = (pool as unknown as { connect: jest.Mock }).connect;
+    const original = (pool as unknown as { connect: Mock }).connect;
 
-    expect(jest.isMockFunction(original)).toBe(true);
+    expect(vi.isMockFunction(original)).toBe(true);
   });
 
   it('guards a pool once', async () => {
@@ -175,11 +177,11 @@ describe('pendingCheckouts', () => {
   /** A guarded pool whose checkouts wait until the spec answers them */
   const waiting = (options?: GuardedPool['options']) => {
     const calls: Array<{
-      resolve: (client: { release: jest.Mock }) => void;
+      resolve: (client: { release: Mock }) => void;
       reject: (error: Error) => void;
     }> = [];
     const pool = setupWith(
-      jest.fn(
+      vi.fn(
         () =>
           new Promise((resolve, reject) => {
             calls.push({ resolve, reject });
@@ -194,7 +196,7 @@ describe('pendingCheckouts', () => {
     const { pool } = waiting();
 
     void pool.connect();
-    jest.setSystemTime(Date.now() + 1_500);
+    vi.setSystemTime(Date.now() + 1_500);
 
     expect(pendingCheckouts(pool)).toEqual([{ ms: 1_500, replaced: 0 }]);
   });
@@ -204,7 +206,7 @@ describe('pendingCheckouts', () => {
 
     const checkout = pool.connect();
     expect(pendingCheckouts(pool)).toHaveLength(1);
-    calls[0].resolve({ release: jest.fn() });
+    calls[0].resolve({ release: vi.fn() });
     await checkout;
 
     expect(pendingCheckouts(pool)).toEqual([]);
@@ -224,9 +226,9 @@ describe('pendingCheckouts', () => {
     const { pool } = waiting();
 
     void pool.connect();
-    jest.setSystemTime(Date.now() + 1_000);
+    vi.setSystemTime(Date.now() + 1_000);
     void pool.connect();
-    jest.setSystemTime(Date.now() + 500);
+    vi.setSystemTime(Date.now() + 500);
 
     expect(pendingCheckouts(pool)).toEqual([
       { ms: 1_500, replaced: 0 },
@@ -246,18 +248,18 @@ describe('pendingCheckouts', () => {
 
   it('counts the stale clients a checkout destroyed, while it waits', async () => {
     const { pool, calls } = waiting();
-    const stale = { release: jest.fn() };
+    const stale = { release: vi.fn() };
     pool.emit('release', undefined, stale);
-    jest.setSystemTime(Date.now() + IDLE_LIMIT + 1);
+    vi.setSystemTime(Date.now() + IDLE_LIMIT + 1);
 
     const checkout = pool.connect();
     calls[0].resolve(stale);
-    await jest.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(stale.release).toHaveBeenCalledWith(expect.any(StaleClientError));
     expect(pendingCheckouts(pool)).toEqual([{ ms: 0, replaced: 1 }]);
 
-    calls[1].resolve({ release: jest.fn() });
+    calls[1].resolve({ release: vi.fn() });
     await checkout;
     expect(pendingCheckouts(pool)).toEqual([]);
   });
@@ -291,15 +293,15 @@ describe('checkout deadline', () => {
   type Opening = {
     _connecting: boolean;
     _connected: boolean;
-    connection: { stream: { destroy: jest.Mock } };
-    release: jest.Mock;
+    connection: { stream: { destroy: Mock } };
+    release: Mock;
   };
 
   const opening = (): Opening => ({
     _connecting: true,
     _connected: false,
-    connection: { stream: { destroy: jest.fn() } },
-    release: jest.fn()
+    connection: { stream: { destroy: vi.fn() } },
+    release: vi.fn()
   });
 
   /**
@@ -311,7 +313,7 @@ describe('checkout deadline', () => {
       idleTimeoutMillis: 10_000,
       connectionTimeoutMillis: 10_000
     },
-    onDeadline?: jest.Mock
+    onDeadline?: Mock
   ) => {
     const calls: Array<{
       client: Opening;
@@ -321,8 +323,8 @@ describe('checkout deadline', () => {
     const pool = Object.assign(new EventEmitter(), {
       options,
       _clients: [] as Array<Opening>,
-      _pulseQueue: jest.fn(),
-      connect: jest.fn(() => {
+      _pulseQueue: vi.fn(),
+      connect: vi.fn(() => {
         const client = opening();
         pool._clients.push(client);
         return new Promise((resolve, reject) => {
@@ -339,9 +341,9 @@ describe('checkout deadline', () => {
     const { pool, connect } = stalling();
 
     const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
-    await jest.advanceTimersByTimeAsync(DEADLINE - 1);
+    await vi.advanceTimersByTimeAsync(DEADLINE - 1);
     expect(pendingCheckouts(pool)).toHaveLength(1);
-    await jest.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(1);
 
     await result;
     expect(pendingCheckouts(pool)).toEqual([]);
@@ -349,14 +351,14 @@ describe('checkout deadline', () => {
 
   it('answers a checkout that settles before the deadline', async () => {
     const { connect, calls } = stalling();
-    const client = { release: jest.fn() };
+    const client = { release: vi.fn() };
 
     const result = connect();
-    await jest.advanceTimersByTimeAsync(DEADLINE - 1);
+    await vi.advanceTimersByTimeAsync(DEADLINE - 1);
     calls[0].resolve(client);
 
     await expect(result).resolves.toBe(client);
-    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await vi.advanceTimersByTimeAsync(DEADLINE);
     expect(calls[0].client.connection.stream.destroy).not.toHaveBeenCalled();
   });
 
@@ -366,7 +368,7 @@ describe('checkout deadline', () => {
     pool._clients.push(other);
 
     const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
-    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await vi.advanceTimersByTimeAsync(DEADLINE);
     await result;
 
     // Only the attempt's own client leaves: another checkout's is not its own
@@ -384,7 +386,7 @@ describe('checkout deadline', () => {
     const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
     calls[0].client._connecting = false;
     calls[0].client._connected = true;
-    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await vi.advanceTimersByTimeAsync(DEADLINE);
     await result;
 
     expect(pool._clients).toEqual([calls[0].client]);
@@ -393,13 +395,13 @@ describe('checkout deadline', () => {
 
   it('releases a client that comes after the deadline clean, to idle', async () => {
     const { connect, calls } = stalling();
-    const late = { release: jest.fn() };
+    const late = { release: vi.fn() };
 
     const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
-    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await vi.advanceTimersByTimeAsync(DEADLINE);
     await result;
     calls[0].resolve(late);
-    await jest.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(late.release).toHaveBeenCalledWith(undefined);
   });
@@ -408,10 +410,10 @@ describe('checkout deadline', () => {
     const { connect, calls } = stalling();
 
     const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
-    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await vi.advanceTimersByTimeAsync(DEADLINE);
     await result;
     calls[0].resolve(calls[0].client);
-    await jest.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(calls[0].client.release).toHaveBeenCalledWith(
       expect.any(CheckoutDeadlineError)
@@ -422,19 +424,19 @@ describe('checkout deadline', () => {
     const { connect, calls } = stalling();
 
     const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
-    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await vi.advanceTimersByTimeAsync(DEADLINE);
     calls[0].reject(new Error('Connection terminated'));
 
     await result;
   });
 
   it('tells of each deadline, marking the first', async () => {
-    const onDeadline = jest.fn();
+    const onDeadline = vi.fn();
     const { connect } = stalling(undefined, onDeadline);
 
     const first = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
     const second = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
-    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await vi.advanceTimersByTimeAsync(DEADLINE);
     await Promise.all([first, second]);
 
     expect(onDeadline.mock.calls).toEqual([
@@ -450,19 +452,19 @@ describe('checkout deadline', () => {
     });
 
     const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
-    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await vi.advanceTimersByTimeAsync(DEADLINE);
 
     await result;
   });
 
   it('fails the checkout even when the report throws', async () => {
-    const onDeadline = jest.fn(() => {
+    const onDeadline = vi.fn(() => {
       throw new Error('no logger');
     });
     const { connect } = stalling(undefined, onDeadline);
 
     const result = expect(connect()).rejects.toThrow(CheckoutDeadlineError);
-    await jest.advanceTimersByTimeAsync(DEADLINE);
+    await vi.advanceTimersByTimeAsync(DEADLINE);
 
     await result;
   });
@@ -474,7 +476,7 @@ describe('checkout deadline', () => {
     });
 
     void connect();
-    await jest.advanceTimersByTimeAsync(DEADLINE * 10);
+    await vi.advanceTimersByTimeAsync(DEADLINE * 10);
 
     expect(pendingCheckouts(pool)).toHaveLength(1);
     expect(pool._clients).toHaveLength(1);
@@ -483,7 +485,7 @@ describe('checkout deadline', () => {
 
 /** A guarded pool around a given connect, for the edge cases */
 function setupWith(
-  connect: jest.Mock,
+  connect: Mock,
   options: GuardedPool['options'] = { idleTimeoutMillis: 10_000 }
 ) {
   const pool = Object.assign(new EventEmitter(), {

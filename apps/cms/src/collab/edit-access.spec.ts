@@ -1,17 +1,18 @@
-/** @jest-environment node */
+// @vitest-environment node
 import { createLocalReq, docAccessOperation } from 'payload';
 import type { Payload } from 'payload';
+import { vi } from 'vitest';
 
 import { resetEditAccess, resolveEditAccess } from './edit-access';
 import { ACCESS_CACHE_MS, type RoomUser } from './room-access';
 
 // ESM-only package the access and misc barrels pull in
-jest.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
-  getTenantFromCookie: jest.fn()
+vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({
+  getTenantFromCookie: vi.fn()
 }));
-jest.mock('payload', () => ({
-  createLocalReq: jest.fn(),
-  docAccessOperation: jest.fn()
+vi.mock('payload', () => ({
+  createLocalReq: vi.fn(),
+  docAccessOperation: vi.fn()
 }));
 
 const allowed = { update: true } as const;
@@ -24,7 +25,7 @@ const fields = {
 } as const;
 
 const payload = {
-  auth: jest.fn(),
+  auth: vi.fn(),
   collections: { pages: { config: { slug: 'pages' } } }
 };
 
@@ -41,10 +42,10 @@ const resolve = (collection = 'pages', id = '12', now?: number) =>
   );
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  vi.resetAllMocks();
   resetEditAccess();
-  jest.mocked(createLocalReq).mockResolvedValue({ user } as never);
-  jest.mocked(docAccessOperation).mockResolvedValue({
+  vi.mocked(createLocalReq).mockResolvedValue({ user } as never);
+  vi.mocked(docAccessOperation).mockResolvedValue({
     update: true,
     fields
   } as never);
@@ -63,14 +64,14 @@ describe('resolveEditAccess', () => {
   });
 
   it('is null when the user may not update the document', async () => {
-    jest.mocked(docAccessOperation).mockResolvedValue({ fields } as never);
+    vi.mocked(docAccessOperation).mockResolvedValue({ fields } as never);
 
     expect(await resolve()).toBeNull();
   });
 
   it('grants an update given by a query the document matches', async () => {
     const where = { tenant: { equals: 1 } };
-    jest.mocked(docAccessOperation).mockResolvedValue({
+    vi.mocked(docAccessOperation).mockResolvedValue({
       update: { permission: true, where },
       fields
     } as never);
@@ -80,7 +81,7 @@ describe('resolveEditAccess', () => {
 
   it('is null for an update query the document does not match', async () => {
     const where = { tenant: { equals: 1 } };
-    jest.mocked(docAccessOperation).mockResolvedValue({
+    vi.mocked(docAccessOperation).mockResolvedValue({
       update: { permission: false, where },
       fields
     } as never);
@@ -89,7 +90,7 @@ describe('resolveEditAccess', () => {
   });
 
   it('is null when the access check throws', async () => {
-    jest.mocked(docAccessOperation).mockRejectedValue(new Error('Forbidden'));
+    vi.mocked(docAccessOperation).mockRejectedValue(new Error('Forbidden'));
 
     expect(await resolve()).toBeNull();
   });

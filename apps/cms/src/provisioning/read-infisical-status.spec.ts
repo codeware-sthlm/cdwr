@@ -1,16 +1,17 @@
 import type { InfisicalSDK } from '@infisical/sdk';
+import { vi } from 'vitest';
 
 import { readInfisicalStatus } from './read-infisical-status';
 
 // The pure barrel also exports sanitize-html, whose parser ships ESM that jest
 // cannot load, so it is narrowed to the real modules the reader uses
-jest.mock('@codeware/shared/util/pure', () => ({
-  ...jest.requireActual(
-    '../../../../libs/shared/util/pure/src/lib/deploy-enabled'
-  ),
-  ...jest.requireActual(
-    '../../../../libs/shared/util/pure/src/lib/get-app-name'
-  )
+vi.mock('@codeware/shared/util/pure', async () => ({
+  ...(await vi.importActual<
+    typeof import('../../../../libs/shared/util/pure/src/lib/deploy-enabled')
+  >('../../../../libs/shared/util/pure/src/lib/deploy-enabled')),
+  ...(await vi.importActual<
+    typeof import('../../../../libs/shared/util/pure/src/lib/get-app-name')
+  >('../../../../libs/shared/util/pure/src/lib/get-app-name'))
 }));
 
 type Secret = {

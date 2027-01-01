@@ -1,16 +1,17 @@
 import * as Sentry from '@sentry/nextjs';
+import { vi } from 'vitest';
 
 import { inDetachedScope } from '../jobs/with-job-scope';
 
 import { bootSeed } from './boot-seed';
 
-jest.mock('@sentry/nextjs', () => ({
-  captureException: jest.fn(),
-  captureMessage: jest.fn()
+vi.mock('@sentry/nextjs', () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn()
 }));
 
-jest.mock('../jobs/with-job-scope', () => ({
-  inDetachedScope: jest.fn((_tags: unknown, fn: () => unknown) => fn())
+vi.mock('../jobs/with-job-scope', () => ({
+  inDetachedScope: vi.fn((_tags: unknown, fn: () => unknown) => fn())
 }));
 
 const deferred = () => {
@@ -27,15 +28,15 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const setup = () => {
   const order: string[] = [];
-  const logger = { error: jest.fn(), info: jest.fn() };
-  const afterSeed = jest.fn(() => {
+  const logger = { error: vi.fn(), info: vi.fn() };
+  const afterSeed = vi.fn(() => {
     order.push('afterSeed');
   });
   return { afterSeed, logger, order };
 };
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
 });
 
 describe('bootSeed', () => {
@@ -43,7 +44,7 @@ describe('bootSeed', () => {
     it('waits for the seed, then runs afterSeed', async () => {
       const { afterSeed, logger, order } = setup();
       const pending = deferred();
-      const seed = jest.fn(() => {
+      const seed = vi.fn(() => {
         order.push('seed');
         return pending.promise;
       });
@@ -105,7 +106,7 @@ describe('bootSeed', () => {
     it('returns before the seed settles and runs afterSeed after it', async () => {
       const { afterSeed, logger, order } = setup();
       const pending = deferred();
-      const seed = jest.fn(() => {
+      const seed = vi.fn(() => {
         order.push('seed');
         return pending.promise;
       });
