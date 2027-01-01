@@ -38,6 +38,7 @@ import {
   pulse,
   sampleMinutes,
   silentAfter,
+  withParked,
   withWatch
 } from './live';
 import type { Connection } from './state';
@@ -367,6 +368,39 @@ describe('silentAfter', () => {
   it('is three intervals', () => {
     expect(silentAfter(10)).toBe(30);
     expect(silentAfter(1)).toBe(3);
+  });
+});
+
+describe('withParked', () => {
+  const hosts = hostSessions(
+    [
+      session({ id: 'a1b2c3d4e5', host: 'nuc', kind: 'implement' }),
+      session({ id: 'ffffffff00', host: 'mac' })
+    ],
+    NOW
+  );
+  const parkedOf = (h: ReturnType<typeof withParked>) =>
+    h.flatMap((x) => x.sessions.map((s) => [s.id, s.parked]));
+
+  it('leaves none parked by default', () => {
+    expect(parkedOf(hosts)).toEqual([
+      ['a1b2c3d4e5', []],
+      ['ffffffff00', []]
+    ]);
+  });
+
+  it('gives a session the tickets whose holder its id starts with', () => {
+    const parked = [
+      { ticket: 'COD-7', holder: 'a1b2c3d4' },
+      { ticket: 'COD-9', holder: 'a1b2c3d4' },
+      { ticket: 'COD-3', holder: 'ffffffff' },
+      { ticket: 'COD-4', holder: null },
+      { ticket: 'COD-8' }
+    ];
+    expect(parkedOf(withParked(hosts, parked))).toEqual([
+      ['a1b2c3d4e5', ['COD-7', 'COD-9']],
+      ['ffffffff00', ['COD-3']]
+    ]);
   });
 });
 

@@ -177,6 +177,8 @@ export type QueueParked = {
   ticket: string;
   wait?: string;
   pr?: PrRef | null;
+  /** The session id that holds the ticket's claim; null without a claim, absent on older views */
+  holder?: string | null;
   since?: string;
   resolved?: boolean | null;
   outcome?: string | null;

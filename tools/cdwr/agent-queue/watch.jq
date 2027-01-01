@@ -1773,6 +1773,7 @@ def queue_view($now; $limit; $watch; $session; $waits; $renovate):
       # Self-merged tickets that keep agent:review for their deploy: clean-up leaves the label
       deployHold: [ $all[] | select(deploy_hold($now; $watch)) | .identifier ],
       parked: ($park | map({ ticket: .identifier, wait: .park.wait, pr: .park.pr,
+                             holder: (claim | .id),
                              since: (.park.since | todateiso8601),
                              resolved: .ws.resolved, outcome: .ws.outcome }
                            + (if .ws.at != null then { resolvedAt: (.ws.at | todate) } else {} end)

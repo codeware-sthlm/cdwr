@@ -133,7 +133,9 @@ export const hostColumns: DeskColumn<HostSessionRow>[] = [
     cellClassName: (r) =>
       cn('font-mono text-xs', !r.session && 'text-muted-foreground'),
     cell: (r) =>
-      r.session ? (r.session.ticket ?? 'no ticket') : 'nothing running'
+      r.session
+        ? `${r.session.ticket ?? 'no ticket'}${r.session.parked.length > 0 ? ` · parked ${r.session.parked.join(', ')}` : ''}`
+        : 'nothing running'
   },
   {
     key: 'kind',

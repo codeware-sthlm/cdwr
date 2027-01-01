@@ -6203,6 +6203,7 @@ describe('attended picks', () => {
             ticket: 'COD-1',
             wait: 'ci',
             pr: 12,
+            holder: null,
             since: '2026-10-11T11:45:00Z',
             resolved: false,
             outcome: null
@@ -6211,12 +6212,26 @@ describe('attended picks', () => {
             ticket: 'COD-2',
             wait: 'copilot',
             pr: 12,
+            holder: null,
             since: '2026-10-11T11:55:00Z',
             resolved: true,
             outcome: 'reviewed',
             copilot: 'none',
             copilotAsked: null
           }
+        ]);
+      });
+
+      it('names the claim holder of a parked ticket, null without a claim', () => {
+        const r = view([
+          parkedNode('COD-1', 'agent:working', 'ci', 900, {
+            description: claimed('ci', 900, 60)
+          }),
+          parkedNode('COD-2', 'agent:working', 'ci', 300)
+        ]);
+        expect(r.parked.map((p) => [p['ticket'], p['holder']])).toEqual([
+          ['COD-1', 'sess-1'],
+          ['COD-2', null]
         ]);
       });
 
@@ -6235,6 +6250,7 @@ describe('attended picks', () => {
             ticket: 'COD-1',
             wait: 'copilot',
             pr: 12,
+            holder: null,
             since: '2026-10-11T11:30:00Z',
             resolved: false,
             outcome: null,
@@ -11035,6 +11051,26 @@ describe('audit and tree', () => {
           {},
           skipped,
           [{ ...runnable[0], heldBy: 'mac-sess' }],
+          polling
+        )
+      ).toEqual([]);
+    });
+
+    it('is no gap when a live session holds a resolved park', () => {
+      const parkedItem = {
+        ticket: 'COD-1',
+        reason: 'parked wait resolved',
+        detail: 'success',
+        stamp: null,
+        since: iso(30 * MIN),
+        heldBy: 'mac-sess'
+      };
+      expect(
+        kinds(
+          [node('COD-1', 'agent:working', { updatedAt: iso(40 * MIN) })],
+          {},
+          skipped,
+          [parkedItem],
           polling
         )
       ).toEqual([]);

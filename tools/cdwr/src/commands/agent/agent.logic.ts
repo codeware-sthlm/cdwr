@@ -1417,6 +1417,8 @@ export const queueViewSchema = z.object({
         ticket: ticketSchema,
         wait: z.enum(['copilot', 'ci']),
         pr: z.number(),
+        // The session id that holds the claim; older views have none
+        holder: z.string().nullish(),
         since: z.string(),
         resolved: z.boolean(),
         outcome: z.string().nullable(),
@@ -1513,10 +1515,13 @@ export const formatSessions = (view: QueueView): string[] =>
     ? []
     : view.sessions.length === 0
       ? ['no session holds the queue']
-      : view.sessions.map(
-          (s) =>
-            `${s.host ?? 'unknown host'} ${s.kind} ${s.ticket ?? 'no ticket'} · ${s.state}${s.startedAt ? ` since ${s.startedAt.slice(11, 16)}Z` : ''}`
-        );
+      : view.sessions.map((s) => {
+          // A claim holds the first 8 characters of its session's id
+          const parked = view.parked
+            .filter((p) => p.holder && s.id.startsWith(p.holder))
+            .map((p) => p.ticket);
+          return `${s.host ?? 'unknown host'} ${s.kind} ${s.ticket ?? 'no ticket'} · ${s.state}${s.startedAt ? ` since ${s.startedAt.slice(11, 16)}Z` : ''}${parked.length > 0 ? ` · parked ${parked.join(', ')}` : ''}`;
+        });
 
 export const formatHeld = (view: QueueView): string => {
   const { tickets, free } = view.held;
