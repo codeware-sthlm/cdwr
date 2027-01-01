@@ -251,6 +251,7 @@ export const decideCounts = (
     | 'buckets'
     | 'closed'
     | 'done'
+    | 'storedAt'
   >,
   now: Date
 ): DecideRow[] => {

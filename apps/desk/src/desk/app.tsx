@@ -371,7 +371,8 @@ export const App = () => {
   // A ticket the index does not hold (a hand-typed link, one closed since the run) is no pane; a filter that hides its row leaves it open
   const { refinement, dismissals } = state.data;
   const { refineFilter } = state.ui;
-  const { buckets, closed: closedIssues, done } = state.data;
+  // The buckets map changes in place: its refresh time tells the memo a status moved
+  const { buckets, closed: closedIssues, done, storedAt } = state.data;
   const refineView = useMemo(
     () =>
       surface === 'refinement'
@@ -390,6 +391,7 @@ export const App = () => {
       refineFilter,
       now,
       buckets,
+      storedAt,
       closedIssues,
       done
     ]

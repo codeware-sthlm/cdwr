@@ -318,12 +318,12 @@ export const BATCH_MAX = 25;
 
 type RefinedData = Pick<
   DeskData,
-  'refinement' | 'dismissals' | 'buckets' | 'closed' | 'done'
+  'refinement' | 'dismissals' | 'buckets' | 'closed' | 'done' | 'storedAt'
 >;
 
 let lastRefined: (RefinedData & { rows: readonly RefineRow[] }) | null = null;
 
-/** The refinement's open rows; the index is parsed once for as long as the data and the ticket lists are the same */
+/** The refinement's open rows; the index is parsed once for as long as the data and the ticket lists are the same (the buckets map changes in place, so its refresh time stands for it) */
 const refinedRows = (
   data: RefinedData,
   filter: RefineFilter,
@@ -333,6 +333,7 @@ const refinedRows = (
     lastRefined?.refinement === data.refinement &&
     lastRefined.dismissals === data.dismissals &&
     lastRefined.buckets === data.buckets &&
+    lastRefined.storedAt === data.storedAt &&
     lastRefined.closed === data.closed &&
     lastRefined.done === data.done
   )
@@ -349,6 +350,7 @@ const refinedRows = (
     refinement: data.refinement,
     dismissals: data.dismissals,
     buckets: data.buckets,
+    storedAt: data.storedAt,
     closed: data.closed,
     done: data.done,
     rows
