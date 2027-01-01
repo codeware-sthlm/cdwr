@@ -2647,7 +2647,7 @@ def plan_hold_settings:
 # Whether a launch of $kind waits, from plan-windows.json, plan-hold.json and $now in epoch seconds:
 # { held, group, reason }. Either window used up holds everything. A window missing or sampled over
 # 30 minutes ago holds background only: work goes on, and limited-until.json still stops it. Otherwise
-# the larger share of the two windows, the projection or the used share while a window is early, is
+# the larger share of the fresh windows, the projection or the used share while a window is early, is
 # held against the kind's threshold. A window reset by $now counts as unused.
 def plan_hold($windows; $settings; $kind; $now):
   ($settings | plan_hold_settings) as $s
@@ -2674,7 +2674,7 @@ def plan_hold($windows; $settings; $kind; $now):
         end ] as $ws
   | ([ $ws[] | select(.missing != true and .used >= 100) ] | first) as $full
   | [ $ws[] | select(.missing == true or .stale == true) ] as $old
-  | ([ $ws[] | select(.missing != true) ] | max_by(.share)) as $top
+  | ([ $ws[] | select(.missing != true and .stale != true) ] | max_by(.share)) as $top
   | if $group == null then { held: true, group: "all", reason: "held: unknown launch kind \($kind)" }
     elif $full != null then
       { held: true, group: "all", reason: "held: \(plan_hold_label[$full.k]) used \($full.used | floor)%" }

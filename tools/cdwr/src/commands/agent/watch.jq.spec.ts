@@ -15614,6 +15614,14 @@ describe('plan_hold', () => {
       'background held: plan windows 42 min old'
     );
     expect(hold(stale, 'implement').held).toBe(false);
+    const staleHigh = both(
+      win('five_hour', 60, 99, { ago: 31 }),
+      win('seven_day', 10, 20)
+    );
+    expect(hold(staleHigh, 'implement').held).toBe(false);
+    expect(hold(staleHigh, 'suggest').reason).toBe(
+      'background held: plan windows 31 min old'
+    );
     for (const missing of [null, {}, { error: 'no rows' }, 'garbage']) {
       expect(hold(missing, 'draft').reason).toBe(
         'background held: plan windows missing'
