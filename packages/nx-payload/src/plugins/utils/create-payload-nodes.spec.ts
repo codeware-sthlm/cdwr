@@ -1,10 +1,10 @@
-jest.mock('../../utils/find-up-fs');
-jest.mock('../../utils/is-graphql-disabled');
-jest.mock('@nx/devkit/internal', () => ({
-  calculateHashForCreateNodes: jest.fn().mockResolvedValue('hash-abc')
+vi.mock('../../utils/find-up-fs');
+vi.mock('../../utils/is-graphql-disabled');
+vi.mock('@nx/devkit/internal', () => ({
+  calculateHashForCreateNodes: vi.fn().mockResolvedValue('hash-abc')
 }));
-jest.mock('nx/src/plugins/js/lock-file/lock-file', () => ({
-  getLockFileName: jest.fn().mockReturnValue('package-lock.json')
+vi.mock('nx/src/plugins/js/lock-file/lock-file', () => ({
+  getLockFileName: vi.fn().mockReturnValue('package-lock.json')
 }));
 
 import type { CreateNodesContext } from '@nx/devkit';
@@ -14,10 +14,8 @@ import { isGraphQLDisabled } from '../../utils/is-graphql-disabled';
 
 import { createPayloadNodes } from './create-payload-nodes';
 
-const mockFindUpFs = findUpFs as jest.MockedFunction<typeof findUpFs>;
-const mockIsGraphQLDisabled = isGraphQLDisabled as jest.MockedFunction<
-  typeof isGraphQLDisabled
->;
+const mockFindUpFs = vi.mocked(findUpFs);
+const mockIsGraphQLDisabled = vi.mocked(isGraphQLDisabled);
 
 const context: CreateNodesContext = {
   workspaceRoot: '/workspace',
@@ -26,7 +24,7 @@ const context: CreateNodesContext = {
 
 describe('createPayloadNodes', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockIsGraphQLDisabled.mockResolvedValue(true);
   });
 

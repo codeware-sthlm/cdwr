@@ -57,8 +57,8 @@ function addPayloadPlugin(tree: Tree, options?: Record<string, string>) {
 describe('materialize-dx-targets migration', () => {
   let tree: Tree;
 
-  console.log = jest.fn();
-  console.warn = jest.fn();
+  console.log = vi.fn();
+  console.warn = vi.fn();
 
   beforeEach(() => {
     tree = createTreeWithEmptyWorkspace({ layout: 'apps-libs' });

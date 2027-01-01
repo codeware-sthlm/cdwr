@@ -54,15 +54,15 @@ function addPayloadPlugin(tree: Tree) {
 describe('remove-inferred-targets migration', () => {
   let tree: Tree;
 
-  const formatFilesMock = jest.spyOn(devkit, 'formatFiles');
+  const formatFilesMock = vi.spyOn(devkit, 'formatFiles');
 
-  console.log = jest.fn();
-  console.warn = jest.fn();
+  console.log = vi.fn();
+  console.warn = vi.fn();
 
   formatFilesMock.mockResolvedValue();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     tree = createTreeWithEmptyWorkspace({ layout: 'apps-libs' });
   });
 

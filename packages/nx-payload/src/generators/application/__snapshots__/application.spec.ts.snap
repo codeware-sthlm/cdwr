@@ -1,6 +1,6 @@
-// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`application generator should generate docker files 1`] = `
+exports[`application generator > should generate docker files 1`] = `
 "FROM node:22-alpine AS base
 
 FROM base AS deps
@@ -65,7 +65,7 @@ CMD ["node", "apps/test-dir/server.js"]
 "
 `;
 
-exports[`application generator should generate payload config with mongodb adapter 1`] = `
+exports[`application generator > should generate payload config with mongodb adapter 1`] = `
 "import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -103,7 +103,7 @@ export default buildConfig({
 "
 `;
 
-exports[`application generator should generate payload config with postgres adapter 1`] = `
+exports[`application generator > should generate payload config with postgres adapter 1`] = `
 "import path from 'path';
 import { fileURLToPath } from 'url';
 

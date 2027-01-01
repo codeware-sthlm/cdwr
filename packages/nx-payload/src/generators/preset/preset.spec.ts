@@ -1,13 +1,3 @@
-// Prevent @nx/next:init and @cdwr/nx-payload:init from calling createProjectGraphAsync,
-// which hits the real filesystem even when given a virtual Tree.
-jest.mock('@nx/devkit', () => ({
-  ...jest.requireActual('@nx/devkit'),
-  createProjectGraphAsync: jest.fn().mockResolvedValue({
-    nodes: {},
-    dependencies: {}
-  })
-}));
-
 import { type Tree, readProjectConfiguration } from '@nx/devkit';
 import { createTreeWithEmptyWorkspace } from '@nx/devkit/testing';
 
@@ -27,11 +17,11 @@ describe('preset generator', () => {
     skipFormat: true
   };
 
-  console.log = jest.fn();
-  console.warn = jest.fn();
+  console.log = vi.fn();
+  console.warn = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     tree = createTreeWithEmptyWorkspace({
       layout: 'apps-libs',
       // Prettier, as before Nx 23.3: an oxfmt tree installs oxfmt out of
