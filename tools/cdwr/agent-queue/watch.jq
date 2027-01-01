@@ -1962,14 +1962,19 @@ def launch($guards):
   (.runnable // (if .verdict == "run" and .reason != "ready" then [{ ticket, reason, detail }] else [] end)) as $runnable
   | ($guards.session.state // "none") as $st
   | (if .verdict == "run" then { ticket, reason, detail } else null end) as $top
-  # A polling session takes the top run pick itself, so a launch takes what waits behind it, unless
-  # the pick's dead holder ran here (holder_here) and no session polls here: a session elsewhere
-  # can't see it die. One at a prompt or in a turn leaves only a merged comment to a launch
+  # A live session holds the tickets it names, at work, at a prompt or polling: a launch works the
+  # others beside it, and the claims settle a race (COD-1338). A polling session also takes the top
+  # run pick itself, so a launch takes what waits behind it, unless the pick's dead holder ran here
+  # (holder_here) and no session polls here: a session elsewhere can't see it die
+  | ($guards.session.tickets // [ $guards.session.ticket // empty ]) as $held
+  | (($st == "alive" and $guards.session.detail == "polling")
+     or (($st == "alive" or $st == "waiting") and any($guards.session.sessions[]?; .state == "polling"))) as $polling
   | (if $st == "none" or $st == "stopped" then $runnable
-     elif $st == "alive" and $guards.session.detail == "polling"
-       then [ $runnable[] | select(if .here == true then $guards.session.pollingHere != true
-                                   else del(.stamp, .heldBy, .since) != $top end) ]
-     elif $st == "alive" or $st == "waiting" then [ $runnable[] | select(.reason == "merged comment") ]
+     elif $st == "alive" or $st == "waiting"
+       then [ $runnable[] | select((.ticket | IN($held[])) | not)
+              | select(($polling | not)
+                       or (if .here == true then $guards.session.pollingHere != true
+                           else del(.stamp, .heldBy, .since) != $top end)) ]
      else [] end) as $cands
   # Another live session's fresh claim holds its item: a launch would only end `not tried`
   | ([ $cands[] | select(.heldBy == null) ]) as $free

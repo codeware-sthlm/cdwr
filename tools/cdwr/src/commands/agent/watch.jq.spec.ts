@@ -8385,13 +8385,67 @@ describe('launch', () => {
     it.each([
       ['a session at work', { state: 'alive', detail: 'working' }],
       ['a session at a prompt', { state: 'waiting', detail: 'question' }]
-    ])('skips answered work behind %s', (_name, session) => {
-      const res = launch(pick(), guards({ session }));
+    ])(
+      'launches answered work beside %s on another ticket',
+      (_name, session) => {
+        const res = launch(
+          pick(),
+          guards({
+            session: { ...session, ticket: 'COD-2', tickets: ['COD-2'] }
+          })
+        );
+        expect(res).toMatchObject({ action: 'launch', key: 'COD-1 answered' });
+      }
+    );
+
+    it.each([
+      ['a session at work', { state: 'alive', detail: 'working' }],
+      ['a session at a prompt', { state: 'waiting', detail: 'question' }]
+    ])('leaves %s the ticket it names', (_name, session) => {
+      const res = launch(
+        pick(),
+        guards({ session: { ...session, ticket: 'COD-1', tickets: ['COD-1'] } })
+      );
       expect(res).toMatchObject({
         action: 'skip',
         reason: 'a session is alive',
         key: null,
         pick: null
+      });
+    });
+
+    it('launches behind the top pick while any live session polls', () => {
+      const res = launch(
+        withRunnable([item('answered'), item('answered', 'COD-2')], {
+          detail: null
+        }),
+        guards({
+          session: {
+            state: 'alive',
+            detail: 'working',
+            tickets: ['COD-3'],
+            sessions: [{ state: 'alive' }, { state: 'polling' }]
+          }
+        })
+      );
+      expect(res).toMatchObject({ action: 'launch', key: 'COD-2 answered' });
+    });
+
+    it('skips a claimed item beside a working session', () => {
+      const res = launch(
+        withRunnable([item('answered', 'COD-2')], { ticket: 'COD-2' }),
+        guards({ session: { state: 'alive', detail: 'working', tickets: [] } })
+      );
+      expect(res.action).toBe('launch');
+      const held = launch(
+        withRunnable([{ ...item('answered', 'COD-2'), heldBy: 'mac' }], {
+          ticket: 'COD-2'
+        }),
+        guards({ session: { state: 'alive', detail: 'working', tickets: [] } })
+      );
+      expect(held).toMatchObject({
+        action: 'skip',
+        reason: 'COD-2 answered held by session mac'
       });
     });
 
@@ -8409,10 +8463,12 @@ describe('launch', () => {
       });
     });
 
-    it('takes the merged comment past an answered ticket behind a session', () => {
+    it('takes the merged comment past the answered ticket a session names', () => {
       const res = launch(
         withRunnable([item('answered'), item('merged comment', 'COD-2')]),
-        guards({ session: { state: 'alive', detail: 'working' } })
+        guards({
+          session: { state: 'alive', detail: 'working', tickets: ['COD-1'] }
+        })
       );
       expect(res.pick).toEqual(item('merged comment', 'COD-2'));
       expect(res.key).toBe('COD-2 merged comment');
@@ -8620,11 +8676,25 @@ describe('launch', () => {
     expect(res.key).toBe(key);
   });
 
-  it.each(['alive', 'waiting'])('skips when a session is %s', (state) => {
-    const res = launch(pick(), guards({ session: { state } }));
-    expect(res.action).toBe('skip');
-    expect(res.reason).toBe('a session is alive');
-  });
+  it.each(['alive', 'waiting'])(
+    'launches beside a session that is %s',
+    (state) => {
+      const res = launch(pick(), guards({ session: { state } }));
+      expect(res.action).toBe('launch');
+    }
+  );
+
+  it.each(['alive', 'waiting'])(
+    'skips the ticket of a session that is %s',
+    (state) => {
+      const res = launch(
+        pick(),
+        guards({ session: { state, ticket: 'COD-1' } })
+      );
+      expect(res.action).toBe('skip');
+      expect(res.reason).toBe('a session is alive');
+    }
+  );
 
   it('skips while a launched session is still running', () => {
     const res = launch(pick(), guards({ locked: true }));
@@ -8780,7 +8850,7 @@ describe('launch', () => {
     it('a live session wins over the usage hold', () => {
       const res = launch(
         pick(),
-        guards({ session: { state: 'alive' }, usageHold: 'x' })
+        guards({ session: { state: 'alive', ticket: 'COD-1' }, usageHold: 'x' })
       );
       expect(res.reason).toBe('a session is alive');
     });
