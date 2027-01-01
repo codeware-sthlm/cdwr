@@ -117,23 +117,31 @@ import { PHONE, Sheet, useMedia } from './components/sheet';
 import { Shell, type ShellActions } from './components/shell';
 import { SitePane } from './components/site-pane';
 import { SitesPage } from './components/sites-page';
-import { TicketPane } from './components/ticket-pane';
+import { TicketPane, paneActions } from './components/ticket-pane';
 import { TicketsPage } from './components/tickets-page';
 import { TOUCH } from './device';
+import { issueIndex } from './model';
 import { notice } from './notice';
 import { press } from './press';
 import { OverviewSeen, useActivityMark, useActivitySeen } from './seen';
 import { type DeskState, PAGE_TARGET, bucketsLoaded } from './state';
 import { useStore } from './store';
 import { hostPane, runPane } from './view/agent';
+import { askOrResume } from './view/card-threads';
 import { muteControl } from './view/controls';
 import { deckFromData } from './view/deck';
 import { guardAreaPane } from './view/guard';
 import { loopsOf, siteLoops } from './view/loops';
 import { inMotion, needsRowsOf, ready } from './view/overview';
 import { type FlowTarget, decideCounts } from './view/overview-flow';
+import { paneOf } from './view/pane';
 import { phoneDecides, phoneProgress } from './view/phone';
-import { refineRow, refinementView } from './view/refinement';
+import {
+  type RefineRow,
+  refineAskText,
+  refineRow,
+  refinementView
+} from './view/refinement';
 import { findingsByTicket } from './view/review';
 import { effectiveMark } from './view/seen';
 import { deployAppRows, deployRows, deployRunOf, sitePane } from './view/sites';
@@ -363,15 +371,46 @@ export const App = () => {
   // A ticket the index does not hold (a hand-typed link, one closed since the run) is no pane; a filter that hides its row leaves it open
   const { refinement, dismissals } = state.data;
   const { refineFilter } = state.ui;
+  const { buckets, closed: closedIssues, done } = state.data;
   const refineView = useMemo(
     () =>
       surface === 'refinement'
-        ? refinementView(refinement, dismissals, refineFilter, now)
+        ? refinementView(
+            refinement,
+            dismissals,
+            refineFilter,
+            now,
+            issueIndex({ buckets, closed: closedIssues, done })
+          )
         : null,
-    [surface, refinement, dismissals, refineFilter, now]
+    [
+      surface,
+      refinement,
+      dismissals,
+      refineFilter,
+      now,
+      buckets,
+      closedIssues,
+      done
+    ]
   );
   const refineSelected = refineRow(refineView, state.ui.refineTicket);
   refineShown.current = refineSelected !== null;
+  // The ticket pane's PR mark, buttons and ⋯ menu, and its Ask about the proposals
+  const refinePaneOf = (row: RefineRow) => {
+    const view = paneOf(m, state, row.ticket, now, waits);
+    return {
+      row,
+      pr: view.pr,
+      ...paneActions({ m, state, now, view, onPress: press }),
+      ask: askOrResume(state.data.chatThreads ?? [], row.ticket, {
+        kind: 'ask',
+        text: refineAskText(row)
+      })
+    };
+  };
+  const refinePane =
+    refineSelected === null ? null : refinePaneOf(refineSelected);
   // The ticket pane of the Tickets, Sentry or Activity page, the Queue's own
   const ticketPane = (ticket: string | null) =>
     ticket === null ? null : (
@@ -621,9 +660,14 @@ export const App = () => {
                 selected={refineSelected?.ticket ?? null}
                 onSelect={selectRefineTicket}
                 pane={
-                  refineSelected === null ? null : (
+                  refinePane === null ? null : (
                     <RefinementPane
-                      row={refineSelected}
+                      row={refinePane.row}
+                      buttons={refinePane.actions}
+                      menu={refinePane.menu}
+                      pr={refinePane.pr}
+                      ask={refinePane.ask}
+                      onPress={press}
                       can={m.controls !== null}
                       actions={{
                         accept: acceptProposal,
