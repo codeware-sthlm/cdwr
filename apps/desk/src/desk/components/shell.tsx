@@ -159,7 +159,15 @@ export const Shell = ({
         >
           {children}
         </div>
-        <BottomBar view={state.ui.view} counts={counts} onPage={goKeep} />
+        <BottomBar
+          m={m}
+          view={state.ui.view}
+          counts={counts}
+          connection={state.data.connection}
+          fresh={fresh}
+          onPage={goKeep}
+          onSettings={actions.onSettings}
+        />
       </SidebarInset>
       <CommandSearch
         m={m}

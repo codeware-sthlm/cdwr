@@ -655,12 +655,15 @@ export function closeSettings(): void {
   render();
 }
 
-/** Once the settings form has animated out: focus goes back to the Settings button */
+/** Once the settings form has animated out: focus goes back to the Settings button, or to More where the sidebar is folded away */
 export function settingsClosed(): void {
   frame.settingsShown = false;
   frame.settingsByUser = false;
   frame.settingsTab = 'connection';
-  document.getElementById('settings')?.focus();
+  (
+    document.getElementById('settings') ??
+    document.querySelector<HTMLElement>('[data-tab="more"]')
+  )?.focus();
 }
 
 /** Opens the settings form in its sheet */
