@@ -100,6 +100,9 @@ export async function getCollectionActivity(
         if (config?.versions) {
           const { docs } = await payload.findVersions({
             ...common,
+            // An include select can be applied to the version's own fields,
+            // so ask for its `updatedAt` as well and fall back to it
+            select: { updatedAt: true, version: { updatedAt: true } },
             where: scoped
               ? // A version row holds the document's fields under `version`
                 { and: [since, appendVersionToQueryKey(tenantWhere)] }
@@ -108,7 +111,14 @@ export async function getCollectionActivity(
           return [
             slug,
             bucketDailyActivity(
-              docs.map((doc) => doc.updatedAt),
+              docs.flatMap((doc) => {
+                const updatedAt =
+                  doc.updatedAt ??
+                  (doc.version && 'updatedAt' in doc.version
+                    ? doc.version.updatedAt
+                    : undefined);
+                return updatedAt ? [updatedAt] : [];
+              }),
               now,
               days
             )

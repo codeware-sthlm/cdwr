@@ -88,7 +88,12 @@ const since = { updatedAt: { greater_than_equal: '2026-12-28T00:00:00.000Z' } };
 describe('getCollectionActivity', () => {
   it('reads versions, scoped to the tenant under `version`', async () => {
     const findVersions = vi.fn(async () => ({
-      docs: [{ updatedAt: '2027-01-10T08:00:00.000Z' }]
+      docs: [
+        { updatedAt: '2027-01-10T08:00:00.000Z' },
+        // A select applied to the version's fields leaves only its own
+        { version: { updatedAt: '2027-01-09T08:00:00.000Z' } },
+        {}
+      ]
     }));
     const { runtime, find } = runtimeWith(
       [{ slug: 'pages', versions: { drafts: true }, fields: [tenantField] }],
@@ -104,7 +109,7 @@ describe('getCollectionActivity', () => {
     expect(findVersions).toHaveBeenCalledWith({
       collection: 'pages',
       where: { and: [since, { 'version.tenant': { in: [1] } }] },
-      select: { updatedAt: true },
+      select: { updatedAt: true, version: { updatedAt: true } },
       depth: 0,
       limit: 500,
       pagination: false,
@@ -113,6 +118,7 @@ describe('getCollectionActivity', () => {
       user: null
     });
     expect(activity.pages[13]).toBe(1);
+    expect(activity.pages[12]).toBe(1);
     expect(activity.pages).toHaveLength(14);
   });
 
