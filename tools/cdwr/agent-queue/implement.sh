@@ -278,8 +278,9 @@ last=
 
 # A loop ends with `loop ended: <key> <outcome>, <key> <outcome> · <why>`, its keys in the order it
 # took them. Its launch key alone and not tried reads as the once run's `not tried` (given back);
-# each review failed is noticed as the once run's is, and the rest is one implemented record
-loop_why= loop_keys= loop_failed=()
+# not tried with later keys is given back too, beside their implemented record. Each review failed
+# is noticed as the once run's is, and the rest is one implemented record
+loop_why= loop_keys= loop_failed=() key_untried=false
 if [[ "$last" == "loop ended: "* ]]; then
   loop_keys="${${last#loop ended: }% · *}"
   loop_why="${last##* · }"
@@ -289,12 +290,23 @@ if [[ "$last" == "loop ended: "* ]]; then
   done
   if [[ -n "$KEY" && "$loop_keys" == "$KEY not tried" ]]; then
     last="not tried: $KEY · $loop_why"
+  elif [[ -n "$KEY" && ", $loop_keys, " == *", $KEY not tried, "* ]]; then
+    key_untried=true
   elif [[ -n "$KEY" && "$loop_keys" == "$KEY review failed" ]]; then
     # The loop line carries no reason per key; the ticket's Next line names it
     last="review failed: $KEY · see its Next line"
     loop_failed=()
   fi
 fi
+
+# Gives the launch back once per key, so the next pick may launch it again, and a session that keeps
+# declining still meets the two-miss stop
+refund_launch() {
+  [[ "$(jq -r '.key // empty' "$HOME_DIR/launch.json" 2>/dev/null)" == "$KEY" ]] || return 0
+  jq -c 'if .refunded then . else .launches = ([(.launches // 0) - 1, 0] | max) | .refunded = true end' \
+    "$HOME_DIR/launch.json" > "$HOME_DIR/launch.json.tmp.$$" 2>/dev/null &&
+    mv "$HOME_DIR/launch.json.tmp.$$" "$HOME_DIR/launch.json" 2>/dev/null || rm -f "$HOME_DIR/launch.json.tmp.$$" 2>/dev/null || true
+}
 
 # Every ending but an interrupt, the session limit or a crash counts: launch.json is marked ended
 # below, so the key waits for a change to its ticket (watch.jq launch). A crash may be transient, so
@@ -313,22 +325,13 @@ elif $interrupted; then
   counts=false
   # A deploy or container stop is not a failure, so it never counts toward the two-miss stop:
   # the launch is given back once per key, as for `not tried`, and nobody is notified
-  if [[ "$(jq -r '.key // empty' "$HOME_DIR/launch.json" 2>/dev/null)" == "$KEY" ]]; then
-    jq -c 'if .refunded then . else .launches = ([(.launches // 0) - 1, 0] | max) | .refunded = true end' \
-      "$HOME_DIR/launch.json" > "$HOME_DIR/launch.json.tmp.$$" 2>/dev/null &&
-      mv "$HOME_DIR/launch.json.tmp.$$" "$HOME_DIR/launch.json" 2>/dev/null || rm -f "$HOME_DIR/launch.json.tmp.$$" 2>/dev/null || true
-  fi
+  refund_launch
   note "interrupted: $KEY$spent"
   record interrupted "$KEY · stopped by a container stop or deploy$spent · log $log"
   telemetry interrupted "$KEY · stopped by a container stop or deploy$spent · log $log"
 elif [[ -n "$KEY" && "$last" == "not tried: $KEY"( · *|) ]]; then
-  # The launch changed nothing by design: give it back once per key, so the next pick may launch
-  # it again, and a session that keeps declining still meets the two-miss stop
-  if [[ "$(jq -r '.key // empty' "$HOME_DIR/launch.json" 2>/dev/null)" == "$KEY" ]]; then
-    jq -c 'if .refunded then . else .launches = ([(.launches // 0) - 1, 0] | max) | .refunded = true end' \
-      "$HOME_DIR/launch.json" > "$HOME_DIR/launch.json.tmp.$$" 2>/dev/null &&
-      mv "$HOME_DIR/launch.json.tmp.$$" "$HOME_DIR/launch.json" 2>/dev/null || rm -f "$HOME_DIR/launch.json.tmp.$$" 2>/dev/null || true
-  fi
+  # The launch changed nothing by design
+  refund_launch
   reason="${${last#not tried: $KEY}# · }"
   [[ -n "$reason" ]] || reason="no reason given"
   note "untried: $KEY · $reason"
@@ -358,6 +361,8 @@ elif (( rc != 0 )) && limit_hold "$result"; then
   record limited "$KEY · $LIMIT_TEXT$spent · log $log"
   telemetry limited "$KEY · $LIMIT_TEXT$spent · log $log"
 elif (( rc == 0 )) && [[ -n "$loop_keys" ]]; then
+  # The launch key is given back as a once run's not tried is; the keys after it were this run's work
+  $key_untried && refund_launch
   for k in "${loop_failed[@]}"; do
     note "fail: review could not run on $k"
     notify action "Agent queue: the code review could not run on ${k%% *}, so no PR was opened. Log: $log"
