@@ -11,13 +11,21 @@ import {
   REFINE_DISMISSED,
   REFINE_OPEN,
   REFINE_REFUSED,
+  issue,
   refineDismissals,
   refineProposal,
   refinement
 } from '../view/fixtures';
-import { CAP_TOTAL, refineRow, refinementView } from '../view/refinement';
+import type { Press } from '../view/needs-buttons';
+import {
+  CAP_TOTAL,
+  type RefineStatuses,
+  refineRow,
+  refinementView
+} from '../view/refinement';
 
 import { stubDom } from './dom-stubs';
+import { MoreMenu } from './more-menu';
 import {
   type RefinementActions,
   RefinementPage,
@@ -29,8 +37,37 @@ afterEach(cleanup);
 
 const ALL: RefineFilter = { proposalsOnly: false, project: 'all' };
 
-const view = (filter: RefineFilter = ALL) =>
-  refinementView(refinement(), refineDismissals(), filter, NOW);
+const IN_PROGRESS = issue('COD-1', {
+  status: 'In Progress',
+  statusType: 'started'
+});
+
+/** The statuses the way `issueIndex` gives them: by ticket */
+const statusesOf = (...issues: (typeof IN_PROGRESS)[]): RefineStatuses =>
+  new Map(issues.map((i) => [i.id, i]));
+
+const NO_STATUSES: RefineStatuses = new Map();
+
+const STATUSES = statusesOf(IN_PROGRESS);
+
+const WITH_CLOSED = statusesOf(
+  IN_PROGRESS,
+  issue('COD-2', { status: 'Done', statusType: 'completed' })
+);
+
+const view = (filter: RefineFilter = ALL, statuses = STATUSES) =>
+  refinementView(refinement(), refineDismissals(), filter, NOW, statuses);
+
+const ASK: Press = { kind: 'ask', text: 'About COD-1' };
+
+/** The props the page passes a pane for the ticket's own actions and Ask */
+const EXTRAS = {
+  buttons: null,
+  menu: null,
+  pr: null,
+  ask: ASK,
+  onPress: vi.fn()
+} satisfies Partial<Parameters<typeof RefinementPane>[0]>;
 
 const mountPage = (
   v: ReturnType<typeof view>,
@@ -64,7 +101,13 @@ describe('RefinementPage', () => {
 
   it('shows an empty state when nothing is indexed', () => {
     const { container } = mountPage(
-      refinementView({ latest: null, index: [], accepts: [] }, [], ALL, NOW)
+      refinementView(
+        { latest: null, index: [], accepts: [] },
+        [],
+        ALL,
+        NOW,
+        NO_STATUSES
+      )
     );
     expect(container.textContent).toContain('No refinement yet');
     expect(container.querySelector('table')).toBeNull();
@@ -86,7 +129,7 @@ describe('RefinementPage', () => {
       proposals: [REFINE_APPLIED, REFINE_DISMISSED]
     };
     const { container } = mountPage(
-      refinementView(data, refineDismissals(), ALL, NOW)
+      refinementView(data, refineDismissals(), ALL, NOW, NO_STATUSES)
     );
     expect(container.querySelector('[data-run="proposals"]')?.textContent).toBe(
       '2 proposals, all answered'
@@ -97,7 +140,7 @@ describe('RefinementPage', () => {
     const data = refinement();
     data.latest = data.latest && { ...data.latest, proposals: [] };
     const { container } = mountPage(
-      refinementView(data, refineDismissals(), ALL, NOW)
+      refinementView(data, refineDismissals(), ALL, NOW, NO_STATUSES)
     );
     expect(container.querySelector('[data-run="proposals"]')?.textContent).toBe(
       'No proposals'
@@ -112,7 +155,7 @@ describe('RefinementPage', () => {
           a.finding_id === REFINE_REFUSED.id ? { ...a, state, note: null } : a
         );
       const { container } = mountPage(
-        refinementView(data, refineDismissals(), ALL, NOW)
+        refinementView(data, refineDismissals(), ALL, NOW, NO_STATUSES)
       );
       const cell = (ticket: string) =>
         container.querySelector(`[data-proposals="${ticket}"]`)?.textContent;
@@ -230,7 +273,7 @@ describe('RefinementPage colours', () => {
         : row
     );
     const { container } = mountPage(
-      refinementView(data, refineDismissals(), ALL, NOW)
+      refinementView(data, refineDismissals(), ALL, NOW, NO_STATUSES)
     );
     const bands = ['COD-1', 'COD-2', 'COD-3', 'COD-4', 'COD-5'].map((t) =>
       band(container, t)?.getAttribute('data-band')
@@ -304,6 +347,7 @@ const mountPane = (
   const actions: RefinementActions = { accept: vi.fn(), dismiss: vi.fn() };
   const { container } = render(
     <RefinementPane
+      {...EXTRAS}
       row={row}
       can
       actions={actions}
@@ -488,12 +532,13 @@ describe('RefinementPane', () => {
       a.finding_id === REFINE_APPLIED.id ? { ...a, state: 'pending' } : a
     );
     const row = refineRow(
-      refinementView(data, refineDismissals(), ALL, NOW),
+      refinementView(data, refineDismissals(), ALL, NOW, NO_STATUSES),
       'COD-2'
     );
     if (!row) throw new Error('no row');
     const { container } = render(
       <RefinementPane
+        {...EXTRAS}
         row={row}
         can
         actions={{ accept: vi.fn(), dismiss: vi.fn() }}
@@ -525,12 +570,13 @@ describe('RefinementPane', () => {
           : a
       );
       const row = refineRow(
-        refinementView(data, refineDismissals(), ALL, NOW),
+        refinementView(data, refineDismissals(), ALL, NOW, NO_STATUSES),
         'COD-2'
       );
       if (!row) throw new Error('no row');
       const { container } = render(
         <RefinementPane
+          {...EXTRAS}
           row={row}
           can
           actions={{ accept: vi.fn(), dismiss: vi.fn() }}
@@ -563,12 +609,13 @@ describe('RefinementPane', () => {
         : a
     );
     const row = refineRow(
-      refinementView(data, refineDismissals(), ALL, now),
+      refinementView(data, refineDismissals(), ALL, now, NO_STATUSES),
       'COD-2'
     );
     if (!row) throw new Error('no row');
     const { container } = render(
       <RefinementPane
+        {...EXTRAS}
         row={row}
         can
         actions={{ accept: vi.fn(), dismiss: vi.fn() }}
@@ -621,12 +668,13 @@ describe('RefinementPane', () => {
       proposals: [...(data.latest.proposals as unknown[]), rewrite]
     };
     const row = refineRow(
-      refinementView(data, refineDismissals(), ALL, NOW),
+      refinementView(data, refineDismissals(), ALL, NOW, NO_STATUSES),
       'COD-1'
     );
     if (!row) throw new Error('no row');
     const { container } = render(
       <RefinementPane
+        {...EXTRAS}
         row={row}
         can
         actions={{ accept: vi.fn(), dismiss: vi.fn() }}
@@ -675,5 +723,157 @@ describe('RefinementPane', () => {
     const { container } = mountPane('COD-5');
     expect(container.textContent).toContain('No proposals');
     expect(container.querySelector('[data-proposal]')).toBeNull();
+  });
+});
+
+describe('a ticket with a live status', () => {
+  it('shows the status in its table row, none for a ticket in neither list', () => {
+    const { container } = mountPage(view());
+    const cells = (n: string) =>
+      container.querySelector(`#refine-row-${n}`)?.textContent ?? '';
+    expect(cells('COD-1')).toContain('In Progress');
+    expect(cells('COD-3')).not.toContain('Progress');
+  });
+
+  it('ranks only the open tickets and folds the closed ones away', () => {
+    const { container } = mountPage(view(ALL, WITH_CLOSED));
+    expect(container.querySelector('#refine-row-COD-2')).toBeNull();
+    const group = container.querySelector('[data-closed-group]');
+    expect(group?.textContent).toContain('Closed since the run (1)');
+    fireEvent.click(group?.querySelector('button') ?? container);
+    expect(container.querySelector('#refine-row-COD-2')?.textContent).toContain(
+      'Done'
+    );
+  });
+
+  it('shows no closed group without a closed ticket', () => {
+    const { container } = mountPage(view(ALL, STATUSES));
+    expect(container.querySelector('[data-closed-group]')).toBeNull();
+  });
+
+  it('opens the closed group when the selected ticket is in it', () => {
+    const { container } = mountPage(view(ALL, WITH_CLOSED), {
+      selected: 'COD-2'
+    });
+    expect(container.querySelector('#refine-row-COD-2')).not.toBeNull();
+  });
+
+  it('says what a closed ticket still waits for in its row and in the header', () => {
+    const closeAll = statusesOf(
+      ...['COD-1', 'COD-2', 'COD-3', 'COD-4', 'COD-5'].map((id) =>
+        issue(id, { status: 'Canceled', statusType: 'canceled' })
+      )
+    );
+    const { container } = mountPage(view(ALL, closeAll), { selected: 'COD-1' });
+    expect(
+      container.querySelector('[data-run="proposals"]')?.textContent
+    ).toMatch(/^none to accept · \d+ on closed tickets$/);
+    expect(
+      container.querySelector('[data-proposals="COD-1"]')?.textContent
+    ).toBe('2 to dismiss');
+  });
+
+  it('says every indexed ticket is closed instead of a filter hiding them', () => {
+    const closeAll = statusesOf(
+      ...['COD-1', 'COD-2', 'COD-3', 'COD-4', 'COD-5'].map((id) =>
+        issue(id, { status: 'Done', statusType: 'completed' })
+      )
+    );
+    const { container } = mountPage(view(ALL, closeAll));
+    expect(container.textContent).not.toContain('No ticket matches');
+    expect(container.textContent).toContain('No open ticket in the index');
+    expect(container.querySelector('[data-closed-group]')).not.toBeNull();
+  });
+
+  it('shows the status and the PR in the pane header', () => {
+    const { container } = mountPane('COD-1', {
+      pr: { number: 42, tone: 'ok' }
+    });
+    const header = container.querySelector('aside')?.textContent ?? '';
+    expect(header).toContain('In Progress');
+    expect(header).toContain('#42');
+  });
+});
+
+describe('the pane of a closed ticket', () => {
+  const pane = () => {
+    const row = refineRow(
+      refinementView(
+        refinement(),
+        refineDismissals(),
+        ALL,
+        NOW,
+        statusesOf(
+          issue('COD-1', { status: 'Canceled', statusType: 'canceled' })
+        )
+      ),
+      'COD-1'
+    );
+    if (!row) throw new Error('no row');
+    const actions: RefinementActions = { accept: vi.fn(), dismiss: vi.fn() };
+    const { container } = render(
+      <RefinementPane
+        {...EXTRAS}
+        row={row}
+        can
+        actions={actions}
+        accepting={new Set()}
+        dismissing={new Set()}
+        acceptNotes={new Map()}
+        dismissNotes={new Map()}
+        onClose={vi.fn()}
+      />
+    );
+    return { container, actions };
+  };
+
+  it('says the ticket is closed and offers Dismiss but not Accept', () => {
+    const { container, actions } = pane();
+    const card = container.querySelector(
+      `[data-proposal="${REFINE_OPEN[0].id}"]`
+    );
+    expect(card?.querySelector('[data-ticket-closed]')?.textContent).toContain(
+      'The ticket is closed (Canceled)'
+    );
+    expect(card?.querySelector('[data-cmd="refine-accept"]')).toBeNull();
+    expect(card?.querySelector('[data-accept-line]')).toBeNull();
+    const dismiss = card?.querySelector('[data-cmd="refine-dismiss"]');
+    if (!dismiss) throw new Error('no dismiss');
+    fireEvent.click(dismiss);
+    expect(actions.dismiss).toHaveBeenCalledWith(REFINE_OPEN[0].id);
+  });
+
+  it('carries no rank', () => {
+    expect(pane().container.querySelector('aside')?.textContent).not.toMatch(
+      /#\d/
+    );
+  });
+});
+
+describe('the pane actions and Ask', () => {
+  it('draws the ticket pane buttons and its ⋯ menu', () => {
+    const onSelect = vi.fn();
+    const { container } = mountPane('COD-1', {
+      buttons: <button type="button">Merge</button>,
+      menu: (
+        <MoreMenu
+          label="More actions for COD-1"
+          items={[{ label: 'Open in Linear', onSelect }]}
+        />
+      )
+    });
+    expect(container.textContent).toContain('Merge');
+    expect(
+      container.querySelector('[aria-label="More actions for COD-1"]')
+    ).not.toBeNull();
+  });
+
+  it('sends the ask press from Ask', () => {
+    const onPress = vi.fn();
+    const { container } = mountPane('COD-1', { onPress });
+    const ask = container.querySelector('[aria-label="Ask about COD-1"]');
+    if (!ask) throw new Error('no ask');
+    fireEvent.click(ask);
+    expect(onPress).toHaveBeenCalledWith(ASK);
   });
 });
