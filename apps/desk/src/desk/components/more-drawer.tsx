@@ -8,6 +8,7 @@ import {
 import { Separator } from '@codeware/shared/ui/shadcn/components/separator';
 import { cva } from 'class-variance-authority';
 import { Settings, X } from 'lucide-react';
+import { useRef } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { Model } from '../model';
@@ -73,10 +74,15 @@ export const MoreDrawer = ({
   onSettings,
   onClosed
 }: Props) => {
+  // Settings opens its sheet while the drawer still animates out, so the drawer leaves the focus to it
+  const toSettings = useRef(false);
+  const onOpenAutoFocus = () => {
+    toSettings.current = false;
+  };
   // The drawer opens from the bar, not from a Radix trigger, so Radix has nothing to return focus to
   const onCloseAutoFocus = (e: Event) => {
     e.preventDefault();
-    onClosed();
+    if (!toSettings.current) onClosed();
   };
   // The drawer closes before the page changes, so its focus handling comes first
   const choose = (then: () => void) => {
@@ -85,7 +91,11 @@ export const MoreDrawer = ({
   };
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="pb-safe" onCloseAutoFocus={onCloseAutoFocus}>
+      <DrawerContent
+        className="pb-safe"
+        onOpenAutoFocus={onOpenAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <div className="flex items-center justify-between gap-3 px-5 pt-2 pb-2">
           <DrawerTitle className="text-left text-base font-semibold">
             More
@@ -132,7 +142,10 @@ export const MoreDrawer = ({
             type="button"
             variant="ghost"
             className={row()}
-            onClick={() => choose(onSettings)}
+            onClick={() => {
+              toSettings.current = true;
+              choose(onSettings);
+            }}
           >
             <Settings className="size-5 text-muted-foreground" />
             Settings
