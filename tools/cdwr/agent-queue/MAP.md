@@ -226,18 +226,16 @@ sequenceDiagram
   N->>C: plan-only run
   C->>L: plan in the description, "Agent: plan approved", agent:planned
   S-->>N: wake
-  N->>C: implement-only run (no live session, not usage-held)
+  N->>C: implement-only loop (lock free, not usage-held)
   C->>L: agent:working, claim, Status table
   C->>G: commits and PR as codeware-agent
   C->>L: Next: Waiting: copilot
   N->>G: requests the Copilot review
   G-->>S: webhook → github_events
-  S-->>N: wake
-  N->>C: resume after Copilot
+  C->>C: wait.sh --loop takes the resolved park
   C->>G: fix or dismiss each thread, push
   G-->>S: check_suite completed
-  S-->>N: wake
-  N->>C: resume after CI
+  C->>C: wait.sh --loop takes it again after CI
   C->>L: agent:review, "Agent: PR ready" with the hand-off checklist
   alt the guard allows it
     N->>G: enqueue in the merge queue
@@ -280,8 +278,8 @@ flowchart TD
   pick --> plan{"a new agent:ready ticket?"}
   plan -->|"yes, and no /work-queue session alive"| planrun["plan-only claude run<br>writes the plan, asks in Linear"]
   plan -->|no| launch
-  planrun --> launch{"approved or answered work waits,<br>no live session, not usage-held?"}
-  launch -->|yes| implement["implement.sh<br>implement-only run, as the GitHub App"]
+  planrun --> launch{"approved or answered work no live session holds,<br>lock free, not usage-held?"}
+  launch -->|yes| implement["implement.sh<br>implement-only loop, as the GitHub App"]
   launch -->|no| idle["idle"]
   implement --> rec
   idle --> daily{"a daily or weekly job due?"}
