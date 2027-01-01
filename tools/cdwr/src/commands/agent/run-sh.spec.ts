@@ -12658,6 +12658,133 @@ describe('run.sh guard_view', () => {
   });
 });
 
+// plan_hold_view: the `planHold` field of the queue view
+describe('run.sh plan_hold_view', () => {
+  const DIR = fileURLToPath(new URL('../../../agent-queue', import.meta.url));
+  const fn = (name: string) =>
+    SCRIPT.match(
+      new RegExp(`^${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`, 'm')
+    )?.[0] ?? '';
+  requireTools('zsh', 'jq');
+  let home: string;
+
+  const run = () =>
+    JSON.parse(
+      spawnSync(
+        'zsh',
+        [
+          '-c',
+          [
+            `HOME_DIR="${home}"`,
+            `watch() { jq -L "${DIR}" "$@"; }`,
+            fn('plan_hold_view'),
+            'plan_hold_view'
+          ].join('\n')
+        ],
+        { encoding: 'utf8' }
+      ).stdout
+    );
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'plan-hold-view-'));
+  });
+  afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+  it('shows the thresholds the file holds, read', () => {
+    writeFileSync(join(home, 'plan-hold.json'), '{"background":60,"work":90}');
+    expect(run()).toEqual({ background: 60, work: 90, read: true });
+  });
+
+  it('shows the defaults as not read when the file is missing', () => {
+    expect(run()).toEqual({ background: 80, work: 95, read: false });
+  });
+
+  it('shows the defaults as not read when the file is invalid', () => {
+    for (const bad of [
+      '{"background":60,"work":50}',
+      '{"background":60}',
+      'not json',
+      ''
+    ]) {
+      writeFileSync(join(home, 'plan-hold.json'), bad);
+      expect(run()).toEqual({ background: 80, work: 95, read: false });
+    }
+  });
+
+  it('reads a valid file holding the defaults as read', () => {
+    writeFileSync(join(home, 'plan-hold.json'), '{"background":80,"work":95}');
+    expect(run()).toEqual({ background: 80, work: 95, read: true });
+  });
+
+  // The publish merges the thresholds fresh: a paused tick republishes the cached view
+  describe('in record_queue_state', () => {
+    const publish = (
+      cached: string | null,
+      watchFn = `jq -L "${DIR}" "$@"`
+    ) => {
+      if (cached !== null) writeFileSync(join(home, 'queue-view.json'), cached);
+      spawnSync(
+        'zsh',
+        [
+          '-c',
+          [
+            `HOME_DIR="${home}"; check=false; last_outcome=paused; launch_note=""; paused=true; queue_view=""`,
+            `watch() { ${watchFn}; }`,
+            `note() { print -r -- "$*" >> "${home}/notes"; }`,
+            'watch_err() { :; }',
+            'telemetry_on() { return 0; }',
+            'queue_job_line() { :; }',
+            'devlog_next() { :; }',
+            'suggest_next() { :; }',
+            `telemetry_queue_state() { print -r -- "\${5}" > "${home}/view"; }`,
+            fn('plan_hold_view'),
+            fn('record_queue_state'),
+            'record_queue_state',
+            'sleep 0.5'
+          ].join('\n')
+        ],
+        { encoding: 'utf8' }
+      );
+      return existsSync(join(home, 'view'))
+        ? readFileSync(join(home, 'view'), 'utf8').trim()
+        : null;
+    };
+
+    it('publishes a paused tick with the fresh thresholds over the cached view', () => {
+      writeFileSync(
+        join(home, 'plan-hold.json'),
+        JSON.stringify({ background: 60, work: 90 })
+      );
+      const view = publish(
+        JSON.stringify({
+          limit: { max: 5 },
+          planHold: { background: 80, work: 95, read: false }
+        })
+      );
+      expect(JSON.parse(view ?? '')).toEqual({
+        limit: { max: 5 },
+        planHold: { background: 60, work: 90, read: true }
+      });
+    });
+
+    it('publishes the cached view unchanged, with a note, when the merge fails', () => {
+      const cached = JSON.stringify({ limit: { max: 5 } });
+      writeFileSync(
+        join(home, 'plan-hold.json'),
+        JSON.stringify({ background: 60, work: 90 })
+      );
+      expect(publish(cached, 'return 1')).toBe(cached);
+      expect(readFileSync(join(home, 'notes'), 'utf8')).toContain(
+        'warn: plan hold'
+      );
+    });
+
+    it('publishes no view when there is none to merge into', () => {
+      expect(publish(null)).toBe('');
+    });
+  });
+});
+
 // desk_pr_act reports GitHub's own words for a refused merge; desk_pr_check reads main's rules
 describe('desk_pr_act and desk_pr_check', () => {
   requireTools('jq');

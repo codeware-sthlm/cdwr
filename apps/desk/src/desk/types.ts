@@ -512,6 +512,9 @@ export type NotReadyRow = {
   sentry: boolean;
 };
 
+/** The projected percent at which background and work launches are held; `read` is false for the defaults */
+export type PlanHold = { background: number; work: number; read: boolean };
+
 export type QueueView = {
   /** The tickets the Not ready deck lists; older views have none */
   notReady?: NotReadyRow[];
@@ -519,6 +522,8 @@ export type QueueView = {
   details?: Record<string, CardDetails>;
   /** The merge guard; older views have none */
   guard?: QueueGuard;
+  /** The usage hold's thresholds as the gate reads them; older views have none */
+  planHold?: PlanHold;
   at: string | undefined;
   limit: { used: number; max: number };
   session: SessionState;

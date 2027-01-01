@@ -40,6 +40,7 @@ import {
   treeGapped,
   treeRoots,
   usageBurn,
+  usageKinds,
   versions,
   waitAges,
   watchByTicket
@@ -2691,6 +2692,98 @@ describe('usageBurn', () => {
   it('counts an unknown role as other', () => {
     const b = usageBurn([row(0, 5, { role: 'mystery' })], NOW);
     expect(b.fiveHour.other).toBe(5);
+  });
+
+  describe('usageKinds', () => {
+    const rows = [
+      row(0, 1, { host: 'nuc', role: 'orchestrating' }),
+      row(1, 2, { host: 'nuc', role: 'implementing' }),
+      row(2, 4, { host: 'mac', role: 'orchestrating' }),
+      row(3, 8, { host: 'mac', role: 'implementing' }),
+      row(4, 16, { host: 'mac', role: 'chat' }),
+      row(0, 32, { host: 'nuc', role: 'planning' }),
+      row(1, 64, { host: 'mac', role: 'mystery' }),
+      // Outside the five hours, inside the seven days
+      row(24, 128, { host: 'nuc', role: 'implementing' }),
+      row(24 * 8, 256, { host: 'nuc', role: 'implementing' })
+    ];
+
+    it('sorts by role and by whether the host is the NUC', () => {
+      const k = usageKinds(rows, 'nuc', NOW);
+      expect(k.nucKnown).toBe(true);
+      expect(k.fiveHour).toEqual({
+        implement: 3,
+        attended: 12,
+        chat: 16,
+        background: 32,
+        other: 64,
+        total: 127
+      });
+      expect(k.sevenDay).toMatchObject({ implement: 131, total: 255 });
+    });
+
+    it('totals the same as the roles do', () => {
+      const b = usageBurn(rows, NOW);
+      const k = usageKinds(rows, 'nuc', NOW);
+      expect(k.fiveHour.total).toBe(b.fiveHour.total);
+      expect(k.sevenDay.total).toBe(b.sevenDay.total);
+    });
+
+    it('counts orchestrating and implementing as other without a NUC host', () => {
+      const k = usageKinds(rows, null, NOW);
+      expect(k.nucKnown).toBe(false);
+      expect(k.fiveHour).toMatchObject({
+        implement: 0,
+        attended: 0,
+        chat: 16,
+        background: 32,
+        other: 79
+      });
+    });
+
+    it('starts the 5-hour totals at the window, as usageBurn does', () => {
+      const plan = planUsage(
+        [
+          {
+            kind: 'five_hour',
+            resets_at: new Date(NOW.getTime() + 1 * HOUR).toISOString(),
+            used_percentage: 10,
+            sampled_at: NOW.toISOString(),
+            host: 'mac'
+          }
+        ],
+        NOW
+      );
+      // The window began four hours before NOW, so the row from five hours ago is out
+      const two = [row(0, 1), row(5, 4)];
+      expect(usageKinds(two, 'nuc', NOW, plan.five_hour).fiveHour.total).toBe(
+        1
+      );
+      expect(usageKinds(two, 'nuc', NOW).fiveHour.total).toBe(5);
+    });
+
+    it('is empty without rows', () => {
+      expect(usageKinds(null, 'nuc', NOW).fiveHour.total).toBe(0);
+    });
+  });
+});
+
+describe('model planHold', () => {
+  it('passes the view’s thresholds through, the defaults as unread without one', () => {
+    const planHold = { background: 60, work: 90, read: true };
+    const state = withState((s) => {
+      s.data.runs = runsPayload({ qv: view({ planHold }) });
+    });
+    expect(model(state, NOW).planHold).toEqual(planHold);
+    const bare = withState((s) => {
+      s.data.runs = runsPayload({ qv: view() });
+    });
+    expect(model(bare, NOW).planHold).toEqual({
+      background: 80,
+      work: 95,
+      read: false
+    });
+    expect(model(createState(), NOW).planHold.read).toBe(false);
   });
 });
 

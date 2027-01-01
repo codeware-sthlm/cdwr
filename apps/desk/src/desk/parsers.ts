@@ -1043,9 +1043,17 @@ const waitsFor = z
   .catch(null)
   .transform((v) => v ?? undefined);
 
+// A missing or malformed planHold reads as absent: the model then shows the defaults
+const planHoldSchema = z
+  .object({ background: z.number(), work: z.number(), read: z.boolean() })
+  .nullish()
+  .catch(null)
+  .transform((v) => v ?? undefined);
+
 const queueViewSchema = z
   .object({
     guard: guardSchema,
+    planHold: planHoldSchema,
     at: opt(z.string()),
     limit: z.object({ used: z.number(), max: z.number() }).passthrough(),
     session: z
@@ -1232,6 +1240,7 @@ export const validateQueueView = (v: unknown): QueueView | null => {
   if (!parsed.success) return null;
   const {
     guard,
+    planHold,
     at,
     limit,
     session,
@@ -1251,6 +1260,7 @@ export const validateQueueView = (v: unknown): QueueView | null => {
   return {
     // Left out of a view that has none, like the other parts older views lack
     ...(guard ? { guard } : {}),
+    ...(planHold ? { planHold } : {}),
     at,
     limit,
     session,
