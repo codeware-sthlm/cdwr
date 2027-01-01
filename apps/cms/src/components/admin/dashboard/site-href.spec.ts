@@ -106,6 +106,17 @@ describe('siteHref', () => {
     ).toBe('https://acme.se/sv/posts/summer');
   });
 
+  it('links a doc from before drafts, which has no status', () => {
+    expect(
+      siteHref({
+        collection: 'posts',
+        doc: { slug: 'summer', _status: null },
+        locale: 'en',
+        origin: undefined
+      })
+    ).toBe('/posts/summer');
+  });
+
   it('keeps the bare path without a default locale to compare with', () => {
     expect(
       siteHref({
