@@ -15958,7 +15958,13 @@ describe('plan_hold', () => {
     for (const unread of [
       null,
       'garbage',
-      { five_hour: null, seven_day: null, error: 'plan_usage unreadable' }
+      { five_hour: null, seven_day: null, error: 'plan_usage unreadable' },
+      // This host's own sample survives a failed read, stale here
+      {
+        five_hour: null,
+        seven_day: win('seven_day', 10, 20, { ago: 40 }),
+        error: 'plan_usage unreadable'
+      }
     ]) {
       expect(hold(unread, 'draft').reason).toBe(
         "background held: the plan windows couldn't be read"
