@@ -15,7 +15,7 @@ import { createApp } from './app';
 
 const noop = () => undefined;
 
-jest.setTimeout(60_000);
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const TOKEN = 'test-token';
 const root = path.resolve(__dirname, '../../..');

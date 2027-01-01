@@ -30,7 +30,7 @@ const recorder = () => {
   return { lines, logger };
 };
 
-const setup = (build: BuildHandler = jest.fn().mockResolvedValue(built)) => {
+const setup = (build: BuildHandler = vi.fn().mockResolvedValue(built)) => {
   const { lines, logger } = recorder();
   const app = createApp({ tokens: [TOKEN], build, logger });
   const post = (body: unknown, headers: Record<string, string> = {}) =>
@@ -57,7 +57,7 @@ describe('component builder app', () => {
 
   describe('POST /build', () => {
     it('refuses every build while the service has no token', async () => {
-      const build: BuildHandler = jest.fn().mockResolvedValue(built);
+      const build: BuildHandler = vi.fn().mockResolvedValue(built);
       const unconfigured = createApp({ tokens: [], build });
       const response = await unconfigured.request('/build', {
         method: 'POST',
@@ -72,7 +72,7 @@ describe('component builder app', () => {
     });
 
     it('accepts either token during a rollover and refuses others', async () => {
-      const build: BuildHandler = jest.fn().mockResolvedValue(built);
+      const build: BuildHandler = vi.fn().mockResolvedValue(built);
       const app = createApp({ tokens: ['new-token', 'old-token'], build });
       const post = (token: string) =>
         app.request('/build', {
@@ -179,7 +179,7 @@ describe('component builder app', () => {
         ok: false,
         diagnostics: [{ message: 'no', line: 1, column: 1, severity: 'error' }]
       };
-      const { post, authed } = setup(jest.fn().mockResolvedValue(failed));
+      const { post, authed } = setup(vi.fn().mockResolvedValue(failed));
 
       const response = await post(valid, authed);
 
@@ -210,7 +210,7 @@ describe('component builder app', () => {
 
     it('answers 500 with one diagnostic when the build throws', async () => {
       const { post, authed, lines } = setup(
-        jest.fn().mockRejectedValue(new Error('boom'))
+        vi.fn().mockRejectedValue(new Error('boom'))
       );
 
       const response = await post(valid, authed);
@@ -245,7 +245,7 @@ describe('component builder app', () => {
         props: [{ name: 'label', kind: 'string', optional: true }]
       };
       const { post, authed, lines } = setup(
-        jest.fn().mockResolvedValue(finished)
+        vi.fn().mockResolvedValue(finished)
       );
       const propsSchema = [{ name: 'label', type: 'text', required: true }];
 
@@ -284,9 +284,7 @@ describe('component builder app', () => {
         ok: false,
         diagnostics: [{ message: 'no', line: 1, column: 1, severity: 'error' }]
       };
-      const { post, authed, lines } = setup(
-        jest.fn().mockResolvedValue(failed)
-      );
+      const { post, authed, lines } = setup(vi.fn().mockResolvedValue(failed));
 
       await post(body, authed);
 
@@ -347,7 +345,7 @@ describe('component builder app', () => {
 
     it('logs a refusal for a service without a token and for an oversized body', async () => {
       const { lines, logger } = recorder();
-      const build: BuildHandler = jest.fn().mockResolvedValue(built);
+      const build: BuildHandler = vi.fn().mockResolvedValue(built);
       const headers = {
         authorization: `Bearer ${TOKEN}`,
         'content-type': 'application/json'
