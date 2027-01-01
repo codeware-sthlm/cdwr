@@ -1117,8 +1117,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       };
     });
 
-  // The table is applied by the apply list after merge, so a missing one reads as no cards. It has
-  // no Realtime: a reel is written once a day, so the cards follow the other refreshes and the tick
+  // The table is applied by the apply list after merge, so a missing one reads as no cards. New
+  // cards arrive over Realtime, and the other refreshes and the tick read them again as a fallback
   const readSuggestionCards = (): Promise<SuggestionCardsPayload> =>
     attempt(async () => {
       const result = await client
@@ -1258,7 +1258,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
    * row, or a new or updated `guard_suggestions` row; `onGapDismissals` on a new, updated or deleted
    * `gap_dismissals` row; `onDeskMarks` on a new or updated `desk_marks` row; `onChatThreads` on a new
    * or updated `chat_threads` row, which every chat message moves; `onRefinement`
-   * on a new or updated `refinements`, `ticket_index` or `refinement_accepts` row.
+   * on a new or updated `refinements`, `ticket_index` or `refinement_accepts` row;
+   * `onSuggestionCards` on a new or updated `suggestion_cards` row.
    */
   const subscribe = (
     onChange: () => void,
@@ -1280,7 +1281,8 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     onDeskMarks?: () => void,
     onChatThreads?: () => void,
     onRefinement?: () => void,
-    onDeck?: () => void
+    onDeck?: () => void,
+    onSuggestionCards?: () => void
   ): (() => Promise<void>) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let hostTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1299,6 +1301,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     let chatThreadsTimer: ReturnType<typeof setTimeout> | undefined;
     let refinementTimer: ReturnType<typeof setTimeout> | undefined;
     let deckTimer: ReturnType<typeof setTimeout> | undefined;
+    let cardsTimer: ReturnType<typeof setTimeout> | undefined;
     const changed = (): void => {
       clearTimeout(timer);
       timer = setTimeout(onChange, DEBOUNCE_MS);
@@ -1354,6 +1357,10 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     const deckChanged = (): void => {
       clearTimeout(deckTimer);
       deckTimer = setTimeout(() => onDeck?.(), DEBOUNCE_MS);
+    };
+    const cardsChanged = (): void => {
+      clearTimeout(cardsTimer);
+      cardsTimer = setTimeout(() => onSuggestionCards?.(), DEBOUNCE_MS);
     };
     const tenantsChanged = (): void => {
       clearTimeout(tenantsTimer);
@@ -1594,6 +1601,19 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
     deck.subscribe((status) => {
       if (status === 'SUBSCRIBED') deckChanged();
     });
+    // Its own channel too, so before the realtime migration is applied a refused subscription costs Cinema only
+    let cards = client.channel('desk-cinema');
+    for (const event of ['INSERT', 'UPDATE'] as const) {
+      cards = cards.on(
+        'postgres_changes',
+        { event, schema: 'public', table: 'suggestion_cards' },
+        cardsChanged
+      );
+    }
+    // A (re)join catches up on a card that landed while it was away
+    cards.subscribe((status) => {
+      if (status === 'SUBSCRIBED') cardsChanged();
+    });
     // Its own channel too, so before the tenant_state migration is applied a refused subscription costs the tenant view only
     let tenants = client.channel('desk-tenants');
     for (const event of ['INSERT', 'UPDATE', 'DELETE'] as const) {
@@ -1698,6 +1718,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
       clearTimeout(chatThreadsTimer);
       clearTimeout(refinementTimer);
       clearTimeout(deckTimer);
+      clearTimeout(cardsTimer);
       clearTimeout(tenantsTimer);
       clearTimeout(noticesTimer);
       clearTimeout(guardTimer);
@@ -1719,6 +1740,7 @@ export const createSupabase = ({ url, anonKey }: SupabaseConfig) => {
           chatThreads,
           refinement,
           deck,
+          cards,
           tenants,
           notices,
           guard,

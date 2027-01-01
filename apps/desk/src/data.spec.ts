@@ -114,6 +114,7 @@ const setup = () => {
   const supabaseReadSnoozes = vi.fn(() => Promise.resolve([]));
   let snoozesEvent: () => void = () => undefined;
   let noticesEvent: () => void = () => undefined;
+  let cardsEvent: () => void = () => undefined;
   const supabaseReadNotices = vi.fn(() => Promise.resolve([]));
   let hostEvent: () => void = () => undefined;
   let planEvent: () => void = () => undefined;
@@ -162,8 +163,16 @@ const setup = () => {
         _onReviews?: () => void,
         _onDismissals?: () => void,
         _onTenants?: () => void,
-        onNotices?: () => void
+        onNotices?: () => void,
+        _onGuard?: () => void,
+        _onGapDismissals?: () => void,
+        _onDeskMarks?: () => void,
+        _onChatThreads?: () => void,
+        _onRefinement?: () => void,
+        _onDeck?: () => void,
+        onSuggestionCards?: () => void
       ) => {
+        if (onSuggestionCards) cardsEvent = onSuggestionCards;
         if (onSnoozes) snoozesEvent = onSnoozes;
         if (onNotices) noticesEvent = onNotices;
         changed = onChange;
@@ -221,6 +230,7 @@ const setup = () => {
     fireDeskCommands: () => deskCommandsEvent(),
     fireSnoozes: () => snoozesEvent(),
     fireNotices: () => noticesEvent(),
+    fireSuggestionCards: () => cardsEvent(),
     fireStatus: (healthy: boolean, channel?: ChannelStatus) =>
       status(healthy, channel ?? (healthy ? 'SUBSCRIBED' : 'CLOSED')),
     fireFocus: () => focus()
@@ -1588,6 +1598,22 @@ describe('createAdapter', () => {
       fireNotices();
       await vi.advanceTimersByTimeAsync(0);
       expect(supabase.readNotices).toHaveBeenCalledTimes(2);
+      expect(supabase.read).not.toHaveBeenCalled();
+    });
+
+    it('rereads the suggestion cards only when watched', async () => {
+      const { adapter, supabase, fireSuggestionCards } = setup();
+      fireSuggestionCards();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(supabase.readSuggestionCards).not.toHaveBeenCalled();
+
+      adapter.watchTool('Supabase', 'suggestionCards', {}, () => undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(supabase.readSuggestionCards).toHaveBeenCalledTimes(1);
+
+      fireSuggestionCards();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(supabase.readSuggestionCards).toHaveBeenCalledTimes(2);
       expect(supabase.read).not.toHaveBeenCalled();
     });
   });
