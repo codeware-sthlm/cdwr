@@ -445,6 +445,7 @@ describe('decideCounts', () => {
     buckets: new Map(),
     closed: null,
     done: null,
+    storedAt: null,
     ...over
   });
   const row = (rows: ReturnType<typeof decideCounts>, key: string) => {
