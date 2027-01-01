@@ -69,10 +69,12 @@ export const BottomBar = ({
   const phone = useMedia(PHONE);
   const [more, setMore] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
-  // Leaving the phone width unmounts the drawer without closing it, so it would open again on return
+  // Leaving the phone width unmounts the drawer without closing it, so it would open again on return;
+  // reaching it leaves a tablet's sheet open over the phone's bar
   useEffect(() => {
-    if (!phone) setMore(false);
-  }, [phone]);
+    if (phone) setOpenMobile(false);
+    else setMore(false);
+  }, [phone, setOpenMobile]);
   const bar = barOf(phone, isMobile);
   if (!bar) return null;
   const { tabs, needs } = BARS[bar];
