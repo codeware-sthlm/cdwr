@@ -4,7 +4,7 @@ const message = 'Arbetsytan är driftsatt.';
 const fallback = { errors: [{ message: 'An unknown error occurred.' }] };
 
 /**
- * An error shaped like Payload's `APIError` (ESM-only, so jest can't load it)
+ * An error shaped like Payload's `APIError` (ESM-only, so the specs can't load it)
  * as the production build sees it: the class name minified to `""`.
  * `isPublic` defaults to `status !== 500`, as in `APIError`.
  */

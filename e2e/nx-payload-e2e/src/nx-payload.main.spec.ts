@@ -26,8 +26,6 @@ describe('Test plugin by creating workspace with preset (extended test suite)', 
   /** Default workspace project */
   let project: CreateNxWorkspaceProject;
 
-  jest.setTimeout(300_000);
-
   beforeAll(async () => {
     project = await ensureCreateNxWorkspaceProject({
       preset: '@cdwr/nx-payload'

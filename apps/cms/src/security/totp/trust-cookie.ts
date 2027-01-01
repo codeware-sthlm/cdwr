@@ -30,7 +30,7 @@ export const hasCookieWithPrefix = (
 /**
  * The value of `name` in a `Cookie` request header. The last one wins, as in
  * Payload's own parsing; a value that does not decode is skipped.
- * (`parseCookies` from `payload` cannot be imported under jest.)
+ * (`parseCookies` from `payload` cannot be imported in the specs.)
  */
 export const readCookie = (
   headers: Headers,

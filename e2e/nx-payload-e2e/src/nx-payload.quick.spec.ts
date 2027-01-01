@@ -22,8 +22,6 @@ import {
  */
 
 describe('Test plugin by starting with an empty workspace (limited test suite)', () => {
-  jest.setTimeout(300_000);
-
   let packageManager: PackageManager;
 
   // Setup an empty workspace and add the plugin afterwards

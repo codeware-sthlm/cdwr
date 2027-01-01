@@ -3,12 +3,12 @@
 /**
  * This script stops the local registry for testing purposes.
  *
- * For e2e it is meant to be called in jest's `globalTeardown`.
+ * For e2e it is called by the teardown the start script returns to Vitest.
  */
 
 import { restorePackageJsonFiles } from './package-json-backup';
 
-module.exports = () => {
+export default function stopRegistry() {
   restorePackageJsonFiles();
 
   if (!(global as any).stopLocalRegistry) {
@@ -25,4 +25,4 @@ module.exports = () => {
   } catch (error) {
     console.warn('Failed to stop and clean up local registry config:', error);
   }
-};
+}

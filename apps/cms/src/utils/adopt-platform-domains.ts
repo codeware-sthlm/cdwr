@@ -104,7 +104,7 @@ const adoptOnce = async (payload: Payload): Promise<Outcome> => {
  *
  * No spec, for the same reason `adoptTenantDomains` has none: importing this
  * file drags in `@codeware/app-cms/feature/domains`'s barrel, which re-exports
- * `guardDomainConflicts`, which imports `payload` as a value — and jest can't
+ * `guardDomainConflicts`, which imports `payload` as a value — and the specs can't
  * parse Payload's ESM build. Covered instead by `nx verify cms` and manual
  * checks in the admin.
  *

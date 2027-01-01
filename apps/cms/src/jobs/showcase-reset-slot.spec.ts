@@ -11,7 +11,7 @@ import {
 } from './showcase-reset-slot';
 
 // croner is Payload's dependency and not the cms's own, so it resolves from
-// where Payload lives. Payload's exports map keeps jest's resolver from finding it
+// where Payload lives. Payload's exports map keeps the spec resolver from finding it
 const payloadDir = realpathSync(
   join(__dirname, '../../../../node_modules/payload')
 );

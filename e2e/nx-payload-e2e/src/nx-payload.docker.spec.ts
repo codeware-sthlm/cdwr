@@ -36,7 +36,7 @@ describe('Test the generated docker setup', () => {
       stdio: 'pipe'
     });
 
-  jest.setTimeout(1000_000);
+  vi.setConfig({ testTimeout: 1000_000, hookTimeout: 1000_000 });
 
   beforeAll(async () => {
     project = await ensureCreateNxWorkspaceProject({

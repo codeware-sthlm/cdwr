@@ -102,7 +102,6 @@
       "matchPackageNames": [
         "@swc/*",
         "@types/express",
-        "@types/jest",
         "@vitejs/*",
         "@vitest/*",
         "esbuild",
@@ -110,7 +109,6 @@
         "eslint-config-next",
         "eslint-config-prettier",
         "express",
-        "jest*",
         "next",
         "typescript-eslint",
         "typescript",

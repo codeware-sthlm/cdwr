@@ -12,12 +12,6 @@
     "*.css": "tailwindcss",
     "*.scss": "tailwindcss"
   },
-  "jest.runMode": {
-    "coverage": false,
-    "deferred": true,
-    "runAllTestsOnStartup": false,
-    "type": "on-demand"
-  },
   "json.schemaDownload.enable": true,
   "nxConsole.generateAiAgentRules": true,
   "vitest.filesWatcherInclude": "apps/**,libs/**,packages/**",

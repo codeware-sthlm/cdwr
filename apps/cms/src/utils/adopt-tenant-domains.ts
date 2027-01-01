@@ -104,7 +104,7 @@ const adoptOnce = async (payload: Payload): Promise<Outcome> => {
  * spec pins that assumption to the installed version. It does not exercise
  * this function's own branching — importing it here means importing
  * `@codeware/app-cms/feature/domains`'s barrel, which re-exports
- * `guardDomainConflicts`, which imports `payload` as a value, and jest can't
+ * `guardDomainConflicts`, which imports `payload` as a value, and the specs can't
  * parse Payload's ESM build.
  *
  * Nothing here is destructive. Existing origins are kept, `DISABLE_DOMAIN_ADOPTION`

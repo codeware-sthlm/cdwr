@@ -13,7 +13,7 @@ import { LOCAL_PLUGIN_TAG } from '@codeware/e2e/utils';
  */
 
 describe('create-nx-payload from the local registry', () => {
-  jest.setTimeout(120_000);
+  vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
   // Outside the repo, so npx cannot pick up the workspace's own copy
   const cwd = mkdtempSync(join(tmpdir(), 'create-nx-payload-e2e-'));

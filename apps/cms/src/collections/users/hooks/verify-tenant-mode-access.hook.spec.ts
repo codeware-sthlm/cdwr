@@ -7,7 +7,7 @@ import { resolveScopedTenant } from '../../../security/resolve-scoped-tenant';
 
 import { verifyTenantModeAccessHook } from './verify-tenant-mode-access.hook';
 
-// The misc barrel reaches an ESM-only module that Jest cannot load
+// The misc barrel reaches an ESM-only module that the specs cannot load
 vi.mock('@payloadcms/plugin-multi-tenant/utilities', () => ({}));
 vi.mock('@codeware/app-cms/util/i18n', () => ({
   customT: () => (key: string) => key

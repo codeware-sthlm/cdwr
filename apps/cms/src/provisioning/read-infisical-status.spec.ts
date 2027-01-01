@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 import { readInfisicalStatus } from './read-infisical-status';
 
-// The pure barrel also exports sanitize-html, whose parser ships ESM that jest
+// The pure barrel also exports sanitize-html, whose parser ships ESM that the specs
 // cannot load, so it is narrowed to the real modules the reader uses
 vi.mock('@codeware/shared/util/pure', async () => ({
   ...(await vi.importActual<
