@@ -561,6 +561,8 @@ export const TourSignupsPanel: React.FC<Props> = ({
                   name: t('tourSignups:name'),
                   email: t('tourSignups:email'),
                   phone: t('tourSignups:phone'),
+                  copyEmail: t('tourSignups:copyEmail'),
+                  copyPhone: t('tourSignups:copyPhone'),
                   people: t('tourSignups:partySize'),
                   status: t('tourSignups:status'),
                   queuePosition: t('tourSignups:queuePosition'),
