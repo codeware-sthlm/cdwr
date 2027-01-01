@@ -66,16 +66,23 @@ test('More opens a drawer that a drag down closes', async ({ page }) => {
   await page.goto('/#/overview');
   await openSidebar(page);
   const drawer = moreDrawer(page);
-  const box = await drawer.boundingBox();
-  if (!box) throw new Error('The More drawer has no box');
-  const x = box.x + box.width / 2;
-  // Grab the drawer by its head, above the rows, and pull it down past its own height
-  await page.mouse.move(x, box.y + 12);
-  await page.mouse.down();
-  await page.mouse.move(x, box.y + box.height / 2, { steps: 8 });
-  await page.mouse.move(x, box.y + box.height + 40, { steps: 8 });
-  await page.mouse.up();
-  await expect(drawer).toHaveCount(0);
+  // Measured mid slide-in, the box sits too low to grab the drawer's head
+  await drawer.evaluate((el) =>
+    Promise.all(el.getAnimations().map((a) => a.finished))
+  );
+  // vaul ignores a drag that starts right after the drawer opened, so the drag is tried again until it closes
+  await expect(async () => {
+    const box = await drawer.boundingBox();
+    if (!box) throw new Error('The More drawer has no box');
+    const x = box.x + box.width / 2;
+    // Grab the drawer by its head, above the rows, and pull it down past its own height
+    await page.mouse.move(x, box.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(x, box.y + box.height / 2, { steps: 8 });
+    await page.mouse.move(x, box.y + box.height + 40, { steps: 8 });
+    await page.mouse.up();
+    await expect(drawer).toHaveCount(0, { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   await expect(page.locator('[data-tab="more"]')).toBeFocused();
 });
 
