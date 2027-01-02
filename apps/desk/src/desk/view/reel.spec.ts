@@ -7,6 +7,8 @@ import type { SuggestNext } from '../types';
 
 import { NOW, filled, issue } from './fixtures';
 import {
+  type Reel,
+  type ReelState,
   filmstrip,
   nextReelLine,
   reelOf,
@@ -17,6 +19,7 @@ import {
   screenings,
   shotUrl,
   stageCard,
+  stageOf,
   threadOf
 } from './reel';
 
@@ -214,6 +217,58 @@ describe('stageCard and reelStep', () => {
     expect(reelStep(r, 'COD-52', 1)?.ticket).toBe('COD-53');
     expect(reelStep(r, 'COD-53', 1)).toBeNull();
     expect(reelStep(r, 'COD-50', -1)).toBeNull();
+  });
+
+  describe('stageOf', () => {
+    const deciding: ReelState = { kind: 'deciding' };
+    const no: ReelState = { kind: 'no', word: null };
+    // COD-50 and COD-52 today, COD-53 earlier, every one to decide
+    const all = [...r.today, ...r.earlier].map((c) => ({
+      ...c,
+      state: deciding
+    }));
+    const three: Reel = { today: all.slice(0, 2), earlier: all.slice(2) };
+    const decide = (...tickets: string[]): Reel => ({
+      today: three.today.map((c) =>
+        tickets.includes(c.ticket) ? { ...c, state: no } : c
+      ),
+      earlier: three.earlier.map((c) =>
+        tickets.includes(c.ticket) ? { ...c, state: no } : c
+      )
+    });
+
+    it('stages the card the hash names, even a new one', () => {
+      expect(stageOf(three, 'COD-52', new Set(['COD-52']))?.ticket).toBe(
+        'COD-52'
+      );
+    });
+
+    it('skips a new card sorted first', () => {
+      expect(stageOf(three, null, new Set(['COD-50']))?.ticket).toBe('COD-52');
+    });
+
+    it('moves to the next seen card to decide when the staged one is decided', () => {
+      expect(stageOf(decide('COD-50'), null, new Set(['COD-53']))?.ticket).toBe(
+        'COD-52'
+      );
+    });
+
+    it('keeps the first seen card when every seen card is decided, else the reel’s first', () => {
+      // COD-53 is new and still to decide, yet never takes the stage unprompted
+      expect(
+        stageOf(decide('COD-50', 'COD-52'), null, new Set(['COD-53']))?.ticket
+      ).toBe('COD-50');
+      // Nothing seen: as stageCard
+      expect(
+        stageOf(three, null, new Set(['COD-50', 'COD-52', 'COD-53']))?.ticket
+      ).toBe('COD-50');
+    });
+
+    it('treats a hash ticket outside the reel as none', () => {
+      expect(stageOf(three, 'COD-404', new Set(['COD-50']))?.ticket).toBe(
+        'COD-52'
+      );
+    });
   });
 });
 

@@ -152,6 +152,45 @@ describe('createSupabase subscribe', () => {
     expect(onGuard).toHaveBeenCalledTimes(1);
   });
 
+  it('listens to the suggestion cards on a channel of its own', () => {
+    const onSuggestionCards = vi.fn();
+    const stop = open().subscribe(
+      () => undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      onSuggestionCards
+    );
+    const cards = made.find((c) => c.name === 'desk-cinema');
+    expect(cards).toBeDefined();
+    vi.useFakeTimers();
+    cards?.join('SUBSCRIBED');
+    cards?.join('SUBSCRIBED');
+    vi.advanceTimersByTime(1000);
+    expect(onSuggestionCards).toHaveBeenCalledTimes(1);
+    cards?.join('SUBSCRIBED');
+    void stop();
+    vi.advanceTimersByTime(1000);
+    vi.useRealTimers();
+    expect(onSuggestionCards).toHaveBeenCalledTimes(1);
+  });
+
   const withTenantsAndNotices = (
     onTenants: () => void,
     onNotices: () => void

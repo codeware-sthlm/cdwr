@@ -596,7 +596,7 @@ export const createAdapter = ({
   const refreshGuard = () => {
     if (!stopped && guard.watching()) void guard.refresh();
   };
-  // The suggestion cards have no Realtime either: a reel is written once a day
+  // The suggestion cards follow Realtime; the tick reads them again as a fallback
   const refreshSuggestionCards = () => {
     if (!stopped && suggestionCards.watching()) void suggestionCards.refresh();
   };
@@ -852,7 +852,8 @@ export const createAdapter = ({
       refreshDeskMarks,
       refreshChatThreads,
       refreshRefinement,
-      refreshDeck
+      refreshDeck,
+      refreshSuggestionCards
     );
   };
   let leave = join();

@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Reel, ReelCard } from '../view/reel';
+import type { Reel, ReelCard, ReelState } from '../view/reel';
 
 import { stubDom } from './dom-stubs';
 import { SuggestionReel } from './suggestion-reel';
@@ -66,6 +66,7 @@ const mount = (
   render(
     <SuggestionReel
       reel={reel}
+      cardsLoaded
       ticket={ticket}
       now={NOW}
       nextLine={nextLine}
@@ -485,6 +486,7 @@ describe('SuggestionReel', () => {
     };
     const props = {
       reel,
+      cardsLoaded: true,
       now: NOW,
       canCommand: false,
       onSelect: vi.fn(),
@@ -499,6 +501,126 @@ describe('SuggestionReel', () => {
         .querySelector('[data-ticket="COD-52"]')
         ?.getAttribute('aria-current')
     ).toBe('true');
+  });
+
+  describe('new cards', () => {
+    const props = {
+      cardsLoaded: true,
+      now: NOW,
+      nextLine: null,
+      canCommand: false,
+      onSelect: vi.fn(),
+      onPress: vi.fn()
+    };
+    const arrived: Reel = {
+      ...REEL,
+      today: [card('COD-60'), card('COD-61'), ...REEL.today]
+    };
+
+    it('counts the cards that arrive after mounting in a pill from 1280 up, and keeps the stage', () => {
+      const { rerender } = render(
+        <SuggestionReel {...props} reel={REEL} ticket={null} />
+      );
+      expect(screen.queryByRole('button', { name: '2 new' })).toBeNull();
+      rerender(<SuggestionReel {...props} reel={arrived} ticket={null} />);
+      const pill = screen.getByRole('button', { name: '2 new' });
+      expect(pill.parentElement?.classList).toContain('max-xl:hidden');
+      expect(
+        document.querySelector('[data-stage]')?.getAttribute('data-stage')
+      ).toBe('COD-50');
+    });
+
+    it('selects the first new card on click, which drops it from the count', () => {
+      const onSelect = vi.fn();
+      const { rerender } = render(
+        <SuggestionReel
+          {...props}
+          onSelect={onSelect}
+          reel={REEL}
+          ticket={null}
+        />
+      );
+      rerender(
+        <SuggestionReel
+          {...props}
+          onSelect={onSelect}
+          reel={arrived}
+          ticket={null}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: '2 new' }));
+      expect(onSelect).toHaveBeenCalledWith('COD-60');
+      // The hash follows the click
+      rerender(
+        <SuggestionReel
+          {...props}
+          onSelect={onSelect}
+          reel={arrived}
+          ticket="COD-60"
+        />
+      );
+      expect(screen.getByRole('button', { name: '1 new' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: '1 new' }));
+      expect(onSelect).toHaveBeenLastCalledWith('COD-61');
+      rerender(
+        <SuggestionReel
+          {...props}
+          onSelect={onSelect}
+          reel={arrived}
+          ticket="COD-61"
+        />
+      );
+      expect(screen.queryByRole('button', { name: /new$/ })).toBeNull();
+    });
+
+    it('moves on to the next seen card when the staged one is decided, new cards or not', () => {
+      const { rerender } = render(
+        <SuggestionReel {...props} reel={REEL} ticket={null} />
+      );
+      rerender(<SuggestionReel {...props} reel={arrived} ticket={null} />);
+      const yes: ReelState = { kind: 'yes', label: 'ready' };
+      const decided: Reel = {
+        ...arrived,
+        today: arrived.today.map((c) =>
+          c.ticket === 'COD-50' ? { ...c, state: yes } : c
+        )
+      };
+      rerender(<SuggestionReel {...props} reel={decided} ticket={null} />);
+      expect(
+        document.querySelector('[data-stage]')?.getAttribute('data-stage')
+      ).toBe('COD-52');
+      expect(screen.getByRole('button', { name: '2 new' })).toBeTruthy();
+    });
+
+    it('leaves a new card that was decided out of the count', () => {
+      const { rerender } = render(
+        <SuggestionReel {...props} reel={REEL} ticket={null} />
+      );
+      rerender(<SuggestionReel {...props} reel={arrived} ticket={null} />);
+      const no: ReelState = { kind: 'no', word: null };
+      const decided: Reel = {
+        ...arrived,
+        today: arrived.today.map((c) =>
+          c.ticket === 'COD-61' ? { ...c, state: no } : c
+        )
+      };
+      rerender(<SuggestionReel {...props} reel={decided} ticket={null} />);
+      expect(screen.getByRole('button', { name: '1 new' })).toBeTruthy();
+    });
+
+    it('takes no card as new from a reel built before the card rows loaded', () => {
+      const textOnly: Reel = { today: [card('COD-50')], earlier: [] };
+      const { rerender } = render(
+        <SuggestionReel
+          {...props}
+          cardsLoaded={false}
+          reel={textOnly}
+          ticket={null}
+        />
+      );
+      rerender(<SuggestionReel {...props} reel={REEL} ticket={null} />);
+      expect(screen.queryByRole('button', { name: /new$/ })).toBeNull();
+    });
   });
 
   it('shows the newest day with cards in the strip when today has none', () => {
@@ -638,6 +760,7 @@ describe('SuggestionReel', () => {
     it('closes when the card on the stage changes, and stays shut on return', () => {
       const props = {
         reel: REEL,
+        cardsLoaded: true,
         now: NOW,
         canCommand: false,
         onSelect: vi.fn(),

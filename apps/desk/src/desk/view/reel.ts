@@ -308,6 +308,27 @@ export const stageCard = (
   );
 };
 
+/**
+ * The card on the stage while some cards are new to the viewer: the one the hash names, else the
+ * first to decide among the cards not in `fresh`, so a card that arrives never takes the stage
+ * unprompted and deciding the staged card moves on to the next one. When every card the viewer
+ * has seen is decided it keeps the first of them; with none seen it is `stageCard`.
+ */
+export const stageOf = (
+  reel: Reel,
+  ticket: string | null,
+  fresh: ReadonlySet<string>
+): ReelCard | null => {
+  const all = reelOrder(reel);
+  const seen = all.filter((c) => !fresh.has(c.ticket));
+  return (
+    all.find((c) => c.ticket === ticket) ??
+    seen.find((c) => c.state.kind === 'deciding') ??
+    seen[0] ??
+    stageCard(reel, null)
+  );
+};
+
 /** The card next to `ticket` in the reel, `step` away; null at either end */
 export const reelStep = (
   reel: Reel,
