@@ -24,11 +24,8 @@ export type TourFillBarProps = {
   size?: 'sm' | 'md';
 };
 
-/** The queue never draws longer than this share of the track */
-const maxQueueShare = 0.5;
-
-/** Dots, with their gaps, that fit along a whole track of each size */
-const dotsPerTrack = { sm: 8, md: 16 } as const;
+/** Dots that fit in half a track of each size, the longest the queue draws */
+const maxQueueDots = { sm: 4, md: 8 } as const;
 
 /**
  * How full a tour is: a bar, the numbers beside it, and the awkward states.
@@ -39,8 +36,9 @@ const dotsPerTrack = { sm: 8, md: 16 } as const;
  * a tour can be **overbooked** past its maximum (the guide's call when
  * promoting), and it can be full while people wait behind it.
  *
- * The waiting list draws as a row of dots past the bar, so demand beyond
- * capacity shows at a glance; its length is capped at half the track.
+ * The waiting list draws as a row of dots past the bar, one per person, so
+ * demand beyond capacity shows at a glance. It stops at half the track's
+ * length, and a longer queue keeps its count written out.
  *
  * With no maximum set there is nothing to be a fraction of, so it shows the
  * headcount alone rather than implying a limit that does not exist.
@@ -59,14 +57,9 @@ export function TourFillBar({
 
   // Demand past capacity only: a tour with free seats has no queue to draw
   const showQueue = full && waiting > 0;
-  const queueDots = showQueue
-    ? Math.max(
-        1,
-        Math.round(
-          Math.min(waiting / maxCustomers, maxQueueShare) * dotsPerTrack[size]
-        )
-      )
-    : 0;
+  const queueDots = showQueue ? Math.min(waiting, maxQueueDots[size]) : 0;
+  // Every waiting person has a dot, so the text can go to screen readers
+  const queueDrawn = showQueue && waiting <= maxQueueDots[size];
 
   const tone = overbooked ? 'bg-destructive' : full ? 'bg-primary' : 'bg-link';
 
@@ -128,7 +121,7 @@ export function TourFillBar({
         <span
           className={cn(
             'shrink-0 text-xs text-muted-foreground',
-            showQueue && size === 'sm' ? 'sr-only' : undefined
+            queueDrawn && size === 'sm' ? 'sr-only' : undefined
           )}
         >
           {labels.waiting(waiting)}
