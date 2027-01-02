@@ -8,7 +8,7 @@ export type TourFillBarProps = {
   maxCustomers?: number | null;
   /**
    * People on the waiting list: always written out, and when the tour is full
-   * also drawn as a dashed run past the bar
+   * also drawn as a row of dots past the bar
    */
   waiting?: number;
   /** Localized labels; the component formats no copy of its own */
@@ -27,6 +27,9 @@ export type TourFillBarProps = {
 /** The queue never draws longer than this share of the track */
 const maxQueueShare = 0.5;
 
+/** Dots, with their gaps, that fit along a whole track of each size */
+const dotsPerTrack = { sm: 8, md: 16 } as const;
+
 /**
  * How full a tour is: a bar, the numbers beside it, and the awkward states.
  *
@@ -36,7 +39,7 @@ const maxQueueShare = 0.5;
  * a tour can be **overbooked** past its maximum (the guide's call when
  * promoting), and it can be full while people wait behind it.
  *
- * The waiting list draws as a dashed run past the bar, so demand beyond
+ * The waiting list draws as a row of dots past the bar, so demand beyond
  * capacity shows at a glance; its length is capped at half the track.
  *
  * With no maximum set there is nothing to be a fraction of, so it shows the
@@ -56,8 +59,13 @@ export function TourFillBar({
 
   // Demand past capacity only: a tour with free seats has no queue to draw
   const showQueue = full && waiting > 0;
-  const queueShare = showQueue
-    ? Math.min(waiting / maxCustomers, maxQueueShare)
+  const queueDots = showQueue
+    ? Math.max(
+        1,
+        Math.round(
+          Math.min(waiting / maxCustomers, maxQueueShare) * dotsPerTrack[size]
+        )
+      )
     : 0;
 
   const tone = overbooked ? 'bg-destructive' : full ? 'bg-primary' : 'bg-link';
@@ -87,16 +95,20 @@ export function TourFillBar({
           </div>
           {showQueue && (
             <div
-              className={cn(
-                // A dotted top border as thick as the track draws a row of round dots
-                'absolute top-0 left-full ml-1 min-w-2 border-dotted border-muted-foreground',
-                size === 'sm' ? 'border-t-6' : 'border-t-8'
-              )}
-              // A share of the wrapper, so it scales with the track
-              style={{ width: `${queueShare * 100}%` }}
+              className="absolute top-0 left-full ml-0.5 flex gap-0.5"
               title={labels.waiting(waiting)}
               aria-hidden
-            />
+            >
+              {Array.from({ length: queueDots }, (_, i) => (
+                <span
+                  key={i}
+                  className={cn(
+                    'shrink-0 rounded-full bg-muted-foreground',
+                    size === 'sm' ? 'size-1.5' : 'size-2'
+                  )}
+                />
+              ))}
+            </div>
           )}
         </div>
       )}
